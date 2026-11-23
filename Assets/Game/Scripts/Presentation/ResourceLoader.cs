@@ -1,0 +1,165 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using ColdHer.Core;
+using ColdHer.Data;
+using TMPro;
+using UnityEngine;
+
+namespace ColdHer.Presentation
+{
+    /// <summary>
+    /// 集中封装 Resources.Load / Resources.LoadAsync 并带缓存与缺失资源安全兜底。
+    /// </summary>
+    public static class ResourceLoader
+    {
+        private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>();
+        private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
+        private static readonly Dictionary<string, AudioClip> AudioCache = new Dictionary<string, AudioClip>();
+
+        private static Texture2D _fallbackTexture;
+        private static GameConfigSO _cachedConfig;
+        private static CardCatalogSO _cachedCatalog;
+        private static TMP_FontAsset _cachedChineseFont;
+
+        public static GameConfigSO LoadGameConfig()
+        {
+            if (_cachedConfig == null)
+            {
+                _cachedConfig = Resources.Load<GameConfigSO>("Config/GameConfig");
+                if (_cachedConfig == null)
+                {
+                    _cachedConfig = ScriptableObject.CreateInstance<GameConfigSO>();
+                    _cachedConfig.EnsureDefaultAIProfiles();
+                    Debug.LogWarning("[ResourceLoader] 未找到 Resources/Config/GameConfig，已使用运行时默认配置。");
+                }
+                else
+                {
+                    _cachedConfig.EnsureDefaultAIProfiles();
+                }
+            }
+            return _cachedConfig;
+        }
+
+        public static CardCatalogSO LoadCardCatalog()
+        {
+            if (_cachedCatalog == null)
+            {
+                _cachedCatalog = Resources.Load<CardCatalogSO>("Config/CardCatalog");
+            }
+            return _cachedCatalog;
+        }
+
+        public static TMP_FontAsset LoadChineseFont()
+        {
+            if (_cachedChineseFont == null)
+            {
+                _cachedChineseFont = Resources.Load<TMP_FontAsset>("Fonts/ChineseTMPFont");
+            }
+            return _cachedChineseFont;
+        }
+
+        public static GameObject LoadCardViewPrefab()
+        {
+            return Resources.Load<GameObject>("Prefabs/CardView");
+        }
+
+        public static Texture2D LoadCardTexture(CardType type)
+        {
+            var spec = CardSpec.Get(type);
+            return LoadTexture("CardArt/" + spec.ArtKey);
+        }
+
+        public static Texture2D LoadCardBackTexture()
+        {
+            return LoadTexture("CardArt/card_back");
+        }
+
+        public static Texture2D LoadPreservationMatTexture()
+        {
+            return LoadTexture("CardArt/preservation_mat");
+        }
+
+        public static Texture2D LoadTexture(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return GetFallbackTexture();
+            if (TextureCache.TryGetValue(resourcePath, out var tex) && tex != null) return tex;
+
+            tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                Debug.LogWarning($"[ResourceLoader] 贴图资源缺失：{resourcePath}，回退占位贴图。");
+                tex = GetFallbackTexture();
+            }
+            TextureCache[resourcePath] = tex;
+            return tex;
+        }
+
+        public static Sprite LoadCardSprite(CardType type)
+        {
+            string path = "CardArt/" + CardSpec.Get(type).ArtKey;
+            return LoadSpriteFromTexturePath(path);
+        }
+
+        public static Sprite LoadCardBackSprite()
+        {
+            return LoadSpriteFromTexturePath("CardArt/card_back");
+        }
+
+        public static Sprite LoadSpriteFromTexturePath(string resourcePath)
+        {
+            if (SpriteCache.TryGetValue(resourcePath, out var sp) && sp != null) return sp;
+            var tex = LoadTexture(resourcePath);
+            sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            SpriteCache[resourcePath] = sp;
+            return sp;
+        }
+
+        public static AudioClip LoadAudioClip(string clipName)
+        {
+            string path = "Audio/" + clipName;
+            if (AudioCache.TryGetValue(path, out var clip) && clip != null) return clip;
+            clip = Resources.Load<AudioClip>(path);
+            if (clip != null) AudioCache[path] = clip;
+            return clip;
+        }
+
+        public static IEnumerator PreloadAllCardTexturesAsync(Action<float> onProgress = null)
+        {
+            var specs = CardSpec.AllSpecs();
+            int total = specs.Count + 2;
+            int done = 0;
+
+            string[] paths = new string[total];
+            for (int i = 0; i < specs.Count; i++) paths[i] = "CardArt/" + specs[i].ArtKey;
+            paths[specs.Count] = "CardArt/card_back";
+            paths[specs.Count + 1] = "CardArt/preservation_mat";
+
+            for (int i = 0; i < paths.Length; i++)
+            {
+                if (!TextureCache.ContainsKey(paths[i]))
+                {
+                    var req = Resources.LoadAsync<Texture2D>(paths[i]);
+                    yield return req;
+                    var tex = req.asset as Texture2D;
+                    TextureCache[paths[i]] = tex != null ? tex : GetFallbackTexture();
+                }
+                done++;
+                onProgress?.Invoke((float)done / total);
+            }
+        }
+
+        private static Texture2D GetFallbackTexture()
+        {
+            if (_fallbackTexture == null)
+            {
+                _fallbackTexture = new Texture2D(4, 4);
+                Color[] cols = new Color[16];
+                for (int i = 0; i < cols.Length; i++) cols[i] = new Color(0.14f, 0.16f, 0.22f, 1f);
+                _fallbackTexture.SetPixels(cols);
+                _fallbackTexture.Apply();
+            }
+            return _fallbackTexture;
+        }
+    }
+}
