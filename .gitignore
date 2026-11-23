@@ -1,0 +1,37 @@
+# Unity / Tuanjie 生成目录与缓存
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Unity Version Control / 工具目录
+/.plastic/
+/.codely-cli/
+/.codely.packages/
+/.vs/
+/.vscode/
+/.idea/
+
+# IDE 生成文件
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# 课程参考资料（避免大体积 PDF 进入仓库）
+/课程任务/
