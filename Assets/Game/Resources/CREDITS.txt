@@ -3,17 +3,36 @@
 
 1. 开源 3D 模型与 PBR 材质（CC0 1.0 Public Domain）
    来源：Poly Haven (https://polyhaven.com/)
+   【核心桌面与旧校舍基础】
    - wooden_table_02 (旧木桌 3D FBX 模型及 PBR 贴图)
    - desk_lamp_arm_01 (复古折臂台灯 3D FBX 模型及 PBR 贴图)
    - vintage_oil_lamp (复古油灯 3D FBX 模型及 PBR 贴图)
    - wood_table_worn (做旧木纹 PBR 材质贴图)
    - blue_plaster_wall (旧校舍灰蓝斑驳墙面 PBR 材质贴图)
+   【旧校舍「图书档案室 × 秘密药剂角」室内实景】
+   - WoodenChair_01 (围桌复古木椅 ×3)
+   - wooden_bookshelf_worn (做旧木书架 ×2)
+   - GothicCabinet_01 (哥特档案药剂木柜)
+   - vintage_grandfather_clock_01 (复古落地摆钟)
+   - side_table_01 (右侧药剂边桌)
+   - SchoolDesk_01 / SchoolChair_01 (旧校舍远角课桌椅)
+   - medical_box (旧保健室医疗箱)
+   - wine_bottles_01 (药剂玻璃瓶组)
+   - book_encyclopedia_set_01 (精装古籍堆)
+   - brass_candleholders (古铜烛台)
+   - fancy_picture_frame_01 (旧校舍墙面古画框)
+   - lantern_chandelier_01 (复古高悬吊灯)
+   - clipboard / vintage_pocket_watch / magnifying_glass_01 (三席桌角微叙事小物)
+   - old_wood_floor (旧校舍长条实木地板 PBR)
+   - dark_wooden_planks (深胡桃木护墙板与顶梁 PBR)
+   - decrepit_wallpaper (斑驳旧墙纸 PBR)
+   - quatrefoil_jacquard_fabric (桌下暗红古董提花地毯 PBR)
 
 2. 专属角色卡面与桌面插画（15 张）
    路径：Assets/Game/Resources/CardArt/
    - 13 张角色立绘 + 1 张中央“沉睡的她”调和垫（832x1248）：
      以原桌游经典造型与日系独立心理悬疑半写实哑光人偶画风为参考，通过 image_generator MCP
-     调用 seedream-5.5（edit_image 双图风格锁定）高清无字重绘，去除原实拍卡牌文字/边框与多余假纹理：
+     调用 seedream-5.5（edit_image 双图风格锁定）高清无字重绘，并合成复古实体桌游卡面：
      president, monitor, top_student, young_lady, news, book, discipline,
      health_care, home_goer, prisoner, accomplice, infected_person, alien, preservation_mat
    - 1 张统一复古金纹卡背（card_back，1024x1536）：
@@ -28,4 +47,6 @@
    - 均支持在 Resources/Audio/ 或 Inspector 中一键替换为任意外部 CC0 音频
 
 4. 字体资源
-   路径：Assets/Game/Resources/Fonts/SimHei.ttf（本地课程演示用动态 TMP 中文字体）
+   路径：Assets/Game/Resources/Fonts/
+   - SimHei.ttf（正文动态 TMP 2048px 字体）
+   - STZHONGS.TTF（华文中宋展示动态 TMP 2048px 字体）
