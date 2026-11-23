@@ -113,6 +113,22 @@ namespace ColdHer.Core
             AutoAdvanceTurns = false;
         }
 
+        public MatchSnapshot CreateSnapshot()
+        {
+            return MatchSnapshot.Capture(State, Knowledge);
+        }
+
+        public void RestoreFromSnapshot(MatchSnapshot snapshot, IPlayerAgent[] agents, bool autoRun = true)
+        {
+            if (snapshot == null || snapshot.State == null)
+                throw new ArgumentException("无效的牌局快照。");
+
+            var clonedState = MatchSnapshot.CloneState(snapshot.State);
+            var knowledge = new PlayerKnowledgeTracker();
+            knowledge.ImportDto(snapshot.Knowledge);
+            RestoreState(clonedState, knowledge, agents, snapshot.RngSeed, autoRun);
+        }
+
         public void RestoreState(
             GameState restoredState,
             PlayerKnowledgeTracker restoredKnowledge,

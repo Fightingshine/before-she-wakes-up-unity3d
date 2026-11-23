@@ -67,6 +67,10 @@ namespace CoreTestRunner
                 ("Rules_Accomplice_TransfersDoubtCardBetweenPlayers", Rules_Accomplice_TransfersDoubtCardBetweenPlayers),
                 ("Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand", Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand),
                 ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
+                ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
+                ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
+                ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
+                ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
 
             int passed = 0;
@@ -853,6 +857,121 @@ namespace CoreTestRunner
             engine.StepSingleTurn(); // P1 plays 1 card -> all 4 now have 1 card -> Endgame!
             Assert.IsTrue(ended);
             Assert.AreEqual(GamePhase.Endgame, engine.State.Phase);
+        }
+
+        private static void AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue()
+        {
+            var steady = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var aggressive = AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector);
+            var cunning = AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor);
+
+            Assert.IsTrue(steady.PreservationBias > aggressive.PreservationBias);
+            Assert.IsTrue(aggressive.DoubtBias > steady.DoubtBias);
+            Assert.IsTrue(cunning.AlienBluffChance > steady.AlienBluffChance);
+
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Monitor, CardType.Book },
+                new[] { CardType.TopStudent, CardType.YoungLady, CardType.News },
+                new[] { CardType.Discipline, CardType.HealthCare, CardType.HomeGoer },
+                new[] { CardType.Prisoner, CardType.Accomplice, CardType.Alien }
+            });
+
+            var ai = new MemoryAIPlayerAgent(1, steady, seed: 7);
+            TurnActionChoice choice = null;
+            ai.RequestTurnAction(engine.State, engine.Knowledge, c => choice = c);
+            Assert.IsTrue(choice != null, "AI must produce an action");
+            Assert.IsFalse(string.IsNullOrEmpty(choice.DialogueLine), "AI must output dialogue bubble text");
+            Assert.IsFalse(string.IsNullOrEmpty(choice.ReasoningHint), "AI must output defense reasoning hint");
+        }
+
+        private static void AI_AlienBluffRespectsPersonalityWeight()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Book },
+                new[] { CardType.Prisoner, CardType.News },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var alwaysBluffProfile = AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor);
+            alwaysBluffProfile.AlienBluffChance = 1.0f;
+            var neverBluffProfile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            neverBluffProfile.AlienBluffChance = 0.0f;
+
+            var aiYes = new MemoryAIPlayerAgent(3, alwaysBluffProfile, seed: 1);
+            var aiNo = new MemoryAIPlayerAgent(3, neverBluffProfile, seed: 1);
+
+            bool resYes = false;
+            bool resNo = true;
+            aiYes.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resYes = b);
+            aiNo.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resNo = b);
+
+            Assert.IsTrue(resYes, "1.0 bluff chance must bluff");
+            Assert.IsFalse(resNo, "0.0 bluff chance must not bluff");
+        }
+
+        private static void Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd()
+        {
+            var agents1 = new IPlayerAgent[]
+            {
+                new MemoryAIPlayerAgent(0, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), 101),
+                new MemoryAIPlayerAgent(1, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), 102),
+                new MemoryAIPlayerAgent(2, AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector), 103),
+                new MemoryAIPlayerAgent(3, AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor), 104)
+            };
+
+            var engine1 = new GameRulesEngine();
+            engine1.StartNewMatch(agents1, seed: 777, autoRunFirstTurn: false);
+
+            for (int t = 0; t < 6 && engine1.State.Phase == GamePhase.InProgress; t++)
+            {
+                engine1.StepSingleTurn();
+            }
+
+            var snapshot = engine1.CreateSnapshot();
+            Assert.AreEqual(16, snapshot.State.TotalCardCount());
+            Assert.AreEqual(engine1.State.TurnCount, snapshot.State.TurnCount);
+
+            var engine2 = new GameRulesEngine();
+            engine2.RestoreFromSnapshot(snapshot, agents1, autoRun: false);
+            Assert.AreEqual(engine1.State.TurnCount, engine2.State.TurnCount);
+            Assert.AreEqual(engine1.State.CurrentTurnPlayerId, engine2.State.CurrentTurnPlayerId);
+            Assert.AreEqual(16, engine2.State.TotalCardCount());
+
+            engine2.RunToCompletion();
+            Assert.AreEqual(GamePhase.Endgame, engine2.State.Phase);
+            Assert.IsTrue(engine2.LastEndgameResult != null);
+            Assert.AreEqual(16, engine2.State.TotalCardCount());
+        }
+
+        private static void StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks()
+        {
+            var outcomeCounts = new Dictionary<EndgameOutcomeType, int>();
+            for (int seed = 1; seed <= 100; seed++)
+            {
+                var agents = new IPlayerAgent[]
+                {
+                    new MemoryAIPlayerAgent(0, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), seed * 10 + 1),
+                    new MemoryAIPlayerAgent(1, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), seed * 10 + 2),
+                    new MemoryAIPlayerAgent(2, AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector), seed * 10 + 3),
+                    new MemoryAIPlayerAgent(3, AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor), seed * 10 + 4)
+                };
+
+                var engine = new GameRulesEngine();
+                engine.StartNewMatch(agents, seed: seed, preservationThreshold: 6, maxTurnLimit: 40, autoRunFirstTurn: true);
+
+                Assert.AreEqual(GamePhase.Endgame, engine.State.Phase, $"Match seed {seed} did not reach Endgame");
+                Assert.IsTrue(engine.LastEndgameResult != null, $"Match seed {seed} missing EndgameResult");
+                Assert.IsTrue(engine.State.TurnCount <= 40, $"Match seed {seed} exceeded max turns");
+                Assert.AreEqual(16, engine.State.TotalCardCount(), $"Match seed {seed} card count drifted");
+
+                var outcome = engine.LastEndgameResult.Outcome;
+                outcomeCounts[outcome] = outcomeCounts.TryGetValue(outcome, out int c) ? c + 1 : 1;
+            }
+
+            Console.WriteLine("  100-match outcome distribution: " + string.Join(", ", outcomeCounts.Select(kv => $"{kv.Key}={kv.Value}")));
         }
     }
 }
