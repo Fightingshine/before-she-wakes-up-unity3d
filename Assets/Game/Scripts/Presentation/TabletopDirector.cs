@@ -375,12 +375,14 @@ namespace ColdHer.Presentation
                 case GameEventType.MatchStarted:
                     yield return SpawnAndDealCardsRoutine(instant: false);
                     SyncAllHUD();
+                    SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
                     break;
 
                 case GameEventType.MatchRestored:
                     yield return SpawnAndDealCardsRoutine(instant: true);
                     SyncAllHUD();
+                    SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null)
                     {
                         actionLogPanel.SetLogs(Engine.State.ActionLogs);
@@ -390,6 +392,7 @@ namespace ColdHer.Presentation
 
                 case GameEventType.TurnStarted:
                     SyncAllHUD();
+                    SeatedStudentController.BroadcastActiveSeat(evt.ActorPlayerId);
                     RefreshDemoReasoningOverlay();
                     if (evt.ActorPlayerId > 0)
                     {
@@ -419,6 +422,11 @@ namespace ColdHer.Presentation
                         AudioManager.EnsureInstance().PlayCardFlip();
                     else
                         AudioManager.EnsureInstance().PlayCardPlace();
+
+                    if (evt.ActionType == PlayActionType.Doubt)
+                        SeatedStudentController.BroadcastDoubtEvent(evt.ActorPlayerId, evt.TargetPlayerId);
+                    else
+                        SeatedStudentController.BroadcastActiveSeat(evt.ActorPlayerId);
 
                     yield return SyncAllCardPositionsAnimatedRoutine();
                     SyncAllHUD();

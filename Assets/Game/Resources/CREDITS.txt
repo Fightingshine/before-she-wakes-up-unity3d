@@ -50,3 +50,9 @@
    路径：Assets/Game/Resources/Fonts/
    - SimHei.ttf（正文动态 TMP 2048px 字体）
    - STZHONGS.TTF（华文中宋展示动态 TMP 2048px 字体）
+
+5. 3D 校园角色模型与 VRM 加载插件
+   - UniVRM 0.131.4 (com.vrmc.gltf / com.vrmc.univrm，MIT License，VRM Consortium)
+   - Seat1_LinQian.vrm：源自 VRoid Studio 官方示例模型 AvatarSample_A（© pixiv Inc.，遵循 VRoid 官方示例模型使用条款，允许商用及非商用项目免费使用与改変，非 CC0）
+   - Seat2_SuYan.vrm：源自 VRoid Studio 官方示例模型 Sendagaya Shibu（CC0 1.0 Public Domain）
+   - Seat3_XiaMi.vrm：源自 VRoid Studio 官方示例模型 Vivi（CC0 1.0 Public Domain）

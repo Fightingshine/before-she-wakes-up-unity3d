@@ -41,5 +41,6 @@
 /Tools/CoreTestRunner/obj/
 /Tools/denoise_env/
 /Tools/ui_gen_cache/
+/Tools/vrm_cache/
 
 

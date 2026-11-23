@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using ColdHer.Presentation;
 using UnityEditor;
 using UnityEngine;
 
@@ -184,15 +185,15 @@ namespace ColdHer.Editor
             deskLampLight.shadows = LightShadows.Soft;
             deskLampLight.shadowStrength = 0.72f;
 
-            // 人类玩家近景暖白补光
+            // 人类玩家近景兼三席面部柔和暖白补光（消除前排倾斜手牌背光暗蓝影，并自然照亮对座三位同学面部）
             GameObject handFillGo = new GameObject("HandWarmFillLight");
             handFillGo.transform.SetParent(parent, false);
-            handFillGo.transform.position = new Vector3(0f, 1.05f, -0.95f);
+            handFillGo.transform.position = new Vector3(0f, 1.15f, -0.65f);
             var handFill = handFillGo.AddComponent<Light>();
             handFill.type = LightType.Point;
             handFill.color = new Color(1.0f, 0.90f, 0.78f, 1f);
-            handFill.intensity = 0.85f;
-            handFill.range = 3.6f;
+            handFill.intensity = 0.96f;
+            handFill.range = 5.2f;
             handFill.shadows = LightShadows.None;
 
             // 复古油灯（右后桌角）
@@ -646,18 +647,27 @@ namespace ColdHer.Editor
             GameObject propRoot = new GameObject("RoomFurnitureAndProps");
             propRoot.transform.SetParent(parent, false);
 
-            // --- A. 三把围桌复古木椅（Poly Haven WoodenChair_01，Front=+Z，面朝牌桌中心微斜） ---
+            // --- A. 三把围桌复古木椅 + 三位落座校园 3D 同学（林浅 / 苏砚 / 夏弥） ---
+            const float chairHeight = 0.95f;
+            const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.364m
+
+            Vector2 chair1Pos = new Vector2(-1.52f, 0.06f);
+            Vector2 chair2Pos = new Vector2(0.02f, 1.10f);
+            Vector2 chair3Pos = new Vector2(1.52f, 0.04f);
+
             PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
-                targetHeight: 0.95f, bottomY: FloorY, centerXZ: new Vector2(-1.60f, 0.06f), yawDeg: 82f,
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 84f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat2_SuYan", "WoodenChair_01",
-                targetHeight: 0.95f, bottomY: FloorY, centerXZ: new Vector2(0.02f, 1.18f), yawDeg: 173f,
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair2Pos, yawDeg: 176f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat3_XiaMi", "WoodenChair_01",
-                targetHeight: 0.95f, bottomY: FloorY, centerXZ: new Vector2(1.60f, 0.04f), yawDeg: -78f,
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -82f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
+
+            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 84f, chair2Pos, 176f, chair3Pos, -82f);
 
             // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 古籍堆 + 远角旧课桌椅） ---
             PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
@@ -751,6 +761,65 @@ namespace ColdHer.Editor
 
             // --- F. 三席桌角微叙事小物（严格避开 12 牌区 >= 24cm，且移除所有 Collider） ---
             BuildSeatTrinkets(propRoot.transform);
+        }
+
+        private static void BuildSeatedStudents(
+            Transform parent,
+            float chairSeatSurfaceY,
+            Vector2 chair1Pos, float yaw1,
+            Vector2 chair2Pos, float yaw2,
+            Vector2 chair3Pos, float yaw3)
+        {
+            GameObject group = new GameObject("SeatedStudents");
+            group.transform.SetParent(parent, false);
+
+            PlaceSeatedVrmStudent(group.transform, 1, "Student_Seat1_LinQian", "Assets/Game/Characters/Seat1_LinQian", chair1Pos, yaw1, 1.56f, chairSeatSurfaceY, 0.0f);
+            PlaceSeatedVrmStudent(group.transform, 2, "Student_Seat2_SuYan",   "Assets/Game/Characters/Seat2_SuYan",   chair2Pos, yaw2, 1.59f, chairSeatSurfaceY, 2.1f);
+            PlaceSeatedVrmStudent(group.transform, 3, "Student_Seat3_XiaMi",   "Assets/Game/Characters/Seat3_XiaMi",   chair3Pos, yaw3, 1.52f, chairSeatSurfaceY, 4.3f);
+        }
+
+        private static void PlaceSeatedVrmStudent(
+            Transform parent,
+            int seatId,
+            string instanceName,
+            string baseAssetPath,
+            Vector2 chairCenterXZ,
+            float yawDeg,
+            float targetStandingHeight,
+            float chairSeatSurfaceY,
+            float phaseOffset)
+        {
+            string prefabPath = baseAssetPath + ".prefab";
+            string vrmPath = baseAssetPath + ".vrm";
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (prefab == null)
+            {
+                if (File.Exists(vrmPath))
+                {
+                    Debug.LogWarning($"[SchoolhouseRoomBuilder] 检测到 {vrmPath} 尚未生成 VRM 预制体，请稍等 UniVRM 完成导入后再点一次「一键装配」（或点击菜单「4. 导入/刷新三席校园角色 VRM」）。");
+                }
+                return;
+            }
+
+            // VRM 0.x 角色默认朝向 +Z，与椅子朝向严格一致；向椅面前移 4cm 让骨盆稳坐椅垫且背部不穿椅背
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            Vector3 fwd = rot * Vector3.forward;
+            Vector2 seatXZ = chairCenterXZ + new Vector2(fwd.x, fwd.z) * 0.04f;
+
+            GameObject wrapper = new GameObject(instanceName);
+            wrapper.transform.SetParent(parent, false);
+
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            inst.name = Path.GetFileNameWithoutExtension(baseAssetPath) + "_Avatar";
+            inst.transform.SetParent(wrapper.transform, worldPositionStays: false);
+            StripAllColliders(inst);
+
+            wrapper.transform.rotation = rot;
+            NormalizeModelToHeightAndBottomY(wrapper, targetStandingHeight, FloorY, seatXZ, maxFootprintXZ: 1.9f);
+
+            var controller = wrapper.AddComponent<SeatedStudentController>();
+            controller.ConfigureSeat(seatId, chairSeatSurfaceY, phaseOffset);
         }
 
         private static void BuildSeatTrinkets(Transform parent)

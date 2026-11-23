@@ -77,6 +77,28 @@ namespace ColdHer.Editor
                 "好的");
         }
 
+        [MenuItem("冰冷的她/4. 导入并刷新三席校园角色 VRM")]
+        public static void ReimportCharactersMenu()
+        {
+            string[] vrms =
+            {
+                "Assets/Game/Characters/Seat1_LinQian.vrm",
+                "Assets/Game/Characters/Seat2_SuYan.vrm",
+                "Assets/Game/Characters/Seat3_XiaMi.vrm"
+            };
+            int count = 0;
+            foreach (string path in vrms)
+            {
+                if (File.Exists(path))
+                {
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                    count++;
+                }
+            }
+            AssetDatabase.Refresh();
+            Debug.Log($"[ProjectSceneBuilder] 已触发 {count} 个 VRM 校园角色刷新导入，等待右下角进度条完成后点「1. 一键装配」即可落座。");
+        }
+
         /// <summary>
         /// 自动关闭 Windows 高分屏（125%/150% DPI）下 Unity GameView 默认勾选的 LowResolutionForAspectRatios，
         /// 解决编辑器预览被强制以 66% 低分辨率渲染再 1.5x 拉伸发糊的问题。
@@ -601,7 +623,7 @@ namespace ColdHer.Editor
             string idleClipPath = AnimationsDir + "/Cam_NormalTable.anim";
             string endClipPath = AnimationsDir + "/Cam_EndgameFocus.anim";
 
-            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 1.85f, -1.52f), new Vector3(50f, 0f, 0f), 0.015f);
+            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 1.94f, -1.72f), new Vector3(46f, 0f, 0f), 0.015f);
             AnimationClip endgameClip = CreateCameraClip(endClipPath, new Vector3(0f, 2.02f, -1.04f), new Vector3(62f, 0f, 0f), 0.008f);
 
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
@@ -859,7 +881,7 @@ namespace ColdHer.Editor
 
             // 父级 CameraRig 承载 Animator（NormalTable <-> EndgameFocus），子级 Main Camera 独立支持按住 Tab 抬头环顾
             GameObject camRig = new GameObject("CameraRig");
-            camRig.transform.SetPositionAndRotation(new Vector3(0f, 1.85f, -1.52f), Quaternion.Euler(50f, 0f, 0f));
+            camRig.transform.SetPositionAndRotation(new Vector3(0f, 1.94f, -1.72f), Quaternion.Euler(46f, 0f, 0f));
             var camAnim = camRig.AddComponent<Animator>();
             camAnim.runtimeAnimatorController = camController;
 
