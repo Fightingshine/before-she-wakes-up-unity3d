@@ -72,10 +72,17 @@ namespace ColdHer.Editor
             BuildAllInternal(interactive: false);
         }
 
+        private static bool _waitingForTmpImport;
+
         private static void BuildAllInternal(bool interactive)
         {
             try
             {
+                if (EnsureTmpEssentialResourcesImporting(interactive))
+                {
+                    return;
+                }
+
                 EnsureFolders();
                 EnsureLayersRegistered();
                 ConfigureAssetImporters();
@@ -115,6 +122,45 @@ namespace ColdHer.Editor
                     throw;
                 }
             }
+        }
+
+        private static bool EnsureTmpEssentialResourcesImporting(bool interactive)
+        {
+            if (Shader.Find("TextMeshPro/Mobile/Distance Field") != null)
+            {
+                return false;
+            }
+
+            if (_waitingForTmpImport)
+            {
+                return true;
+            }
+
+            string pkgDir = Path.GetFullPath("Library/PackageCache");
+            string[] matches = Directory.Exists(pkgDir)
+                ? Directory.GetFiles(pkgDir, "TMP Essential Resources.unitypackage", SearchOption.AllDirectories)
+                : Array.Empty<string>();
+
+            if (matches.Length == 0)
+            {
+                Debug.LogError("[ProjectSceneBuilder] 未找到 TMP Essential Resources.unitypackage，请在菜单 Window -> TextMeshPro -> Import TMP Essential Resources 手动导入。");
+                return false;
+            }
+
+            _waitingForTmpImport = true;
+            Debug.Log("[ProjectSceneBuilder] 正在自动静默导入 TMP Essential Resources（含 TMP_SDF 着色器）…");
+
+            AssetDatabase.ImportPackageCallback onCompleted = null;
+            onCompleted = pkgName =>
+            {
+                AssetDatabase.importPackageCompleted -= onCompleted;
+                _waitingForTmpImport = false;
+                Debug.Log("[ProjectSceneBuilder] TMP Essential Resources 导入完成，继续自动装配工程！");
+                EditorApplication.delayCall += () => BuildAllInternal(interactive);
+            };
+            AssetDatabase.importPackageCompleted += onCompleted;
+            AssetDatabase.ImportPackage(matches[0], false);
+            return true;
         }
 
         private static void EnsureFolders()
