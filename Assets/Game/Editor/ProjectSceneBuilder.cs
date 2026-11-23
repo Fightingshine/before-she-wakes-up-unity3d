@@ -1,0 +1,982 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using ColdHer.Core;
+using ColdHer.Data;
+using ColdHer.Presentation;
+using ColdHer.UI;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
+
+namespace ColdHer.Editor
+{
+    /// <summary>
+    /// 一键自动装配工具：配置导入参数（含 L11 Streaming BGM）、生成中文动态 TMP 字体、
+    /// ScriptableObject 资产、3D CardView 预制体、Animator 相机状态机与完整双场景。
+    /// 严格位于 Editor/ 目录，不进入 Windows 独立打包程序集。
+    /// </summary>
+    public static class ProjectSceneBuilder
+    {
+        private const int LayerInteractiveCard = 8;
+        private const int LayerInteractiveZone = 9;
+        private const string CardLayerName = "InteractiveCard";
+        private const string ZoneLayerName = "InteractiveZone";
+
+        private const string ConfigDir = "Assets/Game/Resources/Config";
+        private const string PrefabsDir = "Assets/Game/Resources/Prefabs";
+        private const string ScenesDir = "Assets/Game/Scenes";
+        private const string MaterialsDir = "Assets/Game/Materials";
+        private const string AnimationsDir = "Assets/Game/Animations";
+
+        [MenuItem("冰冷的她/1. 一键装配完整资源与双场景")]
+        public static void BuildAllMenu()
+        {
+            BuildAllInternal(interactive: true);
+        }
+
+        [MenuItem("冰冷的她/2. 校验场景与引用完整性")]
+        public static void ValidateProjectMenu()
+        {
+            ValidateProjectInternal();
+        }
+
+        /// <summary>
+        /// 供批处理命令行调用：Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ProjectSceneBuilder.BuildAllFromCli
+        /// </summary>
+        public static void BuildAllFromCli()
+        {
+            BuildAllInternal(interactive: false);
+        }
+
+        private static void BuildAllInternal(bool interactive)
+        {
+            try
+            {
+                EnsureFolders();
+                EnsureLayersRegistered();
+                ConfigureAssetImporters();
+
+                TMP_FontAsset chineseFont = BuildChineseTmpFont();
+                GameConfigSO gameConfig = BuildGameConfigAsset();
+                BuildCardCatalogAsset();
+                AnimatorController camController = BuildCameraAnimatorController();
+                GameObject cardPrefab = BuildCardViewPrefab(chineseFont);
+
+                BuildMainMenuScene(chineseFont);
+                BuildTabletopScene(chineseFont, camController);
+                UpdateBuildSettings();
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+
+                int issues = ValidateProjectInternal();
+                string summary = $"一键装配完成！\n预制体：{AssetDatabase.GetAssetPath(cardPrefab)}\n配置：{AssetDatabase.GetAssetPath(gameConfig)}\n引用检查问题数：{issues}";
+                Debug.Log("[ProjectSceneBuilder] " + summary);
+                if (interactive)
+                {
+                    EditorUtility.DisplayDialog("《冰冷的她醒来之前》装配完成", summary, "太好了");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[ProjectSceneBuilder] 装配失败：{ex}");
+                if (interactive)
+                {
+                    EditorUtility.DisplayDialog("装配出错", ex.Message, "确定");
+                }
+                else
+                {
+                    throw;
+                }
+            }
+        }
+
+        private static void EnsureFolders()
+        {
+            string[] folders =
+            {
+                ConfigDir,
+                ConfigDir + "/Cards",
+                PrefabsDir,
+                ScenesDir,
+                MaterialsDir,
+                AnimationsDir
+            };
+
+            foreach (string path in folders)
+            {
+                if (!Directory.Exists(path))
+                {
+                    Directory.CreateDirectory(path);
+                }
+            }
+            AssetDatabase.Refresh();
+        }
+
+        private static void EnsureLayersRegistered()
+        {
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
+            if (assets == null || assets.Length == 0) return;
+
+            var tagManager = new SerializedObject(assets[0]);
+            var layersProp = tagManager.FindProperty("layers");
+            if (layersProp == null) return;
+
+            SetLayerName(layersProp, LayerInteractiveCard, CardLayerName);
+            SetLayerName(layersProp, LayerInteractiveZone, ZoneLayerName);
+            tagManager.ApplyModifiedProperties();
+        }
+
+        private static void SetLayerName(SerializedProperty layersProp, int index, string layerName)
+        {
+            if (index >= layersProp.arraySize) return;
+            var prop = layersProp.GetArrayElementAtIndex(index);
+            if (prop != null && prop.stringValue != layerName)
+            {
+                prop.stringValue = layerName;
+            }
+        }
+
+        private static void ConfigureAssetImporters()
+        {
+            // 1. 课内 L11 验收：背景音乐设为 Streaming
+            string bgmPath = "Assets/Game/Resources/Audio/bgm_suspense.wav";
+            var bgmImporter = AssetImporter.GetAtPath(bgmPath) as AudioImporter;
+            if (bgmImporter != null)
+            {
+                var settings = bgmImporter.defaultSampleSettings;
+                settings.loadType = AudioClipLoadType.Streaming;
+                bgmImporter.defaultSampleSettings = settings;
+                bgmImporter.SaveAndReimport();
+            }
+
+            // 2. 卡面插图清晰配置
+            string[] cardArtGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Game/Resources/CardArt" });
+            foreach (string guid in cardArtGuids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (ti == null) continue;
+                bool changed = false;
+                if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; changed = true; }
+                if (ti.maxTextureSize != 1024) { ti.maxTextureSize = 1024; changed = true; }
+                if (ti.npotScale != TextureImporterNPOTScale.None) { ti.npotScale = TextureImporterNPOTScale.None; changed = true; }
+                if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; changed = true; }
+                if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; changed = true; }
+                if (changed) ti.SaveAndReimport();
+            }
+
+            // 3. PBR 法线贴图识别
+            string[] texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Game/Models", "Assets/Game/Textures" });
+            foreach (string guid in texGuids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.Contains("_nor_gl_") || path.Contains("_nor_dx_"))
+                {
+                    var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                    if (ti != null && ti.textureType != TextureImporterType.NormalMap)
+                    {
+                        ti.textureType = TextureImporterType.NormalMap;
+                        ti.SaveAndReimport();
+                    }
+                }
+            }
+        }
+
+        private static TMP_FontAsset BuildChineseTmpFont()
+        {
+            string outPath = "Assets/Game/Resources/Fonts/ChineseTMPFont.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(outPath);
+            if (existing != null && existing.material != null && existing.atlasTexture != null)
+            {
+                return existing;
+            }
+
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/SimHei.ttf");
+            if (sourceFont == null)
+            {
+                string[] fontGuids = AssetDatabase.FindAssets("t:Font", new[] { "Assets/Game/Resources/Fonts" });
+                if (fontGuids.Length > 0)
+                {
+                    sourceFont = AssetDatabase.LoadAssetAtPath<Font>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+                }
+            }
+
+            if (sourceFont == null)
+            {
+                Debug.LogWarning("[ProjectSceneBuilder] 未找到中文字体文件，将使用默认 TMP 字体。");
+                return TMP_Settings.defaultFontAsset;
+            }
+
+            var fontAsset = TMP_FontAsset.CreateFontAsset(
+                sourceFont,
+                44,
+                5,
+                GlyphRenderMode.SDFAA,
+                1024,
+                1024,
+                AtlasPopulationMode.Dynamic,
+                true);
+
+            if (fontAsset == null) return TMP_Settings.defaultFontAsset;
+
+            fontAsset.name = "ChineseTMPFont";
+            if (AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(outPath) != null)
+            {
+                AssetDatabase.DeleteAsset(outPath);
+            }
+
+            AssetDatabase.CreateAsset(fontAsset, outPath);
+            if (fontAsset.atlasTexture != null)
+            {
+                fontAsset.atlasTexture.name = "ChineseTMPFont Atlas";
+                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+            }
+            if (fontAsset.material != null)
+            {
+                fontAsset.material.name = "ChineseTMPFont Material";
+                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+            }
+
+            EditorUtility.SetDirty(fontAsset);
+            AssetDatabase.SaveAssets();
+            return fontAsset;
+        }
+
+        private static GameConfigSO BuildGameConfigAsset()
+        {
+            string path = ConfigDir + "/GameConfig.asset";
+            var cfg = AssetDatabase.LoadAssetAtPath<GameConfigSO>(path);
+            if (cfg == null)
+            {
+                cfg = ScriptableObject.CreateInstance<GameConfigSO>();
+                cfg.EnsureDefaultAIProfiles();
+                AssetDatabase.CreateAsset(cfg, path);
+            }
+            else
+            {
+                cfg.EnsureDefaultAIProfiles();
+                EditorUtility.SetDirty(cfg);
+            }
+            return cfg;
+        }
+
+        private static CardCatalogSO BuildCardCatalogAsset()
+        {
+            string path = ConfigDir + "/CardCatalog.asset";
+            var catalog = AssetDatabase.LoadAssetAtPath<CardCatalogSO>(path);
+            if (catalog == null)
+            {
+                catalog = ScriptableObject.CreateInstance<CardCatalogSO>();
+                AssetDatabase.CreateAsset(catalog, path);
+            }
+
+            catalog.Definitions.Clear();
+            var specs = CardSpec.AllSpecs();
+            for (int i = 0; i < specs.Count; i++)
+            {
+                var spec = specs[i];
+                string defPath = $"{ConfigDir}/Cards/CardDef_{spec.ArtKey}.asset";
+                var def = AssetDatabase.LoadAssetAtPath<CardDefinitionSO>(defPath);
+                if (def == null)
+                {
+                    def = ScriptableObject.CreateInstance<CardDefinitionSO>();
+                    AssetDatabase.CreateAsset(def, defPath);
+                }
+                def.PopulateFromSpec(spec);
+                EditorUtility.SetDirty(def);
+                catalog.Definitions.Add(def);
+            }
+
+            EditorUtility.SetDirty(catalog);
+            return catalog;
+        }
+
+        private static AnimatorController BuildCameraAnimatorController()
+        {
+            string ctrlPath = AnimationsDir + "/TableCameraController.controller";
+            string idleClipPath = AnimationsDir + "/Cam_NormalTable.anim";
+            string endClipPath = AnimationsDir + "/Cam_EndgameFocus.anim";
+
+            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 1.85f, -1.52f), new Vector3(50f, 0f, 0f), 0.015f);
+            AnimationClip endgameClip = CreateCameraClip(endClipPath, new Vector3(0f, 2.02f, -1.04f), new Vector3(62f, 0f, 0f), 0.008f);
+
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+            controller.AddParameter("IsEndgame", AnimatorControllerParameterType.Bool);
+
+            var sm = controller.layers[0].stateMachine;
+            var idleState = sm.AddState("NormalTable");
+            idleState.motion = idleClip;
+            var endState = sm.AddState("EndgameFocus");
+            endState.motion = endgameClip;
+            sm.defaultState = idleState;
+
+            var toEnd = idleState.AddTransition(endState);
+            toEnd.AddCondition(AnimatorConditionMode.If, 0f, "IsEndgame");
+            toEnd.duration = 0.85f;
+            toEnd.hasExitTime = false;
+
+            var toIdle = endState.AddTransition(idleState);
+            toIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsEndgame");
+            toIdle.duration = 0.65f;
+            toIdle.hasExitTime = false;
+
+            EditorUtility.SetDirty(controller);
+            return controller;
+        }
+
+        private static AnimationClip CreateCameraClip(string path, Vector3 pos, Vector3 euler, float bobAmp)
+        {
+            var clip = new AnimationClip { legacy = false };
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Constant(0f, 4f, pos.x));
+            clip.SetCurve("", typeof(Transform), "localPosition.y", new AnimationCurve(
+                new Keyframe(0f, pos.y),
+                new Keyframe(2f, pos.y + bobAmp),
+                new Keyframe(4f, pos.y)));
+            clip.SetCurve("", typeof(Transform), "localPosition.z", AnimationCurve.Constant(0f, 4f, pos.z));
+            clip.SetCurve("", typeof(Transform), "localEulerAnglesRaw.x", AnimationCurve.Constant(0f, 4f, euler.x));
+            clip.SetCurve("", typeof(Transform), "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 4f, euler.y));
+            clip.SetCurve("", typeof(Transform), "localEulerAnglesRaw.z", AnimationCurve.Constant(0f, 4f, euler.z));
+
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(path) != null)
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+            AssetDatabase.CreateAsset(clip, path);
+            return clip;
+        }
+
+        private static GameObject BuildCardViewPrefab(TMP_FontAsset chineseFont)
+        {
+            GameObject root = new GameObject("CardView");
+            root.layer = LayerInteractiveCard;
+
+            var col = root.AddComponent<BoxCollider>();
+            col.size = new Vector3(0.21f, 0.018f, 0.315f);
+
+            var cardView = root.AddComponent<CardView>();
+
+            // 1. 暗木/黑曜石质感卡身
+            Material bodyMat = CreateOrLoadMaterial(MaterialsDir + "/CardBodyMat.mat", "Standard", new Color(0.10f, 0.09f, 0.08f, 1f), 0.35f, 0.25f);
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name = "CardBody";
+            body.layer = LayerInteractiveCard;
+            UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(root.transform, false);
+            body.transform.localScale = new Vector3(0.21f, 0.008f, 0.315f);
+            var bodyRenderer = body.GetComponent<MeshRenderer>();
+            bodyRenderer.sharedMaterial = bodyMat;
+
+            // 2. 正面立绘面（朝 +Y，上方朝 +Z）
+            GameObject front = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            front.name = "FrontQuad";
+            front.layer = LayerInteractiveCard;
+            UnityEngine.Object.DestroyImmediate(front.GetComponent<Collider>());
+            front.transform.SetParent(root.transform, false);
+            front.transform.localPosition = new Vector3(0f, 0.0046f, 0f);
+            front.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            front.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
+            var frontRenderer = front.GetComponent<MeshRenderer>();
+
+            // 3. 背面卡背（朝 -Y，上方朝 +Z）
+            GameObject back = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            back.name = "BackQuad";
+            back.layer = LayerInteractiveCard;
+            UnityEngine.Object.DestroyImmediate(back.GetComponent<Collider>());
+            back.transform.SetParent(root.transform, false);
+            back.transform.localPosition = new Vector3(0f, -0.0046f, 0f);
+            back.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
+            back.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
+            var backRenderer = back.GetComponent<MeshRenderer>();
+
+            // 4. 悬停/选中高亮描边框
+            GameObject highlight = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            highlight.name = "HighlightFrame";
+            highlight.layer = LayerInteractiveCard;
+            UnityEngine.Object.DestroyImmediate(highlight.GetComponent<Collider>());
+            highlight.transform.SetParent(root.transform, false);
+            highlight.transform.localScale = new Vector3(0.224f, 0.004f, 0.329f);
+            var highlightRenderer = highlight.GetComponent<MeshRenderer>();
+            highlight.SetActive(false);
+
+            // 5. 正面精简高清排版（World-Space Canvas：大数值 + 阵营色条 + 大字角色名 + 优先级角标）
+            GameObject frontCanvasGo = new GameObject("FrontOverlayCanvas", typeof(RectTransform), typeof(Canvas));
+            frontCanvasGo.transform.SetParent(root.transform, false);
+            frontCanvasGo.transform.localPosition = new Vector3(0f, 0.0056f, 0f);
+            frontCanvasGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            frontCanvasGo.transform.localScale = Vector3.one * 0.001f;
+
+            var fCanvas = frontCanvasGo.GetComponent<Canvas>();
+            fCanvas.renderMode = RenderMode.WorldSpace;
+            var fRt = frontCanvasGo.GetComponent<RectTransform>();
+            fRt.sizeDelta = new Vector2(196f, 298f);
+
+            // 顶部阵营色条
+            var factionBar = CreateWorldImage("FactionBar", fRt, new Color(0.28f, 0.56f, 0.78f, 0.96f));
+            factionBar.rectTransform.anchorMin = new Vector2(0f, 1f);
+            factionBar.rectTransform.anchorMax = new Vector2(1f, 1f);
+            factionBar.rectTransform.pivot = new Vector2(0.5f, 1f);
+            factionBar.rectTransform.anchoredPosition = Vector2.zero;
+            factionBar.rectTransform.sizeDelta = new Vector2(0f, 10f);
+
+            // 左上大号手掌点数徽章
+            var valBg = CreateWorldImage("ValueBadgeBg", fRt, new Color(0.08f, 0.10f, 0.16f, 0.92f));
+            valBg.rectTransform.anchorMin = new Vector2(0f, 1f);
+            valBg.rectTransform.anchorMax = new Vector2(0f, 1f);
+            valBg.rectTransform.pivot = new Vector2(0f, 1f);
+            valBg.rectTransform.anchoredPosition = new Vector2(8f, -14f);
+            valBg.rectTransform.sizeDelta = new Vector2(54f, 54f);
+            var valOutline = valBg.gameObject.AddComponent<Outline>();
+            valOutline.effectColor = UIStyleHelper.AccentGold;
+            valOutline.effectDistance = new Vector2(2f, -2f);
+
+            var valTxt = CreateWorldText("ValueText", valBg.transform, "3", 38f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
+            UIStyleHelper.StretchFull(valTxt.rectTransform);
+
+            // 底部暗幕条 + 大字角色名 + 右下优先级徽章
+            var bottomBar = CreateWorldImage("BottomNameBar", fRt, new Color(0.05f, 0.07f, 0.11f, 0.88f));
+            bottomBar.rectTransform.anchorMin = new Vector2(0f, 0f);
+            bottomBar.rectTransform.anchorMax = new Vector2(1f, 0f);
+            bottomBar.rectTransform.pivot = new Vector2(0.5f, 0f);
+            bottomBar.rectTransform.anchoredPosition = Vector2.zero;
+            bottomBar.rectTransform.sizeDelta = new Vector2(0f, 56f);
+
+            var nameTxt = CreateWorldText("RoleNameText", bottomBar.transform, "学生会长", 26f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
+            nameTxt.alignment = TextAlignmentOptions.Left;
+            nameTxt.rectTransform.anchorMin = new Vector2(0.05f, 0f);
+            nameTxt.rectTransform.anchorMax = new Vector2(0.74f, 1f);
+            nameTxt.rectTransform.offsetMin = Vector2.zero;
+            nameTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var prioBg = CreateWorldImage("PriorityBg", bottomBar.transform, new Color(0.75f, 0.62f, 0.36f, 0.95f));
+            prioBg.rectTransform.anchorMin = new Vector2(0.74f, 0.16f);
+            prioBg.rectTransform.anchorMax = new Vector2(0.96f, 0.84f);
+            prioBg.rectTransform.offsetMin = Vector2.zero;
+            prioBg.rectTransform.offsetMax = Vector2.zero;
+
+            var prioTxt = CreateWorldText("PriorityText", prioBg.transform, "P4", 20f, new Color(0.07f, 0.07f, 0.09f, 1f), chineseFont, bold: true);
+            UIStyleHelper.StretchFull(prioTxt.rectTransform);
+
+            // 禁出遮罩（用于【犯人】）
+            var disabledImg = CreateWorldImage("DisabledOverlay", fRt, new Color(0.28f, 0.04f, 0.06f, 0.55f));
+            UIStyleHelper.StretchFull(disabledImg.rectTransform);
+            var lockTxt = CreateWorldText("LockText", disabledImg.transform, "不可主动打出", 22f, new Color(1f, 0.72f, 0.72f, 1f), chineseFont, bold: true);
+            UIStyleHelper.StretchFull(lockTxt.rectTransform);
+            disabledImg.gameObject.SetActive(false);
+
+            // 6. 背面记忆/透视角标（World-Space Canvas，朝 -Y）
+            GameObject backCanvasGo = new GameObject("BackMemoryCanvas", typeof(RectTransform), typeof(Canvas));
+            backCanvasGo.transform.SetParent(root.transform, false);
+            backCanvasGo.transform.localPosition = new Vector3(0f, -0.0056f, 0f);
+            backCanvasGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
+            backCanvasGo.transform.localScale = Vector3.one * 0.001f;
+
+            var bCanvas = backCanvasGo.GetComponent<Canvas>();
+            bCanvas.renderMode = RenderMode.WorldSpace;
+            var bRt = backCanvasGo.GetComponent<RectTransform>();
+            bRt.sizeDelta = new Vector2(196f, 298f);
+
+            var backBadgeBg = CreateWorldImage("BackBadge", bRt, new Color(0.14f, 0.42f, 0.56f, 0.92f));
+            backBadgeBg.rectTransform.anchorMin = new Vector2(0.08f, 0.36f);
+            backBadgeBg.rectTransform.anchorMax = new Vector2(0.92f, 0.64f);
+            backBadgeBg.rectTransform.offsetMin = Vector2.zero;
+            backBadgeBg.rectTransform.offsetMax = Vector2.zero;
+            var backTxt = CreateWorldText("BackBadgeText", backBadgeBg.transform, "已知\n学生会长 (3)", 22f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
+            UIStyleHelper.StretchFull(backTxt.rectTransform, 4f, 4f);
+            backBadgeBg.gameObject.SetActive(false);
+
+            cardView.BindRuntimeReferences(
+                frontRenderer, backRenderer, highlightRenderer, bodyRenderer,
+                valTxt, nameTxt, prioTxt, factionBar, valBg, disabledImg.gameObject,
+                backBadgeBg.gameObject, backBadgeBg, backTxt);
+
+            string prefabPath = PrefabsDir + "/CardView.prefab";
+            GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            UnityEngine.Object.DestroyImmediate(root);
+            return savedPrefab;
+        }
+
+        private static void BuildMainMenuScene(TMP_FontAsset chineseFont)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ConfigureDarkSchoolhouseLighting();
+
+            GameObject camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            camGo.tag = "MainCamera";
+            var cam = camGo.GetComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 1f);
+            cam.fieldOfView = 42f;
+            camGo.transform.position = new Vector3(0f, 1.55f, -1.65f);
+            camGo.transform.LookAt(new Vector3(0f, 0.12f, 0.05f));
+
+            BuildDarkSchoolhouseEnvironment(includePreservationMat: true, out Light deskLamp, out Light oilLamp);
+            var envAtmo = new GameObject("AtmosphereController").AddComponent<TableAtmosphereController>();
+            envAtmo.BindReferences(deskLamp, oilLamp, null, null);
+
+            // 在桌面装饰几张背面与正面的氛围牌
+            var cardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsDir + "/CardView.prefab");
+            if (cardPrefab != null)
+            {
+                Vector3[] decoPos = { new Vector3(-0.32f, 0.014f, -0.18f), new Vector3(0.36f, 0.014f, -0.12f), new Vector3(0.28f, 0.014f, 0.25f) };
+                Vector3[] decoRot = { new Vector3(0f, 18f, 180f), new Vector3(0f, -24f, 180f), new Vector3(0f, 12f, 180f) };
+                for (int i = 0; i < decoPos.Length; i++)
+                {
+                    var deco = (GameObject)PrefabUtility.InstantiatePrefab(cardPrefab);
+                    deco.name = $"MenuDecoCard_{i}";
+                    deco.transform.SetPositionAndRotation(decoPos[i], Quaternion.Euler(decoRot[i]));
+                }
+            }
+
+            CreateEventSystem();
+            Canvas uiCanvas = CreateScreenCanvas("MainMenuCanvas");
+            var menuCtrl = uiCanvas.gameObject.AddComponent<MainMenuController>();
+            menuCtrl.BindBackgroundCamera(camGo.transform);
+
+            // AudioManager 节点（运行后自动跨场景驻留）
+            new GameObject("AudioManager").AddComponent<AudioManager>();
+
+            EditorSceneManager.SaveScene(scene, ScenesDir + "/MainMenuScene.unity");
+        }
+
+        private static void BuildTabletopScene(TMP_FontAsset chineseFont, AnimatorController camController)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ConfigureDarkSchoolhouseLighting();
+
+            GameObject camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            camGo.tag = "MainCamera";
+            var cam = camGo.GetComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 1f);
+            cam.fieldOfView = 42f;
+            camGo.transform.SetPositionAndRotation(new Vector3(0f, 1.85f, -1.52f), Quaternion.Euler(50f, 0f, 0f));
+
+            var camAnim = camGo.AddComponent<Animator>();
+            camAnim.runtimeAnimatorController = camController;
+
+            BuildDarkSchoolhouseEnvironment(includePreservationMat: true, out Light deskLamp, out Light oilLamp);
+
+            // 系统管理器根物体
+            GameObject systems = new GameObject("TabletopSystems");
+            var slotLayout = systems.AddComponent<TableSlotLayout>();
+            var raycastCtrl = systems.AddComponent<TableRaycastController>();
+            raycastCtrl.ConfigureMasks(1 << LayerInteractiveCard, 1 << LayerInteractiveZone);
+
+            var atmosphere = systems.AddComponent<TableAtmosphereController>();
+            atmosphere.BindReferences(deskLamp, oilLamp, camGo.transform, camAnim);
+
+            // 创建 3 个对手的 3D 怀疑区碰撞标靶（两段式射线点选专用）
+            var doubtTargets = new DoubtZoneTarget[3];
+            Vector3[] zonePositions =
+            {
+                new Vector3(-0.52f, 0.010f, 0.22f), // 座位 1：左（林浅）
+                new Vector3(0.24f, 0.010f, 0.42f),  // 座位 2：上（苏砚）
+                new Vector3(0.52f, 0.010f, 0.22f)   // 座位 3：右（夏弥）
+            };
+            Vector3[] zoneScales =
+            {
+                new Vector3(0.32f, 0.012f, 0.44f),
+                new Vector3(0.44f, 0.012f, 0.32f),
+                new Vector3(0.32f, 0.012f, 0.44f)
+            };
+
+            for (int i = 0; i < 3; i++)
+            {
+                int seatId = i + 1;
+                GameObject zoneGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                zoneGo.name = $"DoubtZoneHitbox_Seat{seatId}";
+                zoneGo.layer = LayerInteractiveZone;
+                zoneGo.transform.SetParent(systems.transform, false);
+                zoneGo.transform.position = zonePositions[i];
+                zoneGo.transform.localScale = zoneScales[i];
+
+                var targetComp = zoneGo.AddComponent<DoubtZoneTarget>();
+                targetComp.Configure(seatId, zoneGo.GetComponent<MeshRenderer>());
+                zoneGo.SetActive(false);
+                doubtTargets[i] = targetComp;
+            }
+            slotLayout.SetDoubtTargets(doubtTargets);
+
+            // UI Canvas 与四大面板控制器
+            CreateEventSystem();
+            Canvas hudCanvas = CreateScreenCanvas("TabletopHUDCanvas");
+            var hudCtrl = hudCanvas.gameObject.AddComponent<GameHUDController>();
+            var logPanel = hudCanvas.gameObject.AddComponent<ActionLogPanel>();
+            var skillModal = hudCanvas.gameObject.AddComponent<SkillPromptModal>();
+            var endgameOverlay = hudCanvas.gameObject.AddComponent<EndgameOverlayController>();
+
+            var director = systems.AddComponent<TabletopDirector>();
+            director.BindReferences(slotLayout, raycastCtrl, atmosphere, hudCtrl, skillModal, logPanel, endgameOverlay);
+
+            new GameObject("AudioManager").AddComponent<AudioManager>();
+
+            EditorSceneManager.SaveScene(scene, ScenesDir + "/TabletopScene.unity");
+        }
+
+        private static void ConfigureDarkSchoolhouseLighting()
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.11f, 0.14f, 0.21f, 1f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.03f, 0.045f, 0.08f, 1f);
+            RenderSettings.fogDensity = 0.06f;
+        }
+
+        private static void BuildDarkSchoolhouseEnvironment(bool includePreservationMat, out Light deskLampLight, out Light oilLampLight)
+        {
+            GameObject envRoot = new GameObject("SchoolhouseEnvironment");
+
+            // 1. 开源 CC0 Poly Haven 旧木桌（自动归一化缩放到宽 2.65m，桌面顶面精确对齐 Y = 0）
+            GameObject tableFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/wooden_table_02/wooden_table_02_1k.fbx");
+            Material tableMat = CreatePbrMaterial(
+                MaterialsDir + "/PolyHaven_WoodenTable02.mat",
+                "Assets/Game/Models/wooden_table_02/textures/wooden_table_02_diff_1k.jpg",
+                "Assets/Game/Models/wooden_table_02/textures/wooden_table_02_nor_gl_1k.exr",
+                new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f, 0.05f);
+
+            if (tableFbx != null)
+            {
+                GameObject table = (GameObject)PrefabUtility.InstantiatePrefab(tableFbx);
+                table.name = "WoodenTable_CC0";
+                table.transform.SetParent(envRoot.transform, false);
+                ApplyMaterialRecursive(table, tableMat);
+                NormalizeModelToTargetSizeAndTopY(table, targetWidthX: 2.68f, targetTopY: 0.0f, centerXZ: Vector2.zero);
+            }
+            else
+            {
+                GameObject fallbackDesk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                fallbackDesk.name = "WoodenTable_Fallback";
+                fallbackDesk.transform.SetParent(envRoot.transform, false);
+                fallbackDesk.transform.position = new Vector3(0f, -0.05f, 0f);
+                fallbackDesk.transform.localScale = new Vector3(2.68f, 0.10f, 1.75f);
+                fallbackDesk.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
+            }
+
+            // 2. 桌面暗纹桌布垫板（确保极佳平整度与牌面对比度）
+            Material clothMat = CreatePbrMaterial(
+                MaterialsDir + "/TableFeltMat.mat",
+                "Assets/Game/Textures/wood_table_worn/wood_table_worn_diff_1k.jpg",
+                "Assets/Game/Textures/wood_table_worn/wood_table_worn_nor_gl_1k.jpg",
+                new Color(0.22f, 0.24f, 0.28f, 1f), 0.18f, 0.02f);
+            GameObject tabletopPad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tabletopPad.name = "TableSurfacePad";
+            UnityEngine.Object.DestroyImmediate(tabletopPad.GetComponent<Collider>());
+            tabletopPad.transform.SetParent(envRoot.transform, false);
+            tabletopPad.transform.position = new Vector3(0f, -0.002f, 0.02f);
+            tabletopPad.transform.localScale = new Vector3(2.42f, 0.006f, 1.58f);
+            tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
+
+            // 3. 中央“沉睡的她”调和阵垫
+            if (includePreservationMat)
+            {
+                Texture2D presTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/preservation_mat.png");
+                Material presMat = CreateOrLoadMaterial(MaterialsDir + "/PreservationMat.mat", "Standard", Color.white, 0.25f, 0.08f);
+                if (presTex != null) presMat.mainTexture = presTex;
+
+                GameObject matQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                matQuad.name = "PreservationRitualMat";
+                UnityEngine.Object.DestroyImmediate(matQuad.GetComponent<Collider>());
+                matQuad.transform.SetParent(envRoot.transform, false);
+                matQuad.transform.position = new Vector3(0f, 0.004f, 0.06f);
+                matQuad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                matQuad.transform.localScale = new Vector3(0.42f, 0.63f, 1f);
+                matQuad.GetComponent<MeshRenderer>().sharedMaterial = presMat;
+            }
+
+            // 4. 开源 CC0 Poly Haven 复古折臂台灯（左后桌角）
+            GameObject lampFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/desk_lamp_arm_01/desk_lamp_arm_01_1k.fbx");
+            Material lampMat = CreatePbrMaterial(
+                MaterialsDir + "/PolyHaven_DeskLamp.mat",
+                "Assets/Game/Models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_1k.jpg",
+                "Assets/Game/Models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_1k.exr",
+                new Color(0.85f, 0.82f, 0.76f, 1f), 0.45f, 0.65f);
+
+            if (lampFbx != null)
+            {
+                GameObject lamp = (GameObject)PrefabUtility.InstantiatePrefab(lampFbx);
+                lamp.name = "DeskLamp_CC0";
+                lamp.transform.SetParent(envRoot.transform, false);
+                lamp.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
+                ApplyMaterialRecursive(lamp, lampMat);
+                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.56f, targetBottomY: 0.0f, centerXZ: new Vector2(-1.08f, 0.62f));
+            }
+
+            // 台灯主暖光（SpotLight 照亮整个桌游中心）
+            GameObject lampLightGo = new GameObject("DeskLampSpotLight");
+            lampLightGo.transform.SetParent(envRoot.transform, false);
+            lampLightGo.transform.position = new Vector3(-0.82f, 0.95f, 0.42f);
+            lampLightGo.transform.LookAt(new Vector3(0f, 0f, -0.05f));
+            deskLampLight = lampLightGo.AddComponent<Light>();
+            deskLampLight.type = LightType.Spot;
+            deskLampLight.color = new Color(1.0f, 0.78f, 0.50f, 1f);
+            deskLampLight.intensity = 2.8f;
+            deskLampLight.range = 6.5f;
+            deskLampLight.spotAngle = 92f;
+            deskLampLight.shadows = LightShadows.Soft;
+
+            // 5. 开源 CC0 Poly Haven 复古油灯（右后桌角）
+            GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
+            Material oilMat = CreatePbrMaterial(
+                MaterialsDir + "/PolyHaven_OilLamp.mat",
+                "Assets/Game/Models/vintage_oil_lamp/textures/vintage_oil_lamp_diff_1k.jpg",
+                "Assets/Game/Models/vintage_oil_lamp/textures/vintage_oil_lamp_nor_gl_1k.exr",
+                new Color(0.88f, 0.76f, 0.58f, 1f), 0.48f, 0.60f);
+
+            if (oilFbx != null)
+            {
+                GameObject oil = (GameObject)PrefabUtility.InstantiatePrefab(oilFbx);
+                oil.name = "VintageOilLamp_CC0";
+                oil.transform.SetParent(envRoot.transform, false);
+                ApplyMaterialRecursive(oil, oilMat);
+                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(1.08f, 0.62f));
+            }
+
+            GameObject oilLightGo = new GameObject("OilLampPointLight");
+            oilLightGo.transform.SetParent(envRoot.transform, false);
+            oilLightGo.transform.position = new Vector3(1.04f, 0.34f, 0.58f);
+            oilLampLight = oilLightGo.AddComponent<Light>();
+            oilLampLight.type = LightType.Point;
+            oilLampLight.color = new Color(1.0f, 0.62f, 0.28f, 1f);
+            oilLampLight.intensity = 1.6f;
+            oilLampLight.range = 3.8f;
+
+            // 6. 窗外冷蓝月光（DirectionalLight）
+            GameObject moonGo = new GameObject("MoonlightDirectional");
+            moonGo.transform.SetParent(envRoot.transform, false);
+            moonGo.transform.rotation = Quaternion.Euler(46f, 28f, 0f);
+            var moon = moonGo.AddComponent<Light>();
+            moon.type = LightType.Directional;
+            moon.color = new Color(0.46f, 0.64f, 0.90f, 1f);
+            moon.intensity = 0.62f;
+            moon.shadows = LightShadows.Soft;
+
+            // 7. 旧校舍斑驳蓝灰背景墙与木地板（Poly Haven CC0 PBR 贴图）
+            Material wallMat = CreatePbrMaterial(
+                MaterialsDir + "/SchoolWall_CC0.mat",
+                "Assets/Game/Textures/blue_plaster_wall/blue_plaster_wall_diff_1k.jpg",
+                "Assets/Game/Textures/blue_plaster_wall/blue_plaster_wall_nor_gl_1k.jpg",
+                new Color(0.32f, 0.38f, 0.48f, 1f), 0.10f, 0.0f);
+            wallMat.mainTextureScale = new Vector2(3f, 2f);
+
+            GameObject backWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            backWall.name = "SchoolhouseBackWall";
+            UnityEngine.Object.DestroyImmediate(backWall.GetComponent<Collider>());
+            backWall.transform.SetParent(envRoot.transform, false);
+            backWall.transform.position = new Vector3(0f, 1.1f, 2.2f);
+            backWall.transform.localScale = new Vector3(8f, 4.5f, 0.2f);
+            backWall.GetComponent<MeshRenderer>().sharedMaterial = wallMat;
+
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.name = "SchoolhouseFloor";
+            UnityEngine.Object.DestroyImmediate(floor.GetComponent<Collider>());
+            floor.transform.SetParent(envRoot.transform, false);
+            floor.transform.position = new Vector3(0f, -0.82f, 0f);
+            floor.transform.localScale = new Vector3(1.2f, 1f, 1.2f);
+            floor.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
+
+            // 8. 漂浮微尘粒子系统
+            GameObject dustGo = new GameObject("FloatingDustParticles");
+            dustGo.transform.SetParent(envRoot.transform, false);
+            dustGo.transform.position = new Vector3(0f, 0.55f, 0.05f);
+            var ps = dustGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = 6.5f;
+            main.startSpeed = 0.03f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.022f);
+            main.startColor = new Color(0.88f, 0.84f, 0.72f, 0.35f);
+            main.maxParticles = 60;
+            var emission = ps.emission;
+            emission.rateOverTime = 8f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(2.4f, 0.9f, 1.6f);
+            var psr = dustGo.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = CreateOrLoadMaterial(MaterialsDir + "/DustMoteMat.mat", "Particles/Standard Unlit", new Color(0.92f, 0.88f, 0.76f, 0.35f), 0f, 0f);
+        }
+
+        private static void NormalizeModelToTargetSizeAndTopY(GameObject go, float targetWidthX, float targetTopY, Vector2 centerXZ)
+        {
+            if (!TryComputeBounds(go, out Bounds b) || b.size.x <= 0.0001f) return;
+            float scaleFactor = targetWidthX / b.size.x;
+            go.transform.localScale *= scaleFactor;
+
+            TryComputeBounds(go, out b);
+            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetTopY - b.max.y, centerXZ.y - b.center.z);
+            go.transform.position += shift;
+        }
+
+        private static void NormalizeModelToHeightAndBottomY(GameObject go, float targetHeightY, float targetBottomY, Vector2 centerXZ)
+        {
+            if (!TryComputeBounds(go, out Bounds b) || b.size.y <= 0.0001f) return;
+            float scaleFactor = targetHeightY / b.size.y;
+            go.transform.localScale *= scaleFactor;
+
+            TryComputeBounds(go, out b);
+            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetBottomY - b.min.y, centerXZ.y - b.center.z);
+            go.transform.position += shift;
+        }
+
+        private static bool TryComputeBounds(GameObject go, out Bounds bounds)
+        {
+            var renderers = go.GetComponentsInChildren<Renderer>();
+            if (renderers == null || renderers.Length == 0)
+            {
+                bounds = default;
+                return false;
+            }
+            bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+            return true;
+        }
+
+        private static void ApplyMaterialRecursive(GameObject go, Material mat)
+        {
+            var renderers = go.GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var mats = new Material[renderers[i].sharedMaterials.Length];
+                for (int m = 0; m < mats.Length; m++) mats[m] = mat;
+                renderers[i].sharedMaterials = mats;
+            }
+        }
+
+        private static Material CreatePbrMaterial(string matPath, string diffPath, string normalPath, Color tint, float smoothness, float metallic)
+        {
+            Material mat = CreateOrLoadMaterial(matPath, "Standard", tint, smoothness, metallic);
+            Texture2D diff = AssetDatabase.LoadAssetAtPath<Texture2D>(diffPath);
+            Texture2D nor = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+            if (diff != null) mat.mainTexture = diff;
+            if (nor != null)
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", nor);
+                mat.SetFloat("_BumpScale", 0.7f);
+            }
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrLoadMaterial(string path, string shaderName, Color color, float glossiness, float metallic)
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find(shaderName) ?? Shader.Find("Standard");
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.color = color;
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", glossiness);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Image CreateWorldImage(string name, Transform parent, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static TextMeshProUGUI CreateWorldText(string name, Transform parent, string text, float fontSize, Color color, TMP_FontAsset font, bool bold = false)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            var txt = go.GetComponent<TextMeshProUGUI>();
+            if (font != null) txt.font = font;
+            txt.text = text;
+            txt.fontSize = fontSize;
+            txt.color = color;
+            txt.alignment = TextAlignmentOptions.Center;
+            txt.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            txt.raycastTarget = false;
+            return txt;
+        }
+
+        private static Canvas CreateScreenCanvas(string name)
+        {
+            var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            return canvas;
+        }
+
+        private static void CreateEventSystem()
+        {
+            if (UnityEngine.Object.FindObjectOfType<EventSystem>() != null) return;
+            var es = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            es.transform.position = Vector3.zero;
+        }
+
+        private static void UpdateBuildSettings()
+        {
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(ScenesDir + "/MainMenuScene.unity", true),
+                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene.unity", true)
+            };
+        }
+
+        private static int ValidateProjectInternal()
+        {
+            int issues = 0;
+            string[] requiredAssets =
+            {
+                ConfigDir + "/GameConfig.asset",
+                ConfigDir + "/CardCatalog.asset",
+                PrefabsDir + "/CardView.prefab",
+                ScenesDir + "/MainMenuScene.unity",
+                ScenesDir + "/TabletopScene.unity",
+                "Assets/Game/Resources/Audio/bgm_suspense.wav"
+            };
+
+            foreach (string path in requiredAssets)
+            {
+                if (AssetDatabase.LoadMainAssetAtPath(path) == null)
+                {
+                    Debug.LogError("[Validate] 缺少关键资产：" + path);
+                    issues++;
+                }
+            }
+
+            // 校验 CardView.prefab 无 Missing Script
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsDir + "/CardView.prefab");
+            if (prefab != null)
+            {
+                int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(prefab);
+                if (missing > 0)
+                {
+                    Debug.LogError($"[Validate] CardView.prefab 存在 {missing} 个 Missing Script");
+                    issues += missing;
+                }
+            }
+
+            Debug.Log($"[Validate] 项目完整性检查完成，共发现 {issues} 个问题。");
+            return issues;
+        }
+    }
+}
