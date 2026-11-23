@@ -109,13 +109,13 @@ namespace ColdHer.UI
             topScrim.rectTransform.anchoredPosition = Vector2.zero;
             topScrim.rectTransform.sizeDelta = new Vector2(0f, 118f);
 
-            // 1a. 左上角「红蜡封回合档案签」
+            // 1a. 左上角「红蜡封回合档案签」（加宽至 356px 且禁折行，两位数回合也稳居单行）
             var turnTag = UIStyleHelper.CreateBrassPill("TurnTag", transform, 0.96f);
             turnTag.rectTransform.anchorMin = new Vector2(0f, 1f);
             turnTag.rectTransform.anchorMax = new Vector2(0f, 1f);
             turnTag.rectTransform.pivot = new Vector2(0f, 1f);
             turnTag.rectTransform.anchoredPosition = new Vector2(24f, -16f);
-            turnTag.rectTransform.sizeDelta = new Vector2(304f, 48f);
+            turnTag.rectTransform.sizeDelta = new Vector2(356f, 48f);
             turnTag.raycastTarget = false;
 
             _turnWaxSeal = UIStyleHelper.CreateIcon("TurnWaxSeal", turnTag.transform, "ui_wax_seal");
@@ -125,10 +125,11 @@ namespace ColdHer.UI
             _turnWaxSeal.rectTransform.anchoredPosition = new Vector2(10f, 0f);
             _turnWaxSeal.rectTransform.sizeDelta = new Vector2(46f, 46f);
 
-            _turnStatusText = UIStyleHelper.CreateText("TurnStatus", turnTag.transform, "正在准备牌局…", 19.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
+            _turnStatusText = UIStyleHelper.CreateText("TurnStatus", turnTag.transform, "正在准备牌局…", 18.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
+            _turnStatusText.enableWordWrapping = false;
             _turnStatusText.rectTransform.anchorMin = Vector2.zero;
             _turnStatusText.rectTransform.anchorMax = Vector2.one;
-            _turnStatusText.rectTransform.offsetMin = new Vector2(42f, 2f);
+            _turnStatusText.rectTransform.offsetMin = new Vector2(44f, 2f);
             _turnStatusText.rectTransform.offsetMax = new Vector2(-16f, -2f);
 
             // 1b. 顶部中央标志性「复古黄铜玻璃防腐针筒」调和液位槽

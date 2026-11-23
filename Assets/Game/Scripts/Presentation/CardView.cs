@@ -120,14 +120,17 @@ namespace ColdHer.Presentation
                 Texture2D frontTex = ResourceLoader.LoadCardTexture(card.Type);
                 _frontMat = new Material(litShader);
                 _frontMat.mainTexture = frontTex;
-                // 降低漫反射对冷蓝阴影的敏感度，并用贴图自发光保真呈现清晰原画与复古羊皮纸质感
-                _frontMat.color = new Color(0.42f, 0.42f, 0.42f, 1f);
-                _frontMat.SetFloat("_Glossiness", 0.10f);
+                // 禁用卡面自身投影/接收阴影，杜绝斜视角卡身自投影暗影闪烁，同时确保自发光保真在任意帧恒定清晰
+                _frontMat.color = new Color(0.38f, 0.38f, 0.38f, 1f);
+                _frontMat.SetFloat("_Glossiness", 0.08f);
                 _frontMat.SetFloat("_Metallic", 0.0f);
+                _frontMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 _frontMat.EnableKeyword("_EMISSION");
                 _frontMat.SetTexture("_EmissionMap", frontTex);
-                _frontMat.SetColor("_EmissionColor", new Color(0.76f, 0.75f, 0.73f, 1f));
+                _frontMat.SetColor("_EmissionColor", new Color(0.80f, 0.78f, 0.76f, 1f));
                 frontRenderer.sharedMaterial = _frontMat;
+                frontRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                frontRenderer.receiveShadows = false;
             }
 
             if (backRenderer != null)
@@ -135,13 +138,16 @@ namespace ColdHer.Presentation
                 Texture2D backTex = ResourceLoader.LoadCardBackTexture();
                 _backMat = new Material(litShader);
                 _backMat.mainTexture = backTex;
-                _backMat.color = new Color(0.76f, 0.75f, 0.74f, 1f);
-                _backMat.SetFloat("_Glossiness", 0.22f);
-                _backMat.SetFloat("_Metallic", 0.08f);
+                _backMat.color = new Color(0.72f, 0.71f, 0.70f, 1f);
+                _backMat.SetFloat("_Glossiness", 0.20f);
+                _backMat.SetFloat("_Metallic", 0.06f);
+                _backMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 _backMat.EnableKeyword("_EMISSION");
                 _backMat.SetTexture("_EmissionMap", backTex);
-                _backMat.SetColor("_EmissionColor", new Color(0.28f, 0.26f, 0.24f, 1f));
+                _backMat.SetColor("_EmissionColor", new Color(0.32f, 0.30f, 0.28f, 1f));
                 backRenderer.sharedMaterial = _backMat;
+                backRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                backRenderer.receiveShadows = false;
             }
 
             if (highlightFrameRenderer != null)
@@ -282,7 +288,7 @@ namespace ColdHer.Presentation
                 var trueSpec = CardSpec.Get(CardType);
                 backBadgeRoot.SetActive(true);
                 backBadgeText.text = $"[透视]\n{trueSpec.DisplayName} ({trueSpec.Value})";
-                if (backBadgeBg != null) backBadgeBg.color = new Color(0.58f, 0.20f, 0.65f, 0.90f);
+                if (backBadgeBg != null) backBadgeBg.color = new Color(0.36f, 0.14f, 0.36f, 0.94f);
                 return;
             }
 
@@ -291,7 +297,7 @@ namespace ColdHer.Presentation
                 var knownSpec = CardSpec.Get(knownByHuman.Value);
                 backBadgeRoot.SetActive(true);
                 backBadgeText.text = $"已知\n{knownSpec.DisplayName} ({knownSpec.Value})";
-                if (backBadgeBg != null) backBadgeBg.color = new Color(0.14f, 0.42f, 0.56f, 0.92f);
+                if (backBadgeBg != null) backBadgeBg.color = new Color(0.22f, 0.17f, 0.12f, 0.94f);
                 return;
             }
 

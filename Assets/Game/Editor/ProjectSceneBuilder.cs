@@ -623,19 +623,20 @@ namespace ColdHer.Editor
             body.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
             body.transform.SetParent(root.transform, false);
-            body.transform.localScale = new Vector3(0.21f, 0.007f, 0.315f);
+            body.transform.localScale = new Vector3(0.21f, 0.006f, 0.315f);
             var bodyRenderer = body.GetComponent<MeshRenderer>();
             bodyRenderer.sharedMaterial = bodyMat;
 
-            // 2. 正面复古桌游卡面（精确 2:3 比例铺满，带自发光保真清晰还原羊皮纸、手掌印与宋体排版）
-            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", new Color(0.42f, 0.42f, 0.42f, 1f), 0.10f, 0.0f);
+            // 2. 正面复古桌游卡面（与卡身拉开 1.4mm 安全间距并禁用自投影，彻底杜绝 Z-fighting 与阴影闪烁）
+            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", new Color(0.38f, 0.38f, 0.38f, 1f), 0.08f, 0.0f);
             var defaultFrontTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/president.png");
             if (defaultFrontTex != null)
             {
                 defaultFrontMat.mainTexture = defaultFrontTex;
+                defaultFrontMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 defaultFrontMat.EnableKeyword("_EMISSION");
                 defaultFrontMat.SetTexture("_EmissionMap", defaultFrontTex);
-                defaultFrontMat.SetColor("_EmissionColor", new Color(0.76f, 0.75f, 0.73f, 1f));
+                defaultFrontMat.SetColor("_EmissionColor", new Color(0.80f, 0.78f, 0.76f, 1f));
                 EditorUtility.SetDirty(defaultFrontMat);
             }
 
@@ -644,21 +645,24 @@ namespace ColdHer.Editor
             front.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(front.GetComponent<Collider>());
             front.transform.SetParent(root.transform, false);
-            front.transform.localPosition = new Vector3(0f, 0.0040f, 0f);
+            front.transform.localPosition = new Vector3(0f, 0.0044f, 0f);
             front.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             front.transform.localScale = new Vector3(0.204f, 0.306f, 1f);
             var frontRenderer = front.GetComponent<MeshRenderer>();
             frontRenderer.sharedMaterial = defaultFrontMat;
+            frontRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            frontRenderer.receiveShadows = false;
 
             // 3. 背面卡背（朝 -Y，上方朝 +Z，带柔和自发光保持花纹清晰）
-            Material defaultBackMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultBackMat.mat", "Standard", new Color(0.76f, 0.75f, 0.74f, 1f), 0.22f, 0.08f);
+            Material defaultBackMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultBackMat.mat", "Standard", new Color(0.72f, 0.71f, 0.70f, 1f), 0.20f, 0.06f);
             var defaultBackTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/card_back.png");
             if (defaultBackTex != null)
             {
                 defaultBackMat.mainTexture = defaultBackTex;
+                defaultBackMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 defaultBackMat.EnableKeyword("_EMISSION");
                 defaultBackMat.SetTexture("_EmissionMap", defaultBackTex);
-                defaultBackMat.SetColor("_EmissionColor", new Color(0.28f, 0.26f, 0.24f, 1f));
+                defaultBackMat.SetColor("_EmissionColor", new Color(0.32f, 0.30f, 0.28f, 1f));
                 EditorUtility.SetDirty(defaultBackMat);
             }
 
@@ -667,11 +671,13 @@ namespace ColdHer.Editor
             back.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(back.GetComponent<Collider>());
             back.transform.SetParent(root.transform, false);
-            back.transform.localPosition = new Vector3(0f, -0.0040f, 0f);
+            back.transform.localPosition = new Vector3(0f, -0.0044f, 0f);
             back.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
             back.transform.localScale = new Vector3(0.204f, 0.306f, 1f);
             var backRenderer = back.GetComponent<MeshRenderer>();
             backRenderer.sharedMaterial = defaultBackMat;
+            backRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            backRenderer.receiveShadows = false;
 
             // 4. 悬停/选中高亮描边框
             GameObject highlight = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -827,19 +833,19 @@ namespace ColdHer.Editor
             var atmosphere = systems.AddComponent<TableAtmosphereController>();
             atmosphere.BindReferences(deskLamp, oilLamp, camGo.transform, camAnim);
 
-            // 创建 3 个对手的 3D 怀疑区碰撞标靶（两段式射线点选专用）
+            // 创建 3 个对手的 3D 怀疑区碰撞标靶（与防重叠新分区坐标严格对齐）
             var doubtTargets = new DoubtZoneTarget[3];
             Vector3[] zonePositions =
             {
-                new Vector3(-0.52f, 0.010f, 0.22f), // 座位 1：左（林浅）
-                new Vector3(0.24f, 0.010f, 0.42f),  // 座位 2：上（苏砚）
-                new Vector3(0.52f, 0.010f, 0.22f)   // 座位 3：右（夏弥）
+                new Vector3(-0.66f, 0.010f, 0.46f), // 座位 1：左中上（林浅怀疑区）
+                new Vector3(0.35f,  0.010f, 0.36f), // 座位 2：顶右（苏砚怀疑区）
+                new Vector3(0.66f,  0.010f, 0.46f)  // 座位 3：右中上（夏弥怀疑区）
             };
             Vector3[] zoneScales =
             {
-                new Vector3(0.32f, 0.012f, 0.44f),
-                new Vector3(0.44f, 0.012f, 0.32f),
-                new Vector3(0.32f, 0.012f, 0.44f)
+                new Vector3(0.34f, 0.012f, 0.34f),
+                new Vector3(0.32f, 0.012f, 0.32f),
+                new Vector3(0.34f, 0.012f, 0.34f)
             };
 
             for (int i = 0; i < 3; i++)
