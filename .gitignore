@@ -35,3 +35,8 @@
 
 # 课程参考资料（避免大体积 PDF 进入仓库）
 /课程任务/
+
+# 离线 C# 测试工具编译产物
+/Tools/CoreTestRunner/bin/
+/Tools/CoreTestRunner/obj/
+
