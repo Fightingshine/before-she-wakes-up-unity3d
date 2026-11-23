@@ -64,23 +64,23 @@ namespace ColdHer.UI
             _canvasGroup.blocksRaycasts = false;
             _canvasGroup.interactable = false;
 
-            var bg = UIStyleHelper.CreatePanel("FadeBg", transform, new Color(0.02f, 0.03f, 0.06f, 1f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("FadeBg", transform, new Color(0.025f, 0.032f, 0.052f, 1f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
 
-            _statusText = UIStyleHelper.CreateText("Status", bg.transform, "正在前往旧校舍…", 32f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            _statusText.rectTransform.anchorMin = new Vector2(0.25f, 0.48f);
+            _statusText = UIStyleHelper.CreateText("Status", bg.transform, "正在前往旧校舍…", 28f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
+            _statusText.rectTransform.anchorMin = new Vector2(0.25f, 0.49f);
             _statusText.rectTransform.anchorMax = new Vector2(0.75f, 0.56f);
             _statusText.rectTransform.offsetMin = Vector2.zero;
             _statusText.rectTransform.offsetMax = Vector2.zero;
 
-            var barBg = UIStyleHelper.CreatePanel("ProgressBg", bg.transform, new Color(0.12f, 0.15f, 0.22f, 1f), addOutline: true);
-            barBg.rectTransform.anchorMin = new Vector2(0.32f, 0.42f);
-            barBg.rectTransform.anchorMax = new Vector2(0.68f, 0.445f);
+            var barBg = UIStyleHelper.CreateTintedPill("ProgressBg", bg.transform, new Color(0.14f, 0.17f, 0.24f, 0.92f));
+            barBg.rectTransform.anchorMin = new Vector2(0.36f, 0.445f);
+            barBg.rectTransform.anchorMax = new Vector2(0.64f, 0.455f);
             barBg.rectTransform.offsetMin = Vector2.zero;
             barBg.rectTransform.offsetMax = Vector2.zero;
 
             var fillRt = UIStyleHelper.CreateRect("Fill", barBg.transform);
-            UIStyleHelper.StretchFull(fillRt, 3f, 3f);
+            UIStyleHelper.StretchFull(fillRt, 2f, 2f);
             _progressFill = fillRt.gameObject.AddComponent<Image>();
             _progressFill.color = UIStyleHelper.AccentGold;
             _progressFill.type = Image.Type.Filled;

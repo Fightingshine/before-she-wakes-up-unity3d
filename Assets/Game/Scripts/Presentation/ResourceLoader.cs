@@ -115,6 +115,38 @@ namespace ColdHer.Presentation
             return sp;
         }
 
+        /// <summary>
+        /// 加载 Resources/UI/ 下的现代圆角/毛玻璃/Logo 精灵，优先读取带九宫格信息的 Sprite 资产，
+        /// 若尚未重新导入为 Sprite 则运行时按默认九宫格边距构建，保证圆角绝不拉伸。
+        /// </summary>
+        public static Sprite LoadUISprite(string uiName, Vector4 fallbackBorder = default)
+        {
+            if (string.IsNullOrEmpty(uiName)) return null;
+            string path = "UI/" + uiName;
+            if (SpriteCache.TryGetValue(path, out var cached) && cached != null) return cached;
+
+            var imported = Resources.Load<Sprite>(path);
+            if (imported != null)
+            {
+                SpriteCache[path] = imported;
+                return imported;
+            }
+
+            var tex = Resources.Load<Texture2D>(path);
+            if (tex == null) return null;
+
+            var runtimeSp = Sprite.Create(
+                tex,
+                new Rect(0, 0, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                fallbackBorder);
+            SpriteCache[path] = runtimeSp;
+            return runtimeSp;
+        }
+
         public static AudioClip LoadAudioClip(string clipName)
         {
             string path = "Audio/" + clipName;

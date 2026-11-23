@@ -41,6 +41,7 @@ namespace ColdHer.Presentation
 
         private Vector3 _basePosition;
         private Quaternion _baseRotation;
+        private bool _isInitialized;
         private bool _isHovered;
         private bool _isSelected;
         private bool _isDisabled;
@@ -55,6 +56,13 @@ namespace ColdHer.Presentation
         private static readonly Color HoverHighlightColor = new Color(0.95f, 0.80f, 0.42f, 1f);
         private static readonly Color SelectHighlightColor = new Color(0.38f, 0.88f, 0.96f, 1f);
         private static readonly Color DisabledHighlightColor = new Color(0.75f, 0.22f, 0.22f, 1f);
+
+        private void Awake()
+        {
+            // 防止未调用 Initialize/SnapTo 的静态展示牌（如主菜单装饰牌）被 Update 拉回原点抽搐
+            _basePosition = transform.position;
+            _baseRotation = transform.rotation;
+        }
 
         public void BindRuntimeReferences(
             MeshRenderer front,
@@ -109,19 +117,30 @@ namespace ColdHer.Presentation
 
             if (frontRenderer != null)
             {
+                Texture2D frontTex = ResourceLoader.LoadCardTexture(card.Type);
                 _frontMat = new Material(litShader);
-                _frontMat.mainTexture = ResourceLoader.LoadCardTexture(card.Type);
-                _frontMat.SetFloat("_Glossiness", 0.28f);
-                _frontMat.SetFloat("_Metallic", 0.05f);
+                _frontMat.mainTexture = frontTex;
+                // 降低漫反射对冷蓝阴影的敏感度，并用贴图自发光保真呈现清晰原画色彩，消除手牌蓝雾发暗
+                _frontMat.color = new Color(0.46f, 0.46f, 0.46f, 1f);
+                _frontMat.SetFloat("_Glossiness", 0.12f);
+                _frontMat.SetFloat("_Metallic", 0.0f);
+                _frontMat.EnableKeyword("_EMISSION");
+                _frontMat.SetTexture("_EmissionMap", frontTex);
+                _frontMat.SetColor("_EmissionColor", new Color(0.74f, 0.72f, 0.70f, 1f));
                 frontRenderer.sharedMaterial = _frontMat;
             }
 
             if (backRenderer != null)
             {
+                Texture2D backTex = ResourceLoader.LoadCardBackTexture();
                 _backMat = new Material(litShader);
-                _backMat.mainTexture = ResourceLoader.LoadCardBackTexture();
-                _backMat.SetFloat("_Glossiness", 0.35f);
-                _backMat.SetFloat("_Metallic", 0.15f);
+                _backMat.mainTexture = backTex;
+                _backMat.color = new Color(0.76f, 0.75f, 0.74f, 1f);
+                _backMat.SetFloat("_Glossiness", 0.22f);
+                _backMat.SetFloat("_Metallic", 0.08f);
+                _backMat.EnableKeyword("_EMISSION");
+                _backMat.SetTexture("_EmissionMap", backTex);
+                _backMat.SetColor("_EmissionColor", new Color(0.28f, 0.26f, 0.24f, 1f));
                 backRenderer.sharedMaterial = _backMat;
             }
 
@@ -149,6 +168,9 @@ namespace ColdHer.Presentation
             if (disabledOverlay != null) disabledOverlay.SetActive(false);
             if (backBadgeRoot != null) backBadgeRoot.SetActive(false);
 
+            _basePosition = transform.position;
+            _baseRotation = transform.rotation;
+            _isInitialized = true;
             gameObject.name = $"Card_{card.InstanceId}_{spec.ArtKey}";
         }
 
@@ -171,6 +193,7 @@ namespace ColdHer.Presentation
             }
             _basePosition = position;
             _baseRotation = rotation;
+            _isInitialized = true;
             IsFaceUp = faceUp;
             _isHovered = false;
             _isSelected = false;
@@ -188,6 +211,7 @@ namespace ColdHer.Presentation
         {
             _isHovered = false;
             _isSelected = false;
+            _isInitialized = true;
             RefreshHighlightVisual();
 
             Vector3 startPos = transform.position;
@@ -289,7 +313,7 @@ namespace ColdHer.Presentation
 
         private void Update()
         {
-            if (_moveRoutine != null) return;
+            if (!_isInitialized || _moveRoutine != null) return;
 
             // 平滑响应悬停或选中时的局部抬起手感
             float lift = _isSelected ? _selectedLift : (_isHovered ? _hoverLift : 0f);

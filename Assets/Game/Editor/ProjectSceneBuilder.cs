@@ -253,6 +253,47 @@ namespace ColdHer.Editor
                     }
                 }
             }
+
+            // 4. 现代 UI 圆角九宫格精灵、官方标题 Logo 与柔和尘埃粒子贴图导入配置
+            if (Directory.Exists("Assets/Game/Resources/UI"))
+            {
+                string[] uiGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Game/Resources/UI" });
+                foreach (string guid in uiGuids)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    string fileName = Path.GetFileName(path);
+                    var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                    if (ti == null) continue;
+
+                    bool changed = false;
+                    if (fileName == "dust_soft.png")
+                    {
+                        if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; changed = true; }
+                        if (!ti.alphaIsTransparency) { ti.alphaIsTransparency = true; changed = true; }
+                        if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; changed = true; }
+                        if (changed) ti.SaveAndReimport();
+                        continue;
+                    }
+
+                    if (ti.textureType != TextureImporterType.Sprite) { ti.textureType = TextureImporterType.Sprite; changed = true; }
+                    if (ti.spriteImportMode != SpriteImportMode.Single) { ti.spriteImportMode = SpriteImportMode.Single; changed = true; }
+                    if (!ti.alphaIsTransparency) { ti.alphaIsTransparency = true; changed = true; }
+                    if (ti.mipmapEnabled) { ti.mipmapEnabled = false; changed = true; }
+                    if (ti.npotScale != TextureImporterNPOTScale.None) { ti.npotScale = TextureImporterNPOTScale.None; changed = true; }
+                    if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; changed = true; }
+
+                    int targetSize = fileName == "title_logo.png" ? 2048 : 512;
+                    if (ti.maxTextureSize != targetSize) { ti.maxTextureSize = targetSize; changed = true; }
+
+                    Vector4 border = Vector4.zero;
+                    if (fileName == "ui_glass_panel.png" || fileName == "ui_panel_rounded.png") border = new Vector4(28f, 28f, 28f, 28f);
+                    else if (fileName == "ui_pill.png" || fileName == "ui_pill_white.png") border = new Vector4(34f, 16f, 34f, 16f);
+                    else if (fileName == "ui_menu_btn.png") border = new Vector4(18f, 6f, 18f, 6f);
+
+                    if (ti.spriteBorder != border) { ti.spriteBorder = border; changed = true; }
+                    if (changed) ti.SaveAndReimport();
+                }
+            }
         }
 
         private static TMP_FontAsset BuildChineseTmpFont()
@@ -443,10 +484,17 @@ namespace ColdHer.Editor
             var bodyRenderer = body.GetComponent<MeshRenderer>();
             bodyRenderer.sharedMaterial = bodyMat;
 
-            // 2. 正面立绘面（朝 +Y，上方朝 +Z）
-            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", Color.white, 0.28f, 0.05f);
+            // 2. 正面立绘面（朝 +Y，上方朝 +Z，带自发光保真防蓝雾暗影）
+            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", new Color(0.46f, 0.46f, 0.46f, 1f), 0.12f, 0.0f);
             var defaultFrontTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/president.png");
-            if (defaultFrontTex != null) defaultFrontMat.mainTexture = defaultFrontTex;
+            if (defaultFrontTex != null)
+            {
+                defaultFrontMat.mainTexture = defaultFrontTex;
+                defaultFrontMat.EnableKeyword("_EMISSION");
+                defaultFrontMat.SetTexture("_EmissionMap", defaultFrontTex);
+                defaultFrontMat.SetColor("_EmissionColor", new Color(0.74f, 0.72f, 0.70f, 1f));
+                EditorUtility.SetDirty(defaultFrontMat);
+            }
 
             GameObject front = GameObject.CreatePrimitive(PrimitiveType.Quad);
             front.name = "FrontQuad";
@@ -459,10 +507,17 @@ namespace ColdHer.Editor
             var frontRenderer = front.GetComponent<MeshRenderer>();
             frontRenderer.sharedMaterial = defaultFrontMat;
 
-            // 3. 背面卡背（朝 -Y，上方朝 +Z）
-            Material defaultBackMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultBackMat.mat", "Standard", Color.white, 0.35f, 0.15f);
+            // 3. 背面卡背（朝 -Y，上方朝 +Z，带柔和自发光保持花纹清晰）
+            Material defaultBackMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultBackMat.mat", "Standard", new Color(0.76f, 0.75f, 0.74f, 1f), 0.22f, 0.08f);
             var defaultBackTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/card_back.png");
-            if (defaultBackTex != null) defaultBackMat.mainTexture = defaultBackTex;
+            if (defaultBackTex != null)
+            {
+                defaultBackMat.mainTexture = defaultBackTex;
+                defaultBackMat.EnableKeyword("_EMISSION");
+                defaultBackMat.SetTexture("_EmissionMap", defaultBackTex);
+                defaultBackMat.SetColor("_EmissionColor", new Color(0.28f, 0.26f, 0.24f, 1f));
+                EditorUtility.SetDirty(defaultBackMat);
+            }
 
             GameObject back = GameObject.CreatePrimitive(PrimitiveType.Quad);
             back.name = "BackQuad";
@@ -497,56 +552,56 @@ namespace ColdHer.Editor
             var fRt = frontCanvasGo.GetComponent<RectTransform>();
             fRt.sizeDelta = new Vector2(196f, 298f);
 
-            // 顶部阵营色条
-            var factionBar = CreateWorldImage("FactionBar", fRt, new Color(0.28f, 0.56f, 0.78f, 0.96f));
+            Sprite roundedSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Game/Resources/UI/ui_panel_rounded.png");
+            Sprite pillSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Game/Resources/UI/ui_pill_white.png");
+
+            // 顶部细阵营色条
+            var factionBar = CreateWorldImage("FactionBar", fRt, new Color(0.32f, 0.62f, 0.80f, 0.92f));
             factionBar.rectTransform.anchorMin = new Vector2(0f, 1f);
             factionBar.rectTransform.anchorMax = new Vector2(1f, 1f);
             factionBar.rectTransform.pivot = new Vector2(0.5f, 1f);
             factionBar.rectTransform.anchoredPosition = Vector2.zero;
-            factionBar.rectTransform.sizeDelta = new Vector2(0f, 10f);
+            factionBar.rectTransform.sizeDelta = new Vector2(0f, 7f);
 
-            // 左上大号手掌点数徽章
-            var valBg = CreateWorldImage("ValueBadgeBg", fRt, new Color(0.08f, 0.10f, 0.16f, 0.92f));
+            // 左上圆角深色点数徽章（移除生硬金色 Outline 方框）
+            var valBg = CreateWorldImage("ValueBadgeBg", fRt, new Color(0.06f, 0.08f, 0.13f, 0.88f), roundedSprite);
             valBg.rectTransform.anchorMin = new Vector2(0f, 1f);
             valBg.rectTransform.anchorMax = new Vector2(0f, 1f);
             valBg.rectTransform.pivot = new Vector2(0f, 1f);
-            valBg.rectTransform.anchoredPosition = new Vector2(8f, -14f);
-            valBg.rectTransform.sizeDelta = new Vector2(54f, 54f);
-            var valOutline = valBg.gameObject.AddComponent<Outline>();
-            valOutline.effectColor = UIStyleHelper.AccentGold;
-            valOutline.effectDistance = new Vector2(2f, -2f);
+            valBg.rectTransform.anchoredPosition = new Vector2(10f, -14f);
+            valBg.rectTransform.sizeDelta = new Vector2(48f, 48f);
 
-            var valTxt = CreateWorldText("ValueText", valBg.transform, "3", 38f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
+            var valTxt = CreateWorldText("ValueText", valBg.transform, "3", 34f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
             UIStyleHelper.StretchFull(valTxt.rectTransform);
 
-            // 底部暗幕条 + 大字角色名 + 右下优先级徽章
-            var bottomBar = CreateWorldImage("BottomNameBar", fRt, new Color(0.05f, 0.07f, 0.11f, 0.88f));
+            // 底部柔和暗幕条 + 大字角色名 + 右下圆角优先级胶囊
+            var bottomBar = CreateWorldImage("BottomNameBar", fRt, new Color(0.045f, 0.058f, 0.09f, 0.86f));
             bottomBar.rectTransform.anchorMin = new Vector2(0f, 0f);
             bottomBar.rectTransform.anchorMax = new Vector2(1f, 0f);
             bottomBar.rectTransform.pivot = new Vector2(0.5f, 0f);
             bottomBar.rectTransform.anchoredPosition = Vector2.zero;
-            bottomBar.rectTransform.sizeDelta = new Vector2(0f, 56f);
+            bottomBar.rectTransform.sizeDelta = new Vector2(0f, 52f);
 
-            var nameTxt = CreateWorldText("RoleNameText", bottomBar.transform, "学生会长", 26f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
+            var nameTxt = CreateWorldText("RoleNameText", bottomBar.transform, "学生会长", 24f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
             nameTxt.alignment = TextAlignmentOptions.Left;
-            nameTxt.rectTransform.anchorMin = new Vector2(0.05f, 0f);
-            nameTxt.rectTransform.anchorMax = new Vector2(0.74f, 1f);
+            nameTxt.rectTransform.anchorMin = new Vector2(0.06f, 0f);
+            nameTxt.rectTransform.anchorMax = new Vector2(0.72f, 1f);
             nameTxt.rectTransform.offsetMin = Vector2.zero;
             nameTxt.rectTransform.offsetMax = Vector2.zero;
 
-            var prioBg = CreateWorldImage("PriorityBg", bottomBar.transform, new Color(0.75f, 0.62f, 0.36f, 0.95f));
-            prioBg.rectTransform.anchorMin = new Vector2(0.74f, 0.16f);
-            prioBg.rectTransform.anchorMax = new Vector2(0.96f, 0.84f);
+            var prioBg = CreateWorldImage("PriorityBg", bottomBar.transform, new Color(0.82f, 0.70f, 0.46f, 0.94f), pillSprite);
+            prioBg.rectTransform.anchorMin = new Vector2(0.72f, 0.19f);
+            prioBg.rectTransform.anchorMax = new Vector2(0.95f, 0.81f);
             prioBg.rectTransform.offsetMin = Vector2.zero;
             prioBg.rectTransform.offsetMax = Vector2.zero;
 
-            var prioTxt = CreateWorldText("PriorityText", prioBg.transform, "P4", 20f, new Color(0.07f, 0.07f, 0.09f, 1f), chineseFont, bold: true);
+            var prioTxt = CreateWorldText("PriorityText", prioBg.transform, "P4", 18f, new Color(0.07f, 0.07f, 0.09f, 1f), chineseFont, bold: true);
             UIStyleHelper.StretchFull(prioTxt.rectTransform);
 
             // 禁出遮罩（用于【犯人】）
-            var disabledImg = CreateWorldImage("DisabledOverlay", fRt, new Color(0.28f, 0.04f, 0.06f, 0.55f));
+            var disabledImg = CreateWorldImage("DisabledOverlay", fRt, new Color(0.24f, 0.04f, 0.06f, 0.50f));
             UIStyleHelper.StretchFull(disabledImg.rectTransform);
-            var lockTxt = CreateWorldText("LockText", disabledImg.transform, "不可主动打出", 22f, new Color(1f, 0.72f, 0.72f, 1f), chineseFont, bold: true);
+            var lockTxt = CreateWorldText("LockText", disabledImg.transform, "不可主动打出", 21f, new Color(1f, 0.76f, 0.76f, 1f), chineseFont, bold: true);
             UIStyleHelper.StretchFull(lockTxt.rectTransform);
             disabledImg.gameObject.SetActive(false);
 
@@ -562,7 +617,7 @@ namespace ColdHer.Editor
             var bRt = backCanvasGo.GetComponent<RectTransform>();
             bRt.sizeDelta = new Vector2(196f, 298f);
 
-            var backBadgeBg = CreateWorldImage("BackBadge", bRt, new Color(0.14f, 0.42f, 0.56f, 0.92f));
+            var backBadgeBg = CreateWorldImage("BackBadge", bRt, new Color(0.14f, 0.42f, 0.56f, 0.92f), roundedSprite);
             backBadgeBg.rectTransform.anchorMin = new Vector2(0.08f, 0.36f);
             backBadgeBg.rectTransform.anchorMax = new Vector2(0.92f, 0.64f);
             backBadgeBg.rectTransform.offsetMin = Vector2.zero;
@@ -593,24 +648,41 @@ namespace ColdHer.Editor
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 1f);
             cam.fieldOfView = 42f;
-            camGo.transform.position = new Vector3(0f, 1.55f, -1.65f);
-            camGo.transform.LookAt(new Vector3(0f, 0.12f, 0.05f));
+            camGo.transform.position = new Vector3(-0.28f, 1.48f, -1.62f);
+            camGo.transform.LookAt(new Vector3(-0.24f, 0.08f, 0.06f));
 
             BuildDarkSchoolhouseEnvironment(includePreservationMat: true, out Light deskLamp, out Light oilLamp);
             var envAtmo = new GameObject("AtmosphereController").AddComponent<TableAtmosphereController>();
             envAtmo.BindReferences(deskLamp, oilLamp, null, null);
 
-            // 在桌面装饰几张背面与正面的氛围牌
+            // 在桌面右侧错落摆放静态氛围展示牌（移除 CardView 运行时脚本，彻底消除归零抽搐与 Z-fighting）
             var cardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsDir + "/CardView.prefab");
             if (cardPrefab != null)
             {
-                Vector3[] decoPos = { new Vector3(-0.32f, 0.014f, -0.18f), new Vector3(0.36f, 0.014f, -0.12f), new Vector3(0.28f, 0.014f, 0.25f) };
-                Vector3[] decoRot = { new Vector3(0f, 18f, 180f), new Vector3(0f, -24f, 180f), new Vector3(0f, 12f, 180f) };
+                Vector3[] decoPos =
+                {
+                    new Vector3(0.46f, 0.012f, -0.22f),
+                    new Vector3(0.64f, 0.018f,  0.02f),
+                    new Vector3(0.42f, 0.024f,  0.28f)
+                };
+                Vector3[] decoRot =
+                {
+                    new Vector3(0f, -18f, 0f),    // 1 张正面朝上微斜展示精致卡面
+                    new Vector3(0f,  22f, 180f),  // 2 张背面朝上衬托悬疑氛围
+                    new Vector3(0f, -12f, 180f)
+                };
                 for (int i = 0; i < decoPos.Length; i++)
                 {
                     var deco = (GameObject)PrefabUtility.InstantiatePrefab(cardPrefab);
+                    PrefabUtility.UnpackPrefabInstance(deco, PrefabUnpackMode.OutermostRoot, InteractionMode.AutomatedAction);
                     deco.name = $"MenuDecoCard_{i}";
                     deco.transform.SetPositionAndRotation(decoPos[i], Quaternion.Euler(decoRot[i]));
+
+                    // 纯静态装饰物：移除 CardView 与 BoxCollider，杜绝任何抽搐或射线干扰
+                    var cv = deco.GetComponent<CardView>();
+                    if (cv != null) UnityEngine.Object.DestroyImmediate(cv);
+                    var col = deco.GetComponent<Collider>();
+                    if (col != null) UnityEngine.Object.DestroyImmediate(col);
                 }
             }
 
@@ -703,11 +775,12 @@ namespace ColdHer.Editor
         private static void ConfigureDarkSchoolhouseLighting()
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.11f, 0.14f, 0.21f, 1f);
+            // 降低偏蓝环境光色偏，避免阴影处卡牌被蒙上一层冷蓝灰雾
+            RenderSettings.ambientLight = new Color(0.16f, 0.16f, 0.19f, 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.03f, 0.045f, 0.08f, 1f);
-            RenderSettings.fogDensity = 0.06f;
+            RenderSettings.fogColor = new Color(0.03f, 0.042f, 0.07f, 1f);
+            RenderSettings.fogDensity = 0.05f;
         }
 
         private static void BuildDarkSchoolhouseEnvironment(bool includePreservationMat, out Light deskLampLight, out Light oilLampLight)
@@ -754,12 +827,19 @@ namespace ColdHer.Editor
             tabletopPad.transform.localScale = new Vector3(2.42f, 0.006f, 1.58f);
             tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
 
-            // 3. 中央“沉睡的她”调和阵垫
+            // 3. 中央“沉睡的她”调和阵垫（带柔和自发光与哑光质感，清晰而不反光）
             if (includePreservationMat)
             {
                 Texture2D presTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/preservation_mat.png");
-                Material presMat = CreateOrLoadMaterial(MaterialsDir + "/PreservationMat.mat", "Standard", Color.white, 0.25f, 0.08f);
-                if (presTex != null) presMat.mainTexture = presTex;
+                Material presMat = CreateOrLoadMaterial(MaterialsDir + "/PreservationMat.mat", "Standard", new Color(0.82f, 0.80f, 0.78f, 1f), 0.12f, 0.02f);
+                if (presTex != null)
+                {
+                    presMat.mainTexture = presTex;
+                    presMat.EnableKeyword("_EMISSION");
+                    presMat.SetTexture("_EmissionMap", presTex);
+                    presMat.SetColor("_EmissionColor", new Color(0.24f, 0.23f, 0.22f, 1f));
+                    EditorUtility.SetDirty(presMat);
+                }
 
                 GameObject matQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 matQuad.name = "PreservationRitualMat";
@@ -789,18 +869,29 @@ namespace ColdHer.Editor
                 NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.56f, targetBottomY: 0.0f, centerXZ: new Vector2(-1.08f, 0.62f));
             }
 
-            // 台灯主暖光（SpotLight 照亮整个桌游中心）
+            // 台灯主暖光（宽柔聚光覆盖全桌，消除生硬黑边光圈）
             GameObject lampLightGo = new GameObject("DeskLampSpotLight");
             lampLightGo.transform.SetParent(envRoot.transform, false);
-            lampLightGo.transform.position = new Vector3(-0.82f, 0.95f, 0.42f);
+            lampLightGo.transform.position = new Vector3(-0.82f, 1.05f, 0.42f);
             lampLightGo.transform.LookAt(new Vector3(0f, 0f, -0.05f));
             deskLampLight = lampLightGo.AddComponent<Light>();
             deskLampLight.type = LightType.Spot;
-            deskLampLight.color = new Color(1.0f, 0.78f, 0.50f, 1f);
-            deskLampLight.intensity = 2.8f;
-            deskLampLight.range = 6.5f;
-            deskLampLight.spotAngle = 92f;
+            deskLampLight.color = new Color(1.0f, 0.80f, 0.56f, 1f);
+            deskLampLight.intensity = 2.35f;
+            deskLampLight.range = 8.5f;
+            deskLampLight.spotAngle = 122f;
             deskLampLight.shadows = LightShadows.Soft;
+
+            // 人类玩家近景暖白补光（消除前排倾斜手牌背光暗蓝影）
+            GameObject handFillGo = new GameObject("HandWarmFillLight");
+            handFillGo.transform.SetParent(envRoot.transform, false);
+            handFillGo.transform.position = new Vector3(0f, 1.05f, -0.95f);
+            var handFill = handFillGo.AddComponent<Light>();
+            handFill.type = LightType.Point;
+            handFill.color = new Color(1.0f, 0.90f, 0.78f, 1f);
+            handFill.intensity = 0.85f;
+            handFill.range = 3.6f;
+            handFill.shadows = LightShadows.None;
 
             // 5. 开源 CC0 Poly Haven 复古油灯（右后桌角）
             GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
@@ -862,24 +953,49 @@ namespace ColdHer.Editor
             floor.transform.localScale = new Vector3(1.2f, 1f, 1.2f);
             floor.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
 
-            // 8. 漂浮微尘粒子系统
+            // 8. 柔光圆形微尘粒子系统（绑定 dust_soft.png 径向透明贴图，彻底消除方块白点）
             GameObject dustGo = new GameObject("FloatingDustParticles");
             dustGo.transform.SetParent(envRoot.transform, false);
-            dustGo.transform.position = new Vector3(0f, 0.55f, 0.05f);
+            dustGo.transform.position = new Vector3(0f, 0.52f, 0.05f);
             var ps = dustGo.AddComponent<ParticleSystem>();
             var main = ps.main;
-            main.startLifetime = 6.5f;
-            main.startSpeed = 0.03f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.022f);
-            main.startColor = new Color(0.88f, 0.84f, 0.72f, 0.35f);
-            main.maxParticles = 60;
+            main.startLifetime = 7.0f;
+            main.startSpeed = 0.022f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.030f);
+            main.startColor = new Color(0.96f, 0.88f, 0.72f, 0.42f);
+            main.maxParticles = 45;
             var emission = ps.emission;
-            emission.rateOverTime = 8f;
+            emission.rateOverTime = 6f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(2.4f, 0.9f, 1.6f);
+            shape.scale = new Vector3(2.4f, 0.85f, 1.6f);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.94f, 0.80f), 0f), new GradientColorKey(new Color(1f, 0.90f, 0.72f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.85f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
+
             var psr = dustGo.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateOrLoadMaterial(MaterialsDir + "/DustMoteMat.mat", "Particles/Standard Unlit", new Color(0.92f, 0.88f, 0.76f, 0.35f), 0f, 0f);
+            Shader dustShader = Shader.Find("Legacy Shaders/Particles/Alpha Blended") ?? Shader.Find("Particles/Standard Unlit");
+            Material dustMat = AssetDatabase.LoadAssetAtPath<Material>(MaterialsDir + "/DustMoteMat.mat");
+            if (dustMat == null)
+            {
+                dustMat = new Material(dustShader);
+                AssetDatabase.CreateAsset(dustMat, MaterialsDir + "/DustMoteMat.mat");
+            }
+            else if (dustShader != null)
+            {
+                dustMat.shader = dustShader;
+            }
+            Texture2D dustTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/UI/dust_soft.png");
+            if (dustTex != null) dustMat.mainTexture = dustTex;
+            if (dustMat.HasProperty("_TintColor")) dustMat.SetColor("_TintColor", new Color(0.95f, 0.88f, 0.72f, 0.42f));
+            else if (dustMat.HasProperty("_Color")) dustMat.SetColor("_Color", new Color(0.95f, 0.88f, 0.72f, 0.42f));
+            EditorUtility.SetDirty(dustMat);
+            psr.sharedMaterial = dustMat;
         }
 
         private static void NormalizeModelToTargetSizeAndTopY(GameObject go, float targetWidthX, float targetTopY, Vector2 centerXZ)
@@ -963,11 +1079,17 @@ namespace ColdHer.Editor
             return mat;
         }
 
-        private static Image CreateWorldImage(string name, Transform parent, Color color)
+        private static Image CreateWorldImage(string name, Transform parent, Color color, Sprite sprite = null)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var img = go.GetComponent<Image>();
+            if (sprite != null)
+            {
+                img.sprite = sprite;
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = 2.4f;
+            }
             img.color = color;
             img.raycastTarget = false;
             return img;
