@@ -94,30 +94,17 @@ namespace ColdHer.UI
                 fallbackTitle.rectTransform.offsetMax = Vector2.zero;
             }
 
-            // 3. 精致渐隐古铜金线 + 华文中宋副标题
+            // 3. 精致渐隐古铜金线（去掉多余说明小字，保持高级电影感留白）
             var div = UIStyleHelper.CreateGoldDivider("TitleDivider", transform, 0.72f);
-            div.rectTransform.anchorMin = new Vector2(0.048f, 0.654f);
-            div.rectTransform.anchorMax = new Vector2(0.40f, 0.660f);
+            div.rectTransform.anchorMin = new Vector2(0.048f, 0.648f);
+            div.rectTransform.anchorMax = new Vector2(0.40f, 0.654f);
             div.rectTransform.offsetMin = Vector2.zero;
             div.rectTransform.offsetMax = Vector2.zero;
 
-            var sub = UIStyleHelper.CreateText(
-                "Subtitle",
-                transform,
-                "圣莉莉旧校舍暗夜推理  ·  4 人桌游  ·  13 角色技能全实装",
-                16.5f,
-                new Color(0.84f, 0.76f, 0.62f, 0.90f),
-                TextAlignmentOptions.Left,
-                useSerif: true);
-            sub.rectTransform.anchorMin = new Vector2(0.052f, 0.610f);
-            sub.rectTransform.anchorMax = new Vector2(0.45f, 0.648f);
-            sub.rectTransform.offsetMin = Vector2.zero;
-            sub.rectTransform.offsetMax = Vector2.zero;
-
             // 4. 五枚微错落「手撕熏黑牛皮纸档案签」按钮（独立锚点以支持自由右滑 + 微妙自然纸张倾角）
             var tagRoot = UIStyleHelper.CreateRect("ArchiveTagList", transform);
-            tagRoot.anchorMin = new Vector2(0.048f, 0.565f);
-            tagRoot.anchorMax = new Vector2(0.048f, 0.565f);
+            tagRoot.anchorMin = new Vector2(0.048f, 0.605f);
+            tagRoot.anchorMax = new Vector2(0.048f, 0.605f);
             tagRoot.pivot = new Vector2(0f, 1f);
             tagRoot.anchoredPosition = Vector2.zero;
             tagRoot.sizeDelta = new Vector2(440f, 420f);
@@ -179,20 +166,6 @@ namespace ColdHer.UI
             _noticeText.rectTransform.offsetMax = new Vector2(-18f, -4f);
             _noticeBar = notice.gameObject;
             _noticeBar.SetActive(false);
-
-            // 6. 右下角低调操作提示
-            var footer = UIStyleHelper.CreateText(
-                "FooterTip",
-                transform,
-                "左键 3D 射线选牌  ·  悬停放大检视实体卡面  ·  F2 答辩演示透视视角",
-                15f,
-                new Color(0.80f, 0.74f, 0.64f, 0.74f),
-                TextAlignmentOptions.Right,
-                useSerif: true);
-            footer.rectTransform.anchorMin = new Vector2(0.45f, 0.025f);
-            footer.rectTransform.anchorMax = new Vector2(0.965f, 0.065f);
-            footer.rectTransform.offsetMin = Vector2.zero;
-            footer.rectTransform.offsetMax = Vector2.zero;
 
             BuildEncyclopediaModal();
             BuildSettingsModal();
