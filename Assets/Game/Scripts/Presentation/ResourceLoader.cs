@@ -93,10 +93,10 @@ namespace ColdHer.Presentation
             }
             else if (resourcePath.StartsWith("CardArt/"))
             {
-                // 3D 斜视角卡牌强制启用 16x 各向异性过滤与负 Mip 偏移，大幅提升清晰度
+                // 3D 斜视角卡牌与右侧大图检视强制启用 16x 各向异性过滤与锐利负 Mip 偏移，防止降级到模糊 Mip
                 tex.anisoLevel = 16;
                 tex.filterMode = FilterMode.Trilinear;
-                tex.mipMapBias = -0.35f;
+                tex.mipMapBias = -0.90f;
             }
             TextureCache[resourcePath] = tex;
             return tex;

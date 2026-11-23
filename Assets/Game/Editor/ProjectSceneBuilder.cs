@@ -44,6 +44,7 @@ namespace ColdHer.Editor
         private static void AutoBuildIfNotInitialized()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            FixGameViewHighDpiScale();
             if (File.Exists(ScenesDir + "/MainMenuScene.unity") && File.Exists(ScenesDir + "/TabletopScene.unity"))
             {
                 return;
@@ -62,6 +63,74 @@ namespace ColdHer.Editor
         public static void ValidateProjectMenu()
         {
             ValidateProjectInternal();
+        }
+
+        [MenuItem("冰冷的她/3. 修复 Game 视图 1.5x 模糊（开启原生高清）")]
+        public static void FixGameViewHighDpiMenu()
+        {
+            bool changed = FixGameViewHighDpiScale();
+            EditorUtility.DisplayDialog(
+                "Game 视图清晰度修复",
+                changed
+                    ? "已关闭 Game 视图「低分辨率宽高比」并重置为原生 1x 清晰渲染！\n若画面仍缩放，请将顶部比例切为 16:9 或 1920x1080。"
+                    : "已检查当前 Game 视图配置。\n若顶部缩放仍显示 1.5x，请点击顶部 Free Aspect 下拉菜单，取消勾选「低分辨率宽高比 (Low Resolution Aspect Ratios)」即可瞬间变清晰！",
+                "好的");
+        }
+
+        /// <summary>
+        /// 自动关闭 Windows 高分屏（125%/150% DPI）下 Unity GameView 默认勾选的 LowResolutionForAspectRatios，
+        /// 解决编辑器预览被强制以 66% 低分辨率渲染再 1.5x 拉伸发糊的问题。
+        /// </summary>
+        private static bool FixGameViewHighDpiScale()
+        {
+            bool fixedAny = false;
+            try
+            {
+                var asm = typeof(EditorWindow).Assembly;
+                var gvType = asm.GetType("UnityEditor.GameView");
+                if (gvType == null) return false;
+
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                var windows = Resources.FindObjectsOfTypeAll(gvType);
+                foreach (var win in windows)
+                {
+                    var lowResProp = gvType.GetProperty("lowResolutionForAspectRatios", flags);
+                    if (lowResProp != null && lowResProp.CanWrite)
+                    {
+                        lowResProp.SetValue(win, false, null);
+                        fixedAny = true;
+                    }
+                    else
+                    {
+                        var lowResField = gvType.GetField("m_LowResolutionForAspectRatios", flags);
+                        if (lowResField != null)
+                        {
+                            lowResField.SetValue(win, false);
+                            fixedAny = true;
+                        }
+                    }
+
+                    // 尝试重置缩放比例为原生 1x
+                    var updateZoom = gvType.GetMethod("UpdateZoomAreaAndParent", flags);
+                    updateZoom?.Invoke(win, null);
+                    var snapZoom = gvType.GetMethod("SnapZoom", flags);
+                    if (snapZoom != null)
+                    {
+                        var pars = snapZoom.GetParameters();
+                        if (pars.Length == 1 && pars[0].ParameterType == typeof(float))
+                        {
+                            snapZoom.Invoke(win, new object[] { 1.0f });
+                        }
+                    }
+
+                    if (win is EditorWindow ew) ew.Repaint();
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ProjectSceneBuilder] 自动关闭 GameView 低分辨率缩放时提示：" + ex.Message);
+            }
+            return fixedAny;
         }
 
         /// <summary>
@@ -96,6 +165,10 @@ namespace ColdHer.Editor
                 BuildMainMenuScene(chineseFont);
                 BuildTabletopScene(chineseFont, camController);
                 UpdateBuildSettings();
+                PlayerSettings.defaultScreenWidth = 1920;
+                PlayerSettings.defaultScreenHeight = 1080;
+                PlayerSettings.runInBackground = true;
+                FixGameViewHighDpiScale();
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();

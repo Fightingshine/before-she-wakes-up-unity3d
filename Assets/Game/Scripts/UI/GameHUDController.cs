@@ -238,67 +238,55 @@ namespace ColdHer.UI
             _actionBarRoot = actionPanel.gameObject;
             _actionBarRoot.SetActive(false);
 
-            // 4. 右侧展馆式高清悬停检视卡
-            var insp = UIStyleHelper.CreateGlassPanel("CardInspectorPanel", transform, 0.96f);
+            // 4. 右侧高清实体卡面放大检视窗（大图直观展示复古手掌印与羊皮纸卡面，无需缩小重绘）
+            var insp = UIStyleHelper.CreateGlassPanel("CardInspectorPanel", transform, 0.95f);
             var irt = insp.rectTransform;
             irt.anchorMin = new Vector2(1f, 0.5f);
             irt.anchorMax = new Vector2(1f, 0.5f);
             irt.pivot = new Vector2(1f, 0.5f);
-            irt.anchoredPosition = new Vector2(-20f, -20f);
-            irt.sizeDelta = new Vector2(336f, 588f);
+            irt.anchoredPosition = new Vector2(-18f, -18f);
+            irt.sizeDelta = new Vector2(392f, 650f);
             insp.raycastTarget = false;
 
             var stripe = UIStyleHelper.CreateTintedPill("Stripe", irt, UIStyleHelper.AccentCyan);
-            stripe.rectTransform.anchorMin = new Vector2(0.22f, 1f);
-            stripe.rectTransform.anchorMax = new Vector2(0.78f, 1f);
+            stripe.rectTransform.anchorMin = new Vector2(0.24f, 1f);
+            stripe.rectTransform.anchorMax = new Vector2(0.76f, 1f);
             stripe.rectTransform.pivot = new Vector2(0.5f, 1f);
             stripe.rectTransform.anchoredPosition = new Vector2(0f, -7f);
             stripe.rectTransform.sizeDelta = new Vector2(0f, 3.5f);
             stripe.raycastTarget = false;
             _inspectorFactionStripe = stripe;
 
+            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 20f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
+            _inspectorTitle.rectTransform.anchorMin = new Vector2(0.05f, 0.915f);
+            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.95f, 0.975f);
+            _inspectorTitle.rectTransform.offsetMin = Vector2.zero;
+            _inspectorTitle.rectTransform.offsetMax = Vector2.zero;
+
             var artBox = UIStyleHelper.CreateRect("ArtBox", irt);
-            artBox.anchorMin = new Vector2(0.06f, 0.34f);
-            artBox.anchorMax = new Vector2(0.94f, 0.96f);
+            artBox.anchorMin = new Vector2(0.045f, 0.085f);
+            artBox.anchorMax = new Vector2(0.955f, 0.910f);
             artBox.offsetMin = Vector2.zero;
             artBox.offsetMax = Vector2.zero;
             _inspectorArt = artBox.gameObject.AddComponent<Image>();
             _inspectorArt.preserveAspect = true;
             _inspectorArt.raycastTarget = false;
 
-            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 21f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true);
-            _inspectorTitle.rectTransform.anchorMin = new Vector2(0.06f, 0.275f);
-            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.94f, 0.330f);
-            _inspectorTitle.rectTransform.offsetMin = Vector2.zero;
-            _inspectorTitle.rectTransform.offsetMax = Vector2.zero;
-
-            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 14f, UIStyleHelper.AccentCyan, TextAlignmentOptions.Center);
-            _inspectorMeta.rectTransform.anchorMin = new Vector2(0.06f, 0.238f);
-            _inspectorMeta.rectTransform.anchorMax = new Vector2(0.94f, 0.275f);
+            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 15f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center);
+            _inspectorMeta.rectTransform.anchorMin = new Vector2(0.05f, 0.020f);
+            _inspectorMeta.rectTransform.anchorMax = new Vector2(0.95f, 0.080f);
             _inspectorMeta.rectTransform.offsetMin = Vector2.zero;
             _inspectorMeta.rectTransform.offsetMax = Vector2.zero;
 
-            var inspDiv = UIStyleHelper.CreateGoldDivider("InspDiv", irt, 0.50f);
-            inspDiv.rectTransform.anchorMin = new Vector2(0.14f, 0.228f);
-            inspDiv.rectTransform.anchorMax = new Vector2(0.86f, 0.233f);
-            inspDiv.rectTransform.offsetMin = Vector2.zero;
-            inspDiv.rectTransform.offsetMax = Vector2.zero;
-
-            _inspectorAbility = UIStyleHelper.CreateText("Ability", irt, "", 14f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            _inspectorAbility.rectTransform.anchorMin = new Vector2(0.07f, 0.095f);
-            _inspectorAbility.rectTransform.anchorMax = new Vector2(0.93f, 0.220f);
+            // 未知暗牌提示文本（仅悬停未探明暗牌时显示）
+            _inspectorAbility = UIStyleHelper.CreateText("Ability", irt, "", 16f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
+            _inspectorAbility.rectTransform.anchorMin = new Vector2(0.08f, 0.14f);
+            _inspectorAbility.rectTransform.anchorMax = new Vector2(0.92f, 0.34f);
             _inspectorAbility.rectTransform.offsetMin = Vector2.zero;
             _inspectorAbility.rectTransform.offsetMax = Vector2.zero;
+            _inspectorAbility.gameObject.SetActive(false);
 
-            var vicPill = UIStyleHelper.CreateRoundedPanel("VictoryFooter", irt, new Color(0.13f, 0.14f, 0.18f, 0.85f));
-            vicPill.rectTransform.anchorMin = new Vector2(0.06f, 0.022f);
-            vicPill.rectTransform.anchorMax = new Vector2(0.94f, 0.086f);
-            vicPill.rectTransform.offsetMin = Vector2.zero;
-            vicPill.rectTransform.offsetMax = Vector2.zero;
-            vicPill.raycastTarget = false;
-
-            _inspectorVictory = UIStyleHelper.CreateText("Victory", vicPill.transform, "", 14f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            UIStyleHelper.StretchFull(_inspectorVictory.rectTransform, 8f, 2f);
+            _inspectorVictory = null;
 
             _inspectorRoot = insp.gameObject;
             _inspectorRoot.SetActive(false);
@@ -492,10 +480,10 @@ namespace ColdHer.UI
             _inspectorRoot.SetActive(true);
             _inspectorArt.sprite = ResourceLoader.LoadCardSprite(cardType);
             _inspectorFactionStripe.color = CardDefinitionSO.GetDefaultFactionColor(spec.Faction);
-            _inspectorTitle.text = isFromMemory ? $"{spec.DisplayName}（记忆）" : spec.DisplayName;
-            _inspectorMeta.text = $"手掌点数 {spec.Value}   ·   优先顺序 {spec.VictoryPriority}";
-            _inspectorAbility.text = $"<color=#A5B0C2>正面效果</color>\n{spec.FullAbility}";
-            _inspectorVictory.text = spec.VictoryRule;
+            _inspectorTitle.text = isFromMemory ? $"{spec.DisplayName}  ·  记忆中的暗牌" : $"{spec.DisplayName}";
+            _inspectorMeta.text = $"手掌点数 {spec.Value}   ·   优先顺序 {spec.VictoryPriority}   ·   {spec.VictoryRule}";
+            if (_inspectorAbility != null) _inspectorAbility.gameObject.SetActive(false);
+            if (_inspectorVictory != null) _inspectorVictory.text = spec.VictoryRule;
         }
 
         public void ShowUnknownCardInspector(CardZone zone)
@@ -504,9 +492,9 @@ namespace ColdHer.UI
             _inspectorArt.sprite = ResourceLoader.LoadCardBackSprite();
             _inspectorFactionStripe.color = UIStyleHelper.AccentGold;
             _inspectorTitle.text = "未知暗牌";
-            _inspectorMeta.text = zone == CardZone.Preservation ? "中央调和区" : (zone == CardZone.Doubt ? "怀疑区" : "对手手牌");
-            _inspectorAbility.text = "尚未探明该牌身份。\n可使用【图书委员】查验调和区，或【风纪委员】查看对手手牌。";
-            _inspectorVictory.text = "查验后将自动标注「已知」";
+            _inspectorMeta.text = zone == CardZone.Preservation ? "中央调和区 · 查验后自动标注已知" : (zone == CardZone.Doubt ? "怀疑区 · 查验后自动标注已知" : "对手手牌 · 可用风纪委员查验");
+            if (_inspectorAbility != null) _inspectorAbility.gameObject.SetActive(false);
+            if (_inspectorVictory != null) _inspectorVictory.text = "查验后将自动标注「已知」";
         }
 
         public void HideCardInspector()
