@@ -49,6 +49,10 @@ namespace CoreTestRunner
                 ("Victory_DoubtTieMeansNoOneImprisoned", Victory_DoubtTieMeansNoOneImprisoned),
                 ("Victory_Priority5_HomeGoerWinsWhenNoHigherPriorityWins", Victory_Priority5_HomeGoerWinsWhenNoHigherPriorityWins),
                 ("Victory_NoOneWinsFallback", Victory_NoOneWinsFallback),
+                ("Knowledge_SelfPlacedPreservationOrDoubtIsRemembered", Knowledge_SelfPlacedPreservationOrDoubtIsRemembered),
+                ("Knowledge_BookAndDisciplineRecordKnownCards", Knowledge_BookAndDisciplineRecordKnownCards),
+                ("Knowledge_CardMovedUnknownInvalidatesMemory", Knowledge_CardMovedUnknownInvalidatesMemory),
+                ("Knowledge_DeepCopyAndRestoreMatchesOriginal", Knowledge_DeepCopyAndRestoreMatchesOriginal),
             };
 
             int passed = 0;
@@ -255,6 +259,66 @@ namespace CoreTestRunner
             Assert.AreEqual(0, result.WinningPriority);
             Assert.AreEqual(EndgameOutcomeType.NoWinner, result.Outcome);
             Assert.AreEqual(0, result.WinnerPlayerIds.Count);
+        }
+
+        private static void Knowledge_SelfPlacedPreservationOrDoubtIsRemembered()
+        {
+            var tracker = new PlayerKnowledgeTracker();
+            var card = CardInstance.Create(10, CardType.President);
+            tracker.ObserveCard(0, card);
+
+            Assert.IsTrue(tracker.TryGetKnownType(0, 10, out var knownType));
+            Assert.AreEqual(CardType.President, knownType);
+            Assert.IsFalse(tracker.TryGetKnownType(1, 10, out _));
+        }
+
+        private static void Knowledge_BookAndDisciplineRecordKnownCards()
+        {
+            var tracker = new PlayerKnowledgeTracker();
+            var cards = new List<CardInstance>
+            {
+                CardInstance.Create(1, CardType.Monitor),
+                CardInstance.Create(2, CardType.Alien)
+            };
+
+            tracker.ObserveAll(2, cards);
+            Assert.IsTrue(tracker.TryGetKnownType(2, 1, out var t1));
+            Assert.AreEqual(CardType.Monitor, t1);
+            Assert.IsTrue(tracker.TryGetKnownType(2, 2, out var t2));
+            Assert.AreEqual(CardType.Alien, t2);
+            Assert.IsFalse(tracker.TryGetKnownType(0, 1, out _));
+        }
+
+        private static void Knowledge_CardMovedUnknownInvalidatesMemory()
+        {
+            var tracker = new PlayerKnowledgeTracker();
+            var c1 = CardInstance.Create(5, CardType.Prisoner);
+            var c2 = CardInstance.Create(6, CardType.Book);
+            tracker.ObserveCard(0, c1);
+            tracker.ObserveCard(0, c2);
+            tracker.ObserveCard(1, c1);
+
+            tracker.ForgetCardForAllExcept(5, keepViewerId: 1);
+            Assert.IsFalse(tracker.TryGetKnownType(0, 5, out _), "Viewer 0 memory must invalidate to unknown");
+            Assert.IsTrue(tracker.TryGetKnownType(1, 5, out var t), "Kept viewer 1 retains memory");
+            Assert.AreEqual(CardType.Prisoner, t);
+            Assert.IsTrue(tracker.TryGetKnownType(0, 6, out _), "Unrelated card remains known");
+        }
+
+        private static void Knowledge_DeepCopyAndRestoreMatchesOriginal()
+        {
+            var tracker = new PlayerKnowledgeTracker();
+            tracker.ObserveCard(0, CardInstance.Create(3, CardType.TopStudent));
+            tracker.RecordTopStudentResponse(0, 2, true);
+
+            var dto = tracker.ExportDto();
+            var restored = new PlayerKnowledgeTracker();
+            restored.ImportDto(dto);
+
+            Assert.IsTrue(restored.TryGetKnownType(0, 3, out var ct));
+            Assert.AreEqual(CardType.TopStudent, ct);
+            Assert.IsTrue(restored.DidPlayerRespondToTopStudent(0, 2));
+            Assert.IsFalse(restored.DidPlayerRespondToTopStudent(0, 1));
         }
     }
 }
