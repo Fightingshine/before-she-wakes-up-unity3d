@@ -78,14 +78,20 @@ namespace ColdHer.UI
 
         private void Update()
         {
-            // 平滑驱动防腐玻璃针筒液位涨落与微弱呼吸光泽
+            // 平滑驱动顶部针筒「牌局进度条」液位涨落（随剩余可出手牌逼近 0，液色由幽绿 → 琥珀 → 警示暗红递增紧迫感）
             if (_serumFillImage != null)
             {
                 _serumFillImage.fillAmount = Mathf.Lerp(_serumFillImage.fillAmount, _targetSerumFill, Time.deltaTime * 5.5f);
-                float pulse = 0.88f + Mathf.Sin(Time.time * 2.6f) * 0.10f;
-                _serumFillImage.color = _targetSerumFill >= 0.78f
-                    ? new Color(0.46f * pulse, 0.86f * pulse, 0.56f * pulse, 0.90f)
-                    : new Color(0.56f * pulse, 0.76f * pulse, 0.42f * pulse, 0.86f);
+                float pulse = 0.88f + Mathf.Sin(Time.time * (_targetSerumFill >= 0.82f ? 4.4f : 2.5f)) * 0.10f;
+                Color baseCol;
+                if (_targetSerumFill >= 0.82f)
+                    baseCol = new Color(0.84f, 0.25f, 0.23f, 0.92f); // 终局将至：警示暗红
+                else if (_targetSerumFill >= 0.58f)
+                    baseCol = new Color(0.86f, 0.62f, 0.28f, 0.90f); // 中后期：紧张琥珀金
+                else
+                    baseCol = new Color(0.46f, 0.74f, 0.46f, 0.88f); // 开局/前期：防腐幽绿
+
+                _serumFillImage.color = new Color(baseCol.r * pulse, baseCol.g * pulse, baseCol.b * pulse, baseCol.a);
             }
 
             // 当前行动席位的学生证铭牌轻柔放大高亮；进入怀疑选人模式时 3 位对手铭牌脉动亮红提示可直接点选
@@ -185,16 +191,17 @@ namespace ColdHer.UI
             var syringeFrame = UIStyleHelper.CreateIcon("SyringeFrame", syringeBox, "ui_syringe_gauge", preserveAspect: false);
             UIStyleHelper.StretchFull(syringeFrame.rectTransform);
 
-            // 针筒下方简洁复古文字铭牌
+            // 针筒下方简洁复古文字铭牌（显示牌局剩余步数与调和区状态）
             var presLblPill = UIStyleHelper.CreateBrassPill("PresCaption", gaugeRoot, 0.94f);
             presLblPill.rectTransform.anchorMin = new Vector2(0.5f, 0f);
             presLblPill.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             presLblPill.rectTransform.pivot = new Vector2(0.5f, 0f);
             presLblPill.rectTransform.anchoredPosition = new Vector2(0f, 0f);
-            presLblPill.rectTransform.sizeDelta = new Vector2(288f, 26f);
+            presLblPill.rectTransform.sizeDelta = new Vector2(396f, 26f);
             presLblPill.raycastTarget = false;
 
-            _preservationCounterText = UIStyleHelper.CreateText("PresCounter", presLblPill.transform, "中央调和区  0 张  ·  目标 ≥ 6 点", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false);
+            _preservationCounterText = UIStyleHelper.CreateText("PresCounter", presLblPill.transform, "距她醒来还剩 12 步  ·  调和区 0 张 (目标 ≥ 6 点)", 14f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false);
+            _preservationCounterText.enableWordWrapping = false;
             UIStyleHelper.StretchFull(_preservationCounterText.rectTransform, 10f, 0f);
 
             // 1c. 右上暗黄铜精简工具胶囊
@@ -515,10 +522,25 @@ namespace ColdHer.UI
                 _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
             }
 
-            // 更新防腐玻璃针筒液位与提示文案（4人局通常 3~5 张左右达到调和阈值）
+            // 按全员剩余可打手牌数驱动「距她醒来」牌局进度条（开局 16 张→终局 4 张底牌，共 12 步）
+            int totalHandCards = 0;
+            for (int i = 0; i < GameState.PlayerCount; i++)
+            {
+                totalHandCards += state.Players[i].Hand.Count;
+            }
+            int remainingSteps = Mathf.Max(0, totalHandCards - GameState.PlayerCount);
             int presCount = state.PreservationZone.Count;
-            _targetSerumFill = presCount == 0 ? 0.04f : Mathf.Clamp01(0.14f + presCount * 0.19f);
-            _preservationCounterText.text = $"中央调和区  {presCount} 张  ·  目标 ≥ {state.PreservationThreshold} 点";
+
+            if (state.Phase == GamePhase.Endgame)
+            {
+                _targetSerumFill = 1f;
+                _preservationCounterText.text = $"牌局终结 · 她已苏醒   |   调和区 {presCount} 张（目标 ≥ {state.PreservationThreshold} 点）";
+            }
+            else
+            {
+                _targetSerumFill = Mathf.Clamp01((12f - remainingSteps) / 12f);
+                _preservationCounterText.text = $"距她醒来还剩 {remainingSteps} 步  ·  调和区 {presCount} 张 (目标 ≥ {state.PreservationThreshold} 点)";
+            }
 
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
