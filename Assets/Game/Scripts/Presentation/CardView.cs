@@ -1,0 +1,313 @@
+using System.Collections;
+using ColdHer.Core;
+using ColdHer.Data;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ColdHer.Presentation
+{
+    /// <summary>
+    /// 3D 实体卡牌视图组件（唯一复用预制体 CardView.prefab）：
+    /// 支持分层精简排版、背面已知记忆/答辩透视角标、悬停抬起高亮以及协程曲线飞牌与 180° 翻面动画。
+    /// </summary>
+    public class CardView : MonoBehaviour
+    {
+        [Header("3D 网格与边框引用")]
+        [SerializeField] private MeshRenderer frontRenderer;
+        [SerializeField] private MeshRenderer backRenderer;
+        [SerializeField] private MeshRenderer highlightFrameRenderer;
+        [SerializeField] private MeshRenderer bodyRenderer;
+
+        [Header("正面分层排版 UI（World-Space Canvas）")]
+        [SerializeField] private TMP_Text valueBadgeText;
+        [SerializeField] private TMP_Text roleNameText;
+        [SerializeField] private TMP_Text priorityBadgeText;
+        [SerializeField] private Image factionBarImage;
+        [SerializeField] private Image valueBadgeBg;
+        [SerializeField] private GameObject disabledOverlay;
+
+        [Header("背面记忆与答辩透视角标（World-Space Canvas）")]
+        [SerializeField] private GameObject backBadgeRoot;
+        [SerializeField] private Image backBadgeBg;
+        [SerializeField] private TMP_Text backBadgeText;
+
+        public int InstanceId { get; private set; }
+        public CardType CardType { get; private set; }
+        public CardZone CurrentZone { get; set; }
+        public int OwnerPlayerId { get; set; }
+        public bool IsFaceUp { get; private set; }
+        public bool IsInteractable { get; set; }
+
+        private Vector3 _basePosition;
+        private Quaternion _baseRotation;
+        private bool _isHovered;
+        private bool _isSelected;
+        private bool _isDisabled;
+        private float _hoverLift = 0.14f;
+        private float _selectedLift = 0.22f;
+        private Coroutine _moveRoutine;
+
+        private Material _frontMat;
+        private Material _backMat;
+        private Material _highlightMat;
+
+        private static readonly Color HoverHighlightColor = new Color(0.95f, 0.80f, 0.42f, 1f);
+        private static readonly Color SelectHighlightColor = new Color(0.38f, 0.88f, 0.96f, 1f);
+        private static readonly Color DisabledHighlightColor = new Color(0.75f, 0.22f, 0.22f, 1f);
+
+        public void BindRuntimeReferences(
+            MeshRenderer front,
+            MeshRenderer back,
+            MeshRenderer highlight,
+            MeshRenderer body,
+            TMP_Text valueTxt,
+            TMP_Text nameTxt,
+            TMP_Text priorityTxt,
+            Image factionBar,
+            Image valBg,
+            GameObject disabledObj,
+            GameObject backRoot,
+            Image backBg,
+            TMP_Text backTxt)
+        {
+            frontRenderer = front;
+            backRenderer = back;
+            highlightFrameRenderer = highlight;
+            bodyRenderer = body;
+            valueBadgeText = valueTxt;
+            roleNameText = nameTxt;
+            priorityBadgeText = priorityTxt;
+            factionBarImage = factionBar;
+            valueBadgeBg = valBg;
+            disabledOverlay = disabledObj;
+            backBadgeRoot = backRoot;
+            backBadgeBg = backBg;
+            backBadgeText = backTxt;
+        }
+
+        public void Initialize(CardInstance card, GameConfigSO config)
+        {
+            InstanceId = card.InstanceId;
+            CardType = card.Type;
+            CurrentZone = card.Zone;
+            OwnerPlayerId = card.OwnerPlayerId;
+            IsFaceUp = card.IsFaceUp;
+
+            if (config != null)
+            {
+                _hoverLift = config.HoverLiftHeight;
+                _selectedLift = config.SelectedLiftHeight;
+            }
+
+            var spec = CardSpec.Get(card.Type);
+            Color factionColor = CardDefinitionSO.GetDefaultFactionColor(spec.Faction);
+
+            // 使用独立实例材质避免互相覆盖贴图
+            Shader litShader = Shader.Find("Standard");
+            Shader unlitShader = Shader.Find("Unlit/Color");
+
+            if (frontRenderer != null)
+            {
+                _frontMat = new Material(litShader);
+                _frontMat.mainTexture = ResourceLoader.LoadCardTexture(card.Type);
+                _frontMat.SetFloat("_Glossiness", 0.28f);
+                _frontMat.SetFloat("_Metallic", 0.05f);
+                frontRenderer.sharedMaterial = _frontMat;
+            }
+
+            if (backRenderer != null)
+            {
+                _backMat = new Material(litShader);
+                _backMat.mainTexture = ResourceLoader.LoadCardBackTexture();
+                _backMat.SetFloat("_Glossiness", 0.35f);
+                _backMat.SetFloat("_Metallic", 0.15f);
+                backRenderer.sharedMaterial = _backMat;
+            }
+
+            if (highlightFrameRenderer != null)
+            {
+                _highlightMat = new Material(unlitShader != null ? unlitShader : litShader);
+                _highlightMat.color = HoverHighlightColor;
+                highlightFrameRenderer.sharedMaterial = _highlightMat;
+                highlightFrameRenderer.gameObject.SetActive(false);
+            }
+
+            ApplyChineseFontIfAvailable();
+
+            if (valueBadgeText != null) valueBadgeText.text = spec.Value.ToString();
+            if (roleNameText != null) roleNameText.text = spec.DisplayName;
+            if (priorityBadgeText != null) priorityBadgeText.text = "P" + spec.VictoryPriority;
+            if (factionBarImage != null) factionBarImage.color = factionColor;
+            if (valueBadgeBg != null)
+            {
+                valueBadgeBg.color = spec.Value < 0
+                    ? new Color(0.55f, 0.16f, 0.20f, 0.94f)
+                    : new Color(0.10f, 0.13f, 0.20f, 0.92f);
+            }
+
+            if (disabledOverlay != null) disabledOverlay.SetActive(false);
+            if (backBadgeRoot != null) backBadgeRoot.SetActive(false);
+
+            gameObject.name = $"Card_{card.InstanceId}_{spec.ArtKey}";
+        }
+
+        private void ApplyChineseFontIfAvailable()
+        {
+            var font = ResourceLoader.LoadChineseFont();
+            if (font == null) return;
+            if (valueBadgeText != null) valueBadgeText.font = font;
+            if (roleNameText != null) roleNameText.font = font;
+            if (priorityBadgeText != null) priorityBadgeText.font = font;
+            if (backBadgeText != null) backBadgeText.font = font;
+        }
+
+        public void SnapTo(Vector3 position, Quaternion rotation, bool faceUp)
+        {
+            if (_moveRoutine != null)
+            {
+                StopCoroutine(_moveRoutine);
+                _moveRoutine = null;
+            }
+            _basePosition = position;
+            _baseRotation = rotation;
+            IsFaceUp = faceUp;
+            _isHovered = false;
+            _isSelected = false;
+            transform.SetPositionAndRotation(position, rotation);
+            RefreshHighlightVisual();
+        }
+
+        public IEnumerator AnimateTo(
+            Vector3 targetPos,
+            Quaternion targetRot,
+            bool faceUp,
+            float duration,
+            float arcHeight,
+            AnimationCurve arcCurve)
+        {
+            _isHovered = false;
+            _isSelected = false;
+            RefreshHighlightVisual();
+
+            Vector3 startPos = transform.position;
+            Quaternion startRot = transform.rotation;
+            _basePosition = targetPos;
+            _baseRotation = targetRot;
+            IsFaceUp = faceUp;
+
+            if (duration <= 0.01f)
+            {
+                transform.SetPositionAndRotation(targetPos, targetRot);
+                yield break;
+            }
+
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float smoothT = Mathf.SmoothStep(0f, 1f, t);
+                Vector3 pos = Vector3.Lerp(startPos, targetPos, smoothT);
+                float arc = arcCurve != null ? arcCurve.Evaluate(t) : Mathf.Sin(t * Mathf.PI);
+                pos.y += arc * arcHeight;
+                transform.position = pos;
+                transform.rotation = Quaternion.Slerp(startRot, targetRot, smoothT);
+                yield return null;
+            }
+
+            transform.SetPositionAndRotation(targetPos, targetRot);
+        }
+
+        public void SetHovered(bool hovered)
+        {
+            if (_isHovered == hovered) return;
+            _isHovered = hovered;
+            RefreshHighlightVisual();
+        }
+
+        public void SetSelected(bool selected)
+        {
+            if (_isSelected == selected) return;
+            _isSelected = selected;
+            RefreshHighlightVisual();
+        }
+
+        public void SetDisabledVisual(bool disabled)
+        {
+            _isDisabled = disabled;
+            if (disabledOverlay != null) disabledOverlay.SetActive(disabled);
+            RefreshHighlightVisual();
+        }
+
+        /// <summary>
+        /// 更新牌背的“已知信息视觉标记”或“F2 答辩透视标记”。
+        /// </summary>
+        public void RefreshBackBadge(CardType? knownByHuman, bool demoXrayActive)
+        {
+            if (backBadgeRoot == null || backBadgeText == null) return;
+
+            if (IsFaceUp || (CurrentZone == CardZone.Hand && OwnerPlayerId == 0))
+            {
+                backBadgeRoot.SetActive(false);
+                return;
+            }
+
+            if (demoXrayActive)
+            {
+                var trueSpec = CardSpec.Get(CardType);
+                backBadgeRoot.SetActive(true);
+                backBadgeText.text = $"[透视]\n{trueSpec.DisplayName} ({trueSpec.Value})";
+                if (backBadgeBg != null) backBadgeBg.color = new Color(0.58f, 0.20f, 0.65f, 0.90f);
+                return;
+            }
+
+            if (knownByHuman.HasValue)
+            {
+                var knownSpec = CardSpec.Get(knownByHuman.Value);
+                backBadgeRoot.SetActive(true);
+                backBadgeText.text = $"已知\n{knownSpec.DisplayName} ({knownSpec.Value})";
+                if (backBadgeBg != null) backBadgeBg.color = new Color(0.14f, 0.42f, 0.56f, 0.92f);
+                return;
+            }
+
+            backBadgeRoot.SetActive(false);
+        }
+
+        private void RefreshHighlightVisual()
+        {
+            if (highlightFrameRenderer == null) return;
+
+            bool show = _isHovered || _isSelected;
+            highlightFrameRenderer.gameObject.SetActive(show);
+            if (show && _highlightMat != null)
+            {
+                if (_isDisabled) _highlightMat.color = DisabledHighlightColor;
+                else _highlightMat.color = _isSelected ? SelectHighlightColor : HoverHighlightColor;
+            }
+        }
+
+        private void Update()
+        {
+            if (_moveRoutine != null) return;
+
+            // 平滑响应悬停或选中时的局部抬起手感
+            float lift = _isSelected ? _selectedLift : (_isHovered ? _hoverLift : 0f);
+            Vector3 desiredPos = _basePosition + (CurrentZone == CardZone.Hand && OwnerPlayerId == 0
+                ? new Vector3(0f, lift * 0.72f, -lift * 0.35f)
+                : new Vector3(0f, lift * 0.45f, 0f));
+
+            if ((transform.position - desiredPos).sqrMagnitude > 0.00001f)
+            {
+                transform.position = Vector3.Lerp(transform.position, desiredPos, Time.deltaTime * 14f);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_frontMat != null) Destroy(_frontMat);
+            if (_backMat != null) Destroy(_backMat);
+            if (_highlightMat != null) Destroy(_highlightMat);
+        }
+    }
+}

@@ -1,0 +1,764 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using ColdHer.Core;
+using ColdHer.Data;
+using ColdHer.UI;
+using UnityEngine;
+
+namespace ColdHer.Presentation
+{
+    /// <summary>
+    /// 3D 桌游导演总控：连接纯 C# GameRulesEngine 与 Unity 3D 实体卡牌、音频、UI 弹窗和原子存档。
+    /// 通过事件门控队列保证每段动画完整播放后才继续规则推进，彻底杜绝状态竞态与输入穿透。
+    /// </summary>
+    public class TabletopDirector : MonoBehaviour
+    {
+        [Header("场景核心组件引用")]
+        [SerializeField] private TableSlotLayout slotLayout;
+        [SerializeField] private TableRaycastController raycastController;
+        [SerializeField] private TableAtmosphereController atmosphereController;
+        [SerializeField] private GameHUDController hudController;
+        [SerializeField] private SkillPromptModal skillModal;
+        [SerializeField] private ActionLogPanel actionLogPanel;
+        [SerializeField] private EndgameOverlayController endgameOverlay;
+
+        public GameRulesEngine Engine { get; private set; }
+        public GameConfigSO Config { get; private set; }
+        public bool DemoXrayMode { get; private set; }
+        public bool FastSpeedMode { get; private set; }
+        public bool IsAnimating { get; private set; }
+
+        private readonly Dictionary<int, CardView> _cardViews = new Dictionary<int, CardView>();
+        private HumanPlayerAgent _humanAgent;
+        private MemoryAIPlayerAgent[] _aiAgents = new MemoryAIPlayerAgent[3];
+        private CardView _selectedHandCard;
+        private bool _skipEndgameAnimRequested;
+
+        private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
+
+        public void BindReferences(
+            TableSlotLayout layout,
+            TableRaycastController raycast,
+            TableAtmosphereController atmosphere,
+            GameHUDController hud,
+            SkillPromptModal modal,
+            ActionLogPanel logPanel,
+            EndgameOverlayController endgame)
+        {
+            slotLayout = layout;
+            raycastController = raycast;
+            atmosphereController = atmosphere;
+            hudController = hud;
+            skillModal = modal;
+            actionLogPanel = logPanel;
+            endgameOverlay = endgame;
+        }
+
+        private void Start()
+        {
+            Config = ResourceLoader.LoadGameConfig();
+            AudioManager.EnsureInstance().PlayBgm();
+
+            var profile = SaveManager.LoadProfile(Config);
+            FastSpeedMode = profile.FastDemoSpeed;
+
+            if (raycastController != null)
+            {
+                raycastController.OnCardHovered += HandleCardHovered;
+                raycastController.OnCardClicked += HandleCardClicked;
+                raycastController.OnDoubtZoneClicked += HandleDoubtZoneClicked;
+                raycastController.OnCancelRequested += HandleCancelSelection;
+            }
+
+            if (hudController != null)
+            {
+                hudController.Initialize(this);
+                hudController.SetSpeedButtonState(FastSpeedMode);
+                hudController.SetDemoXrayState(DemoXrayMode);
+            }
+
+            if (endgameOverlay != null)
+            {
+                endgameOverlay.Hide();
+            }
+
+            StartCoroutine(BootMatchRoutine());
+        }
+
+        private void Update()
+        {
+            // F2 一键切换答辩演示透视视角
+            if (Input.GetKeyDown(KeyCode.F2))
+            {
+                ToggleDemoXrayMode();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Engine != null) Engine.Cancel();
+            if (raycastController != null)
+            {
+                raycastController.OnCardHovered -= HandleCardHovered;
+                raycastController.OnCardClicked -= HandleCardClicked;
+                raycastController.OnDoubtZoneClicked -= HandleDoubtZoneClicked;
+                raycastController.OnCancelRequested -= HandleCancelSelection;
+            }
+        }
+
+        private IEnumerator BootMatchRoutine()
+        {
+            // 异步预热全部 15 张卡面贴图（覆盖 L11 Resources.LoadAsync）
+            yield return ResourceLoader.PreloadAllCardTexturesAsync();
+
+            _humanAgent = new HumanPlayerAgent(0, this, hudController, skillModal);
+            int baseSeed = Config.FixedSeedOverride >= 0 ? Config.FixedSeedOverride : Environment.TickCount;
+
+            for (int i = 0; i < 3; i++)
+            {
+                var aiProfile = Config.GetAIProfileForSeat(i + 1);
+                _aiAgents[i] = new MemoryAIPlayerAgent(i + 1, aiProfile, baseSeed + (i + 1) * 131);
+            }
+
+            IPlayerAgent[] agents = { _humanAgent, _aiAgents[0], _aiAgents[1], _aiAgents[2] };
+
+            Engine = new GameRulesEngine();
+            Engine.OnGameEventGate += HandleEngineEventWithGate;
+
+            bool shouldContinue = SaveManager.LoadSavedMatchOnEnterTabletop && SaveManager.HasActiveMatchSnapshot();
+            SaveManager.LoadSavedMatchOnEnterTabletop = false;
+
+            if (shouldContinue)
+            {
+                var snap = SaveManager.LoadMatchSnapshot();
+                if (snap != null)
+                {
+                    Engine.RestoreFromSnapshot(snap, agents, autoRun: true);
+                    yield break;
+                }
+            }
+
+            Engine.StartNewMatch(
+                agents,
+                seed: Config.FixedSeedOverride,
+                preservationThreshold: Config.PreservationThreshold,
+                maxTurnLimit: Config.MaxTurnLimit,
+                autoRunFirstTurn: true);
+        }
+
+        public void ToggleFastSpeedMode()
+        {
+            FastSpeedMode = !FastSpeedMode;
+            AudioManager.EnsureInstance().PlayUiClick();
+            var profile = SaveManager.LoadProfile(Config);
+            profile.FastDemoSpeed = FastSpeedMode;
+            SaveManager.SaveProfile(profile);
+            if (hudController != null) hudController.SetSpeedButtonState(FastSpeedMode);
+        }
+
+        public void ToggleDemoXrayMode()
+        {
+            DemoXrayMode = !DemoXrayMode;
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (hudController != null) hudController.SetDemoXrayState(DemoXrayMode);
+            RefreshAllCardVisualStates();
+            RefreshDemoReasoningOverlay();
+        }
+
+        public void RequestSkipEndgameAnimation()
+        {
+            _skipEndgameAnimRequested = true;
+        }
+
+        public void RestartNewMatch()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            SaveManager.ClearMatchSnapshot();
+            SaveManager.LoadSavedMatchOnEnterTabletop = false;
+            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+        }
+
+        public void ReturnToMainMenu()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (Engine != null) Engine.Cancel();
+            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("MainMenuScene");
+        }
+
+        public void OnHumanChooseFaceUp()
+        {
+            if (_selectedHandCard == null || _humanAgent == null) return;
+            int cardId = _selectedHandCard.InstanceId;
+            ClearCardSelection();
+            _humanAgent.SubmitTurnAction(new TurnActionChoice
+            {
+                CardInstanceId = cardId,
+                ActionType = PlayActionType.FaceUpSkill
+            });
+        }
+
+        public void OnHumanChoosePreservation()
+        {
+            if (_selectedHandCard == null || _humanAgent == null) return;
+            int cardId = _selectedHandCard.InstanceId;
+            ClearCardSelection();
+            _humanAgent.SubmitTurnAction(new TurnActionChoice
+            {
+                CardInstanceId = cardId,
+                ActionType = PlayActionType.Preservation
+            });
+        }
+
+        public void OnHumanChooseDoubtMode()
+        {
+            if (_selectedHandCard == null) return;
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (slotLayout != null) slotLayout.SetAllDoubtTargetsSelectable(true);
+            if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(true);
+            if (hudController != null)
+            {
+                hudController.HideActionChoiceBar();
+                hudController.ShowToast("请用鼠标点击桌面上任意对手高亮的【怀疑区】（右键取消）");
+            }
+        }
+
+        public void SetHumanTurnInteractive(bool interactive)
+        {
+            if (raycastController != null)
+            {
+                raycastController.InputEnabled = interactive && !IsAnimating;
+                if (!interactive) raycastController.SetDoubtZoneSelectionMode(false);
+            }
+            if (!interactive)
+            {
+                ClearCardSelection();
+            }
+            RefreshAllCardVisualStates();
+        }
+
+        private void HandleCardHovered(CardView card)
+        {
+            if (hudController == null) return;
+            if (card == null)
+            {
+                hudController.HideCardInspector();
+                return;
+            }
+
+            // 人类手牌、场上正面牌、或答辩透视开启时可查看完整卡面详情
+            bool canReveal = card.IsFaceUp
+                || (card.CurrentZone == CardZone.Hand && card.OwnerPlayerId == 0)
+                || DemoXrayMode;
+
+            if (canReveal)
+            {
+                hudController.ShowCardInspector(card.CardType, isFromMemory: false);
+                return;
+            }
+
+            // 背面牌若在人类记忆追踪器中已知，则展示“记忆中已知的牌”
+            if (Engine != null && Engine.Knowledge.TryGetKnownType(0, card.InstanceId, out var knownType))
+            {
+                hudController.ShowCardInspector(knownType, isFromMemory: true);
+            }
+            else
+            {
+                hudController.ShowUnknownCardInspector(card.CurrentZone);
+            }
+        }
+
+        private void HandleCardClicked(CardView card)
+        {
+            if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
+            if (card == null || card.CurrentZone != CardZone.Hand || card.OwnerPlayerId != 0) return;
+
+            AudioManager.EnsureInstance().PlayUiClick();
+
+            if (_selectedHandCard == card)
+            {
+                ClearCardSelection();
+                return;
+            }
+
+            if (_selectedHandCard != null) _selectedHandCard.SetSelected(false);
+            _selectedHandCard = card;
+            _selectedHandCard.SetSelected(true);
+
+            bool isPrisoner = card.CardType == CardType.Prisoner;
+            if (hudController != null)
+            {
+                hudController.ShowActionChoiceBar(card.CardType, canPlay: !isPrisoner);
+            }
+        }
+
+        private void HandleDoubtZoneClicked(int targetPlayerId)
+        {
+            if (_selectedHandCard == null || _humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
+            int cardId = _selectedHandCard.InstanceId;
+            ClearCardSelection();
+            _humanAgent.SubmitTurnAction(new TurnActionChoice
+            {
+                CardInstanceId = cardId,
+                ActionType = PlayActionType.Doubt,
+                TargetPlayerId = targetPlayerId
+            });
+        }
+
+        private void HandleCancelSelection()
+        {
+            if (raycastController != null && raycastController.IsSelectingDoubtZone)
+            {
+                raycastController.SetDoubtZoneSelectionMode(false);
+                if (slotLayout != null) slotLayout.SetAllDoubtTargetsSelectable(false);
+                if (_selectedHandCard != null && hudController != null)
+                {
+                    hudController.ShowActionChoiceBar(_selectedHandCard.CardType, _selectedHandCard.CardType != CardType.Prisoner);
+                    hudController.HideToast();
+                }
+                return;
+            }
+
+            ClearCardSelection();
+        }
+
+        private void ClearCardSelection()
+        {
+            if (_selectedHandCard != null)
+            {
+                _selectedHandCard.SetSelected(false);
+                _selectedHandCard = null;
+            }
+            if (slotLayout != null) slotLayout.SetAllDoubtTargetsSelectable(false);
+            if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(false);
+            if (hudController != null)
+            {
+                hudController.HideActionChoiceBar();
+                hudController.HideToast();
+            }
+        }
+
+        private void HandleEngineEventWithGate(GameEvent evt, Action onContinue)
+        {
+            StartCoroutine(ExecuteEventRoutine(evt, onContinue));
+        }
+
+        private IEnumerator ExecuteEventRoutine(GameEvent evt, Action onContinue)
+        {
+            IsAnimating = true;
+            if (raycastController != null) raycastController.InputEnabled = false;
+
+            switch (evt.EventType)
+            {
+                case GameEventType.MatchStarted:
+                    yield return SpawnAndDealCardsRoutine(instant: false);
+                    SyncAllHUD();
+                    if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+                    break;
+
+                case GameEventType.MatchRestored:
+                    yield return SpawnAndDealCardsRoutine(instant: true);
+                    SyncAllHUD();
+                    if (actionLogPanel != null)
+                    {
+                        actionLogPanel.SetLogs(Engine.State.ActionLogs);
+                        actionLogPanel.AppendLog(evt.Message);
+                    }
+                    break;
+
+                case GameEventType.TurnStarted:
+                    SyncAllHUD();
+                    RefreshDemoReasoningOverlay();
+                    if (evt.ActorPlayerId > 0)
+                    {
+                        float thinkDelay = UnityEngine.Random.Range(Config.AIThinkDelayMin, Config.AIThinkDelayMax) / SpeedDivisor;
+                        yield return new WaitForSeconds(thinkDelay);
+                    }
+                    break;
+
+                case GameEventType.TurnSkipped:
+                    if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+                    if (hudController != null) hudController.ShowToast(evt.Message);
+                    yield return new WaitForSeconds(0.55f / SpeedDivisor);
+                    if (hudController != null) hudController.HideToast();
+                    break;
+
+                case GameEventType.DialogueBubble:
+                    if (actionLogPanel != null && evt.ActorPlayerId > 0)
+                    {
+                        actionLogPanel.ShowBubble(evt.ActorPlayerId, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message);
+                    }
+                    RefreshDemoReasoningOverlay();
+                    yield return new WaitForSeconds(0.28f / SpeedDivisor);
+                    break;
+
+                case GameEventType.CardPlayed:
+                    if (evt.ActionType == PlayActionType.FaceUpSkill)
+                        AudioManager.EnsureInstance().PlayCardFlip();
+                    else
+                        AudioManager.EnsureInstance().PlayCardPlace();
+
+                    yield return SyncAllCardPositionsAnimatedRoutine();
+                    SyncAllHUD();
+                    if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+                    break;
+
+                case GameEventType.SkillAnnounced:
+                    if (evt.CardType == CardType.TopStudent)
+                        AudioManager.EnsureInstance().PlayHeartbeat();
+                    else
+                        AudioManager.EnsureInstance().PlayReveal();
+
+                    if (hudController != null)
+                    {
+                        hudController.ShowSkillBanner(evt.Message);
+                    }
+                    yield return new WaitForSeconds(Config.SkillBannerDuration / SpeedDivisor);
+                    if (hudController != null) hudController.HideSkillBanner();
+                    break;
+
+                case GameEventType.SkillFizzled:
+                    if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+                    if (hudController != null) hudController.ShowToast(evt.Message);
+                    yield return new WaitForSeconds(0.75f / SpeedDivisor);
+                    if (hudController != null) hudController.HideToast();
+                    break;
+
+                case GameEventType.CardsSwapped:
+                case GameEventType.YoungLadyDrawn:
+                case GameEventType.YoungLadyReturned:
+                case GameEventType.NewsPassed:
+                case GameEventType.CardTransferred:
+                case GameEventType.InfectionTriggered:
+                    AudioManager.EnsureInstance().PlayCardDeal();
+                    yield return SyncAllCardPositionsAnimatedRoutine();
+                    SyncAllHUD();
+                    if (actionLogPanel != null && !string.IsNullOrEmpty(evt.Message))
+                    {
+                        actionLogPanel.AppendLog(evt.Message);
+                    }
+                    break;
+
+                case GameEventType.PrivatePeek:
+                case GameEventType.TopStudentResolved:
+                    AudioManager.EnsureInstance().PlayReveal();
+                    RefreshAllCardVisualStates();
+                    if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+                    break;
+
+                case GameEventType.TurnCompleted:
+                    // 原子回合边界自动存档（终局前每回合写一次快照）
+                    SaveManager.SaveMatchSnapshot(Engine.CreateSnapshot());
+                    SyncAllHUD();
+                    break;
+
+                case GameEventType.MatchEnded:
+                    // 终局后清除断点续局存档并记录战绩
+                    SaveManager.ClearMatchSnapshot();
+                    SaveManager.RecordMatchResult(evt.EndgameResult, 0, Config);
+                    if (atmosphereController != null) atmosphereController.SetEndgameFocus(true);
+                    yield return PlayEndgameRevealRoutine(evt.EndgameResult);
+                    break;
+            }
+
+            IsAnimating = false;
+            if (raycastController != null && _humanAgent != null && _humanAgent.IsAwaitingTurnAction)
+            {
+                raycastController.InputEnabled = true;
+            }
+
+            onContinue?.Invoke();
+        }
+
+        private IEnumerator SpawnAndDealCardsRoutine(bool instant)
+        {
+            foreach (var kv in _cardViews)
+            {
+                if (kv.Value != null) Destroy(kv.Value.gameObject);
+            }
+            _cardViews.Clear();
+
+            var prefab = ResourceLoader.LoadCardViewPrefab();
+            Vector3 spawnPos = slotLayout != null ? slotLayout.GetDeckSpawnPosition() : Vector3.up * 0.1f;
+
+            var allCards = CollectAllCardsFromState();
+            for (int i = 0; i < allCards.Count; i++)
+            {
+                var card = allCards[i];
+                GameObject go = prefab != null
+                    ? Instantiate(prefab, spawnPos, Quaternion.Euler(0f, 0f, 180f))
+                    : CreateFallbackCardObject(spawnPos);
+                var view = go.GetComponent<CardView>();
+                view.Initialize(card, Config);
+                _cardViews[card.InstanceId] = view;
+            }
+
+            if (instant)
+            {
+                SnapAllCardsToStatePositions();
+                RefreshAllCardVisualStates();
+                yield break;
+            }
+
+            // 逐张发牌弧线动画
+            float dealDur = Config.CardDealDuration / SpeedDivisor;
+            for (int round = 0; round < 4; round++)
+            {
+                for (int p = 0; p < GameState.PlayerCount; p++)
+                {
+                    var hand = Engine.State.Players[p].Hand;
+                    if (round >= hand.Count) continue;
+                    var card = hand[round];
+                    if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
+
+                    bool showFront = (p == 0);
+                    slotLayout.GetCardTransform(CardZone.Hand, p, round, hand.Count, showFront, out var pos, out var rot);
+                    AudioManager.EnsureInstance().PlayCardDeal();
+                    StartCoroutine(view.AnimateTo(pos, rot, showFront, dealDur, Config.MoveArcHeight * 0.7f, Config.MoveArcCurve));
+                    yield return new WaitForSeconds(0.06f / SpeedDivisor);
+                }
+            }
+
+            yield return new WaitForSeconds(dealDur + 0.08f);
+            RefreshAllCardVisualStates();
+        }
+
+        private IEnumerator SyncAllCardPositionsAnimatedRoutine()
+        {
+            float dur = Config.CardMoveDuration / SpeedDivisor;
+            bool anyMoved = false;
+
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                var seat = Engine.State.Players[p];
+                anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, p, faceUpOverride: p == 0, dur);
+                anyMoved |= AnimateCardList(seat.FaceUpCards, CardZone.FaceUp, p, faceUpOverride: true, dur);
+                anyMoved |= AnimateCardList(seat.DoubtCards, CardZone.Doubt, p, faceUpOverride: false, dur);
+            }
+
+            anyMoved |= AnimateCardList(Engine.State.PreservationZone, CardZone.Preservation, -1, faceUpOverride: false, dur);
+
+            if (anyMoved)
+            {
+                yield return new WaitForSeconds(dur + 0.04f);
+            }
+            RefreshAllCardVisualStates();
+        }
+
+        private bool AnimateCardList(List<CardInstance> list, CardZone zone, int ownerId, bool faceUpOverride, float duration)
+        {
+            bool moved = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var card = list[i];
+                if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
+
+                view.CurrentZone = zone;
+                view.OwnerPlayerId = ownerId;
+                slotLayout.GetCardTransform(zone, ownerId, i, list.Count, faceUpOverride, out var targetPos, out var targetRot);
+
+                if ((view.transform.position - targetPos).sqrMagnitude > 0.0004f || view.IsFaceUp != faceUpOverride)
+                {
+                    moved = true;
+                    StartCoroutine(view.AnimateTo(targetPos, targetRot, faceUpOverride, duration, Config.MoveArcHeight, Config.MoveArcCurve));
+                }
+            }
+            return moved;
+        }
+
+        private void SnapAllCardsToStatePositions()
+        {
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                var seat = Engine.State.Players[p];
+                SnapCardList(seat.Hand, CardZone.Hand, p, p == 0);
+                SnapCardList(seat.FaceUpCards, CardZone.FaceUp, p, true);
+                SnapCardList(seat.DoubtCards, CardZone.Doubt, p, false);
+            }
+            SnapCardList(Engine.State.PreservationZone, CardZone.Preservation, -1, false);
+        }
+
+        private void SnapCardList(List<CardInstance> list, CardZone zone, int ownerId, bool faceUp)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var card = list[i];
+                if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
+                view.CurrentZone = zone;
+                view.OwnerPlayerId = ownerId;
+                slotLayout.GetCardTransform(zone, ownerId, i, list.Count, faceUp, out var pos, out var rot);
+                view.SnapTo(pos, rot, faceUp);
+            }
+        }
+
+        private IEnumerator PlayEndgameRevealRoutine(EndgameResult result)
+        {
+            _skipEndgameAnimRequested = false;
+            if (hudController != null)
+            {
+                hudController.HideActionChoiceBar();
+                hudController.ShowEndgameSkipButton(true);
+                hudController.ShowSkillBanner("全员底牌已定——正在揭晓调和区、怀疑区与最终身份！");
+            }
+
+            float flipDur = Config.CardFlipDuration / SpeedDivisor;
+            yield return WaitSkippable(0.75f / SpeedDivisor);
+            if (hudController != null) hudController.HideSkillBanner();
+
+            // 1. 翻开中央调和区
+            for (int i = 0; i < Engine.State.PreservationZone.Count; i++)
+            {
+                var c = Engine.State.PreservationZone[i];
+                if (_cardViews.TryGetValue(c.InstanceId, out var view))
+                {
+                    slotLayout.GetCardTransform(CardZone.Preservation, -1, i, Engine.State.PreservationZone.Count, true, out var pos, out var rot);
+                    if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                    else
+                    {
+                        AudioManager.EnsureInstance().PlayCardFlip();
+                        StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.14f, Config.MoveArcCurve));
+                        yield return WaitSkippable(0.18f / SpeedDivisor);
+                    }
+                }
+            }
+
+            // 2. 翻开全部怀疑区
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                var doubts = Engine.State.Players[p].DoubtCards;
+                for (int i = 0; i < doubts.Count; i++)
+                {
+                    if (_cardViews.TryGetValue(doubts[i].InstanceId, out var view))
+                    {
+                        slotLayout.GetCardTransform(CardZone.Doubt, p, i, doubts.Count, true, out var pos, out var rot);
+                        if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                        else
+                        {
+                            AudioManager.EnsureInstance().PlayCardFlip();
+                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.12f, Config.MoveArcCurve));
+                            yield return WaitSkippable(0.14f / SpeedDivisor);
+                        }
+                    }
+                }
+            }
+
+            // 3. 翻开 3 位 AI 最终底牌
+            for (int p = 1; p < GameState.PlayerCount; p++)
+            {
+                var hand = Engine.State.Players[p].Hand;
+                for (int i = 0; i < hand.Count; i++)
+                {
+                    if (_cardViews.TryGetValue(hand[i].InstanceId, out var view))
+                    {
+                        slotLayout.GetCardTransform(CardZone.Hand, p, i, hand.Count, true, out var pos, out var rot);
+                        if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                        else
+                        {
+                            AudioManager.EnsureInstance().PlayReveal();
+                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve));
+                            yield return WaitSkippable(0.32f / SpeedDivisor);
+                        }
+                    }
+                }
+            }
+
+            if (!_skipEndgameAnimRequested)
+            {
+                yield return WaitSkippable(0.55f / SpeedDivisor);
+            }
+
+            if (hudController != null) hudController.ShowEndgameSkipButton(false);
+
+            if (result.IsWinner(0)) AudioManager.EnsureInstance().PlayVictory();
+            else AudioManager.EnsureInstance().PlayDefeat();
+
+            if (endgameOverlay != null)
+            {
+                endgameOverlay.Show(Engine.State, result, this);
+            }
+        }
+
+        private IEnumerator WaitSkippable(float seconds)
+        {
+            float elapsed = 0f;
+            while (elapsed < seconds && !_skipEndgameAnimRequested)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+        }
+
+        private void RefreshAllCardVisualStates()
+        {
+            if (Engine == null || Engine.State == null) return;
+            bool humanCanPlayNow = _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating;
+
+            foreach (var kv in _cardViews)
+            {
+                var view = kv.Value;
+                if (view == null) continue;
+
+                // 所有桌面牌均可悬停检视，但只有人类手牌在自己回合时呈现可操作态
+                view.IsInteractable = true;
+                bool isUnplayablePrisoner = humanCanPlayNow
+                    && view.CurrentZone == CardZone.Hand
+                    && view.OwnerPlayerId == 0
+                    && view.CardType == CardType.Prisoner;
+                view.SetDisabledVisual(isUnplayablePrisoner);
+
+                CardType? known = Engine.Knowledge.TryGetKnownType(0, view.InstanceId, out var kt) ? kt : (CardType?)null;
+                view.RefreshBackBadge(known, DemoXrayMode);
+            }
+        }
+
+        private void SyncAllHUD()
+        {
+            if (hudController != null && Engine != null && Engine.State != null)
+            {
+                hudController.RefreshState(Engine.State);
+            }
+        }
+
+        private void RefreshDemoReasoningOverlay()
+        {
+            if (actionLogPanel == null) return;
+            if (!DemoXrayMode)
+            {
+                actionLogPanel.HideDemoReasoning();
+                return;
+            }
+
+            var lines = new List<string>(3);
+            for (int i = 0; i < 3; i++)
+            {
+                if (_aiAgents[i] != null)
+                {
+                    lines.Add($"{_aiAgents[i].Profile.DisplayName}（{_aiAgents[i].Profile.RoleTag}）：{_aiAgents[i].LastReasoningHint}");
+                }
+            }
+            actionLogPanel.ShowDemoReasoning(string.Join("\n", lines));
+        }
+
+        private List<CardInstance> CollectAllCardsFromState()
+        {
+            var list = new List<CardInstance>(16);
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                list.AddRange(Engine.State.Players[p].Hand);
+                list.AddRange(Engine.State.Players[p].FaceUpCards);
+                list.AddRange(Engine.State.Players[p].DoubtCards);
+            }
+            list.AddRange(Engine.State.PreservationZone);
+            return list;
+        }
+
+        private GameObject CreateFallbackCardObject(Vector3 pos)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.transform.position = pos;
+            go.transform.localScale = new Vector3(0.21f, 0.008f, 0.315f);
+            go.AddComponent<CardView>();
+            return go;
+        }
+    }
+}

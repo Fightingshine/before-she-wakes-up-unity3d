@@ -1,0 +1,231 @@
+using ColdHer.Core;
+using UnityEngine;
+
+namespace ColdHer.Presentation
+{
+    /// <summary>
+    /// 挂载于桌面 3 位对手怀疑区的 3D 碰撞体标靶，供两段式射线点选怀疑目标使用。
+    /// </summary>
+    public class DoubtZoneTarget : MonoBehaviour
+    {
+        [SerializeField] private int targetPlayerId;
+        [SerializeField] private MeshRenderer highlightRenderer;
+
+        private Material _mat;
+        private static readonly Color IdleColor = new Color(0.85f, 0.25f, 0.28f, 0.45f);
+        private static readonly Color HoverColor = new Color(1.0f, 0.80f, 0.25f, 0.85f);
+
+        public int TargetPlayerId => targetPlayerId;
+
+        public void Configure(int playerId, MeshRenderer rendererRef)
+        {
+            targetPlayerId = playerId;
+            highlightRenderer = rendererRef;
+        }
+
+        public void SetSelectable(bool active)
+        {
+            gameObject.SetActive(active);
+            if (active) SetHighlighted(false);
+        }
+
+        public void SetHighlighted(bool highlighted)
+        {
+            if (highlightRenderer == null) return;
+            if (_mat == null)
+            {
+                var shader = Shader.Find("Unlit/Color");
+                _mat = new Material(shader != null ? shader : Shader.Find("Standard"));
+                highlightRenderer.sharedMaterial = _mat;
+            }
+            _mat.color = highlighted ? HoverColor : IdleColor;
+        }
+
+        private void OnDestroy()
+        {
+            if (_mat != null) Destroy(_mat);
+        }
+    }
+
+    /// <summary>
+    /// 统一计算 3D 暗夜木桌上 4 位玩家手牌、正面区、怀疑区及中央“沉睡的她”调和区的精确槽位。
+    /// 桌面顶面基准为 Y = 0。
+    /// </summary>
+    public class TableSlotLayout : MonoBehaviour
+    {
+        [Header("桌面基准参数（Inspector 可微调）")]
+        [SerializeField] private float tableSurfaceY = 0.012f;
+        [SerializeField] private float humanHandY = 0.23f;
+        [SerializeField] private float humanHandZ = -0.66f;
+        [SerializeField] private float humanHandSpacing = 0.24f;
+        [SerializeField] private float humanHandPitch = -50f;
+        [SerializeField] private float cardStackThickness = 0.009f;
+
+        [Header("对手怀疑区 3D 标靶（左=1 / 上=2 / 右=3）")]
+        [SerializeField] private DoubtZoneTarget[] opponentDoubtTargets = new DoubtZoneTarget[3];
+
+        public void SetDoubtTargets(DoubtZoneTarget[] targets)
+        {
+            opponentDoubtTargets = targets;
+        }
+
+        public void SetAllDoubtTargetsSelectable(bool selectable)
+        {
+            if (opponentDoubtTargets == null) return;
+            for (int i = 0; i < opponentDoubtTargets.Length; i++)
+            {
+                if (opponentDoubtTargets[i] != null)
+                {
+                    opponentDoubtTargets[i].SetSelectable(selectable);
+                }
+            }
+        }
+
+        public Vector3 GetDeckSpawnPosition()
+        {
+            return new Vector3(0f, tableSurfaceY + 0.08f, 0.06f);
+        }
+
+        public void GetCardTransform(
+            CardZone zone,
+            int ownerPlayerId,
+            int slotIndex,
+            int totalInZone,
+            bool faceUp,
+            out Vector3 position,
+            out Quaternion rotation)
+        {
+            switch (zone)
+            {
+                case CardZone.Hand:
+                    GetHandTransform(ownerPlayerId, slotIndex, totalInZone, faceUp, out position, out rotation);
+                    return;
+                case CardZone.FaceUp:
+                    GetFaceUpTransform(ownerPlayerId, slotIndex, totalInZone, out position, out rotation);
+                    return;
+                case CardZone.Doubt:
+                    GetDoubtTransform(ownerPlayerId, slotIndex, totalInZone, faceUp, out position, out rotation);
+                    return;
+                case CardZone.Preservation:
+                default:
+                    GetPreservationTransform(slotIndex, totalInZone, faceUp, out position, out rotation);
+                    return;
+            }
+        }
+
+        private void GetHandTransform(int seatId, int idx, int count, bool faceUp, out Vector3 pos, out Quaternion rot)
+        {
+            float centerOffset = idx - (count - 1) * 0.5f;
+
+            if (seatId == 0)
+            {
+                // 人类玩家近景微弧扇形立牌（正面对着相机）
+                float x = centerOffset * humanHandSpacing;
+                float arcZ = humanHandZ + Mathf.Abs(centerOffset) * 0.022f;
+                float y = humanHandY - Mathf.Abs(centerOffset) * 0.012f;
+                float yaw = centerOffset * 4.5f;
+                pos = new Vector3(x, y, arcZ);
+                rot = Quaternion.Euler(humanHandPitch, yaw, 0f);
+                return;
+            }
+
+            float zFlip = faceUp ? 0f : 180f;
+
+            if (seatId == 1)
+            {
+                // 左侧 AI（林浅）
+                pos = new Vector3(-0.98f, tableSurfaceY + idx * 0.002f, 0.06f + centerOffset * 0.17f);
+                rot = Quaternion.Euler(0f, 90f, zFlip);
+                return;
+            }
+
+            if (seatId == 2)
+            {
+                // 对面 AI（苏砚）
+                pos = new Vector3(centerOffset * 0.18f, tableSurfaceY + idx * 0.002f, 0.68f);
+                rot = Quaternion.Euler(0f, 180f, zFlip);
+                return;
+            }
+
+            // 右侧 AI（夏弥）
+            pos = new Vector3(0.98f, tableSurfaceY + idx * 0.002f, 0.06f - centerOffset * 0.17f);
+            rot = Quaternion.Euler(0f, -90f, zFlip);
+        }
+
+        private void GetFaceUpTransform(int seatId, int idx, int count, out Vector3 pos, out Quaternion rot)
+        {
+            float offset = idx - (count - 1) * 0.5f;
+            float y = tableSurfaceY + idx * cardStackThickness;
+
+            switch (seatId)
+            {
+                case 0:
+                    pos = new Vector3(0.58f + offset * 0.14f, y, -0.36f);
+                    rot = Quaternion.Euler(0f, 0f, 0f);
+                    return;
+                case 1:
+                    pos = new Vector3(-0.68f, y, -0.14f + offset * 0.14f);
+                    rot = Quaternion.Euler(0f, 90f, 0f);
+                    return;
+                case 2:
+                    pos = new Vector3(-0.24f + offset * 0.14f, y, 0.42f);
+                    rot = Quaternion.Euler(0f, 0f, 0f);
+                    return;
+                default:
+                    pos = new Vector3(0.68f, y, -0.14f + offset * 0.14f);
+                    rot = Quaternion.Euler(0f, -90f, 0f);
+                    return;
+            }
+        }
+
+        private void GetDoubtTransform(int seatId, int idx, int count, bool faceUp, out Vector3 pos, out Quaternion rot)
+        {
+            float offset = idx - (count - 1) * 0.5f;
+            float y = tableSurfaceY + idx * cardStackThickness;
+            float zFlip = faceUp ? 0f : 180f;
+
+            switch (seatId)
+            {
+                case 0:
+                    pos = new Vector3(-0.58f + offset * 0.11f, y, -0.36f);
+                    rot = Quaternion.Euler(0f, 0f, zFlip);
+                    return;
+                case 1:
+                    pos = new Vector3(-0.52f, y, 0.22f + offset * 0.10f);
+                    rot = Quaternion.Euler(0f, 90f, zFlip);
+                    return;
+                case 2:
+                    pos = new Vector3(0.24f + offset * 0.10f, y, 0.42f);
+                    rot = Quaternion.Euler(0f, 0f, zFlip);
+                    return;
+                default:
+                    pos = new Vector3(0.52f, y, 0.22f + offset * 0.10f);
+                    rot = Quaternion.Euler(0f, -90f, zFlip);
+                    return;
+            }
+        }
+
+        private void GetPreservationTransform(int idx, int count, bool faceUp, out Vector3 pos, out Quaternion rot)
+        {
+            int col = idx % 4;
+            int row = idx / 4;
+            int colsInRow = Mathf.Min(4, count - row * 4);
+            float x = (col - (colsInRow - 1) * 0.5f) * 0.15f;
+            float z = 0.12f - row * 0.16f;
+            float y = tableSurfaceY + 0.006f + idx * cardStackThickness;
+            pos = new Vector3(x, y, z);
+            rot = Quaternion.Euler(0f, 0f, faceUp ? 0f : 180f);
+        }
+
+        public Vector3 GetSeatAnchorWorldPosition(int seatId)
+        {
+            switch (seatId)
+            {
+                case 0: return new Vector3(0f, 0.35f, -0.78f);
+                case 1: return new Vector3(-1.02f, 0.26f, 0.28f);
+                case 2: return new Vector3(0f, 0.26f, 0.80f);
+                default: return new Vector3(1.02f, 0.26f, 0.28f);
+            }
+        }
+    }
+}
