@@ -120,13 +120,13 @@ namespace ColdHer.Presentation
                 Texture2D frontTex = ResourceLoader.LoadCardTexture(card.Type);
                 _frontMat = new Material(litShader);
                 _frontMat.mainTexture = frontTex;
-                // 降低漫反射对冷蓝阴影的敏感度，并用贴图自发光保真呈现清晰原画色彩，消除手牌蓝雾发暗
-                _frontMat.color = new Color(0.46f, 0.46f, 0.46f, 1f);
-                _frontMat.SetFloat("_Glossiness", 0.12f);
+                // 降低漫反射对冷蓝阴影的敏感度，并用贴图自发光保真呈现清晰原画与复古羊皮纸质感
+                _frontMat.color = new Color(0.42f, 0.42f, 0.42f, 1f);
+                _frontMat.SetFloat("_Glossiness", 0.10f);
                 _frontMat.SetFloat("_Metallic", 0.0f);
                 _frontMat.EnableKeyword("_EMISSION");
                 _frontMat.SetTexture("_EmissionMap", frontTex);
-                _frontMat.SetColor("_EmissionColor", new Color(0.74f, 0.72f, 0.70f, 1f));
+                _frontMat.SetColor("_EmissionColor", new Color(0.76f, 0.75f, 0.73f, 1f));
                 frontRenderer.sharedMaterial = _frontMat;
             }
 

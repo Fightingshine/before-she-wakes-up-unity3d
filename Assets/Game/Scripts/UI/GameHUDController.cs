@@ -244,60 +244,60 @@ namespace ColdHer.UI
             irt.anchorMin = new Vector2(1f, 0.5f);
             irt.anchorMax = new Vector2(1f, 0.5f);
             irt.pivot = new Vector2(1f, 0.5f);
-            irt.anchoredPosition = new Vector2(-20f, -24f);
-            irt.sizeDelta = new Vector2(304f, 526f);
+            irt.anchoredPosition = new Vector2(-20f, -20f);
+            irt.sizeDelta = new Vector2(336f, 588f);
             insp.raycastTarget = false;
 
             var stripe = UIStyleHelper.CreateTintedPill("Stripe", irt, UIStyleHelper.AccentCyan);
-            stripe.rectTransform.anchorMin = new Vector2(0.20f, 1f);
-            stripe.rectTransform.anchorMax = new Vector2(0.80f, 1f);
+            stripe.rectTransform.anchorMin = new Vector2(0.22f, 1f);
+            stripe.rectTransform.anchorMax = new Vector2(0.78f, 1f);
             stripe.rectTransform.pivot = new Vector2(0.5f, 1f);
-            stripe.rectTransform.anchoredPosition = new Vector2(0f, -8f);
-            stripe.rectTransform.sizeDelta = new Vector2(0f, 4f);
+            stripe.rectTransform.anchoredPosition = new Vector2(0f, -7f);
+            stripe.rectTransform.sizeDelta = new Vector2(0f, 3.5f);
             stripe.raycastTarget = false;
             _inspectorFactionStripe = stripe;
 
             var artBox = UIStyleHelper.CreateRect("ArtBox", irt);
-            artBox.anchorMin = new Vector2(0.14f, 0.45f);
-            artBox.anchorMax = new Vector2(0.86f, 0.945f);
+            artBox.anchorMin = new Vector2(0.06f, 0.34f);
+            artBox.anchorMax = new Vector2(0.94f, 0.96f);
             artBox.offsetMin = Vector2.zero;
             artBox.offsetMax = Vector2.zero;
             _inspectorArt = artBox.gameObject.AddComponent<Image>();
             _inspectorArt.preserveAspect = true;
             _inspectorArt.raycastTarget = false;
 
-            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 24f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true);
-            _inspectorTitle.rectTransform.anchorMin = new Vector2(0.06f, 0.375f);
-            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.94f, 0.445f);
+            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 21f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true);
+            _inspectorTitle.rectTransform.anchorMin = new Vector2(0.06f, 0.275f);
+            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.94f, 0.330f);
             _inspectorTitle.rectTransform.offsetMin = Vector2.zero;
             _inspectorTitle.rectTransform.offsetMax = Vector2.zero;
 
-            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 16f, UIStyleHelper.AccentCyan, TextAlignmentOptions.Center);
-            _inspectorMeta.rectTransform.anchorMin = new Vector2(0.06f, 0.325f);
-            _inspectorMeta.rectTransform.anchorMax = new Vector2(0.94f, 0.375f);
+            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 14f, UIStyleHelper.AccentCyan, TextAlignmentOptions.Center);
+            _inspectorMeta.rectTransform.anchorMin = new Vector2(0.06f, 0.238f);
+            _inspectorMeta.rectTransform.anchorMax = new Vector2(0.94f, 0.275f);
             _inspectorMeta.rectTransform.offsetMin = Vector2.zero;
             _inspectorMeta.rectTransform.offsetMax = Vector2.zero;
 
-            var inspDiv = UIStyleHelper.CreateGoldDivider("InspDiv", irt, 0.55f);
-            inspDiv.rectTransform.anchorMin = new Vector2(0.12f, 0.312f);
-            inspDiv.rectTransform.anchorMax = new Vector2(0.88f, 0.318f);
+            var inspDiv = UIStyleHelper.CreateGoldDivider("InspDiv", irt, 0.50f);
+            inspDiv.rectTransform.anchorMin = new Vector2(0.14f, 0.228f);
+            inspDiv.rectTransform.anchorMax = new Vector2(0.86f, 0.233f);
             inspDiv.rectTransform.offsetMin = Vector2.zero;
             inspDiv.rectTransform.offsetMax = Vector2.zero;
 
-            _inspectorAbility = UIStyleHelper.CreateText("Ability", irt, "", 16f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            _inspectorAbility.rectTransform.anchorMin = new Vector2(0.08f, 0.115f);
-            _inspectorAbility.rectTransform.anchorMax = new Vector2(0.92f, 0.300f);
+            _inspectorAbility = UIStyleHelper.CreateText("Ability", irt, "", 14f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            _inspectorAbility.rectTransform.anchorMin = new Vector2(0.07f, 0.095f);
+            _inspectorAbility.rectTransform.anchorMax = new Vector2(0.93f, 0.220f);
             _inspectorAbility.rectTransform.offsetMin = Vector2.zero;
             _inspectorAbility.rectTransform.offsetMax = Vector2.zero;
 
             var vicPill = UIStyleHelper.CreateRoundedPanel("VictoryFooter", irt, new Color(0.13f, 0.14f, 0.18f, 0.85f));
-            vicPill.rectTransform.anchorMin = new Vector2(0.06f, 0.025f);
-            vicPill.rectTransform.anchorMax = new Vector2(0.94f, 0.105f);
+            vicPill.rectTransform.anchorMin = new Vector2(0.06f, 0.022f);
+            vicPill.rectTransform.anchorMax = new Vector2(0.94f, 0.086f);
             vicPill.rectTransform.offsetMin = Vector2.zero;
             vicPill.rectTransform.offsetMax = Vector2.zero;
             vicPill.raycastTarget = false;
 
-            _inspectorVictory = UIStyleHelper.CreateText("Victory", vicPill.transform, "", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
+            _inspectorVictory = UIStyleHelper.CreateText("Victory", vicPill.transform, "", 14f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
             UIStyleHelper.StretchFull(_inspectorVictory.rectTransform, 8f, 2f);
 
             _inspectorRoot = insp.gameObject;

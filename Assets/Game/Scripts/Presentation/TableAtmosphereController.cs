@@ -37,6 +37,10 @@ namespace ColdHer.Presentation
 
         private void Start()
         {
+            // 运行时统一开启 4x MSAA 与强制各向异性过滤，确保 3D 斜视角卡牌边缘与文字清晰锐利
+            if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+
             _config = ResourceLoader.LoadGameConfig();
             if (_config != null)
             {

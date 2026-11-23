@@ -222,7 +222,7 @@ namespace ColdHer.Editor
                 bgmImporter.SaveAndReimport();
             }
 
-            // 2. 卡面插图清晰配置
+            // 2. 复古卡面插图无损高清配置（2048 尺寸 + 无压缩保真 + 16x 各向异性 + 三线性滤波，杜绝斜视角模糊）
             string[] cardArtGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Game/Resources/CardArt" });
             foreach (string guid in cardArtGuids)
             {
@@ -231,10 +231,13 @@ namespace ColdHer.Editor
                 if (ti == null) continue;
                 bool changed = false;
                 if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; changed = true; }
-                if (ti.maxTextureSize != 1024) { ti.maxTextureSize = 1024; changed = true; }
+                if (ti.maxTextureSize != 2048) { ti.maxTextureSize = 2048; changed = true; }
+                if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
                 if (ti.npotScale != TextureImporterNPOTScale.None) { ti.npotScale = TextureImporterNPOTScale.None; changed = true; }
                 if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; changed = true; }
                 if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; changed = true; }
+                if (ti.filterMode != FilterMode.Trilinear) { ti.filterMode = FilterMode.Trilinear; changed = true; }
+                if (ti.anisoLevel != 16) { ti.anisoLevel = 16; changed = true; }
                 if (changed) ti.SaveAndReimport();
             }
 
@@ -284,6 +287,8 @@ namespace ColdHer.Editor
 
                     int targetSize = fileName == "title_logo.png" ? 2048 : 512;
                     if (ti.maxTextureSize != targetSize) { ti.maxTextureSize = targetSize; changed = true; }
+                    if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
+                    if (ti.filterMode != FilterMode.Bilinear) { ti.filterMode = FilterMode.Bilinear; changed = true; }
 
                     Vector4 border = Vector4.zero;
                     if (fileName == "ui_glass_panel.png" || fileName == "ui_panel_rounded.png") border = new Vector4(28f, 28f, 28f, 28f);
@@ -300,7 +305,8 @@ namespace ColdHer.Editor
         {
             string outPath = "Assets/Game/Resources/Fonts/ChineseTMPFont.asset";
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(outPath);
-            if (existing != null && existing.material != null && existing.atlasTexture != null)
+            // 若旧字体图集小于 2048 或采样字号偏小则自动重建为高清 2048 SDF 图集，彻底消除文字发糊
+            if (existing != null && existing.material != null && existing.atlasTexture != null && existing.atlasWidth >= 2048)
             {
                 return existing;
             }
@@ -323,11 +329,11 @@ namespace ColdHer.Editor
 
             var fontAsset = TMP_FontAsset.CreateFontAsset(
                 sourceFont,
-                44,
-                5,
+                64,
+                6,
                 GlyphRenderMode.SDFAA,
-                1024,
-                1024,
+                2048,
+                2048,
                 AtlasPopulationMode.Dynamic,
                 true);
 
@@ -473,26 +479,26 @@ namespace ColdHer.Editor
 
             var cardView = root.AddComponent<CardView>();
 
-            // 1. 暗木/黑曜石质感卡身
-            Material bodyMat = CreateOrLoadMaterial(MaterialsDir + "/CardBodyMat.mat", "Standard", new Color(0.10f, 0.09f, 0.08f, 1f), 0.35f, 0.25f);
+            // 1. 复古深胡桃木纸板卡身（与复古羊皮纸卡框自然融合）
+            Material bodyMat = CreateOrLoadMaterial(MaterialsDir + "/CardBodyMat.mat", "Standard", new Color(0.14f, 0.105f, 0.08f, 1f), 0.25f, 0.08f);
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.name = "CardBody";
             body.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
             body.transform.SetParent(root.transform, false);
-            body.transform.localScale = new Vector3(0.21f, 0.008f, 0.315f);
+            body.transform.localScale = new Vector3(0.21f, 0.007f, 0.315f);
             var bodyRenderer = body.GetComponent<MeshRenderer>();
             bodyRenderer.sharedMaterial = bodyMat;
 
-            // 2. 正面立绘面（朝 +Y，上方朝 +Z，带自发光保真防蓝雾暗影）
-            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", new Color(0.46f, 0.46f, 0.46f, 1f), 0.12f, 0.0f);
+            // 2. 正面复古桌游卡面（精确 2:3 比例铺满，带自发光保真清晰还原羊皮纸、手掌印与宋体排版）
+            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", new Color(0.42f, 0.42f, 0.42f, 1f), 0.10f, 0.0f);
             var defaultFrontTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/president.png");
             if (defaultFrontTex != null)
             {
                 defaultFrontMat.mainTexture = defaultFrontTex;
                 defaultFrontMat.EnableKeyword("_EMISSION");
                 defaultFrontMat.SetTexture("_EmissionMap", defaultFrontTex);
-                defaultFrontMat.SetColor("_EmissionColor", new Color(0.74f, 0.72f, 0.70f, 1f));
+                defaultFrontMat.SetColor("_EmissionColor", new Color(0.76f, 0.75f, 0.73f, 1f));
                 EditorUtility.SetDirty(defaultFrontMat);
             }
 
@@ -501,9 +507,9 @@ namespace ColdHer.Editor
             front.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(front.GetComponent<Collider>());
             front.transform.SetParent(root.transform, false);
-            front.transform.localPosition = new Vector3(0f, 0.0046f, 0f);
+            front.transform.localPosition = new Vector3(0f, 0.0040f, 0f);
             front.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            front.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
+            front.transform.localScale = new Vector3(0.204f, 0.306f, 1f);
             var frontRenderer = front.GetComponent<MeshRenderer>();
             frontRenderer.sharedMaterial = defaultFrontMat;
 
@@ -524,9 +530,9 @@ namespace ColdHer.Editor
             back.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(back.GetComponent<Collider>());
             back.transform.SetParent(root.transform, false);
-            back.transform.localPosition = new Vector3(0f, -0.0046f, 0f);
+            back.transform.localPosition = new Vector3(0f, -0.0040f, 0f);
             back.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
-            back.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
+            back.transform.localScale = new Vector3(0.204f, 0.306f, 1f);
             var backRenderer = back.GetComponent<MeshRenderer>();
             backRenderer.sharedMaterial = defaultBackMat;
 
@@ -536,86 +542,46 @@ namespace ColdHer.Editor
             highlight.layer = LayerInteractiveCard;
             UnityEngine.Object.DestroyImmediate(highlight.GetComponent<Collider>());
             highlight.transform.SetParent(root.transform, false);
-            highlight.transform.localScale = new Vector3(0.224f, 0.004f, 0.329f);
+            highlight.transform.localScale = new Vector3(0.220f, 0.0038f, 0.325f);
             var highlightRenderer = highlight.GetComponent<MeshRenderer>();
             highlight.SetActive(false);
 
-            // 5. 正面精简高清排版（World-Space Canvas：大数值 + 阵营色条 + 大字角色名 + 优先级角标）
+            // 5. 正面仅保留克制复古禁出缎带（手掌印点数、竖排宋体名与羊皮纸栏已高清烘焙于实体卡面中，绝无违和黑框）
             GameObject frontCanvasGo = new GameObject("FrontOverlayCanvas", typeof(RectTransform), typeof(Canvas));
             frontCanvasGo.transform.SetParent(root.transform, false);
-            frontCanvasGo.transform.localPosition = new Vector3(0f, 0.0056f, 0f);
+            frontCanvasGo.transform.localPosition = new Vector3(0f, 0.0049f, 0f);
             frontCanvasGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             frontCanvasGo.transform.localScale = Vector3.one * 0.001f;
 
             var fCanvas = frontCanvasGo.GetComponent<Canvas>();
             fCanvas.renderMode = RenderMode.WorldSpace;
             var fRt = frontCanvasGo.GetComponent<RectTransform>();
-            fRt.sizeDelta = new Vector2(196f, 298f);
+            fRt.sizeDelta = new Vector2(204f, 306f);
 
             Sprite roundedSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Game/Resources/UI/ui_panel_rounded.png");
             Sprite pillSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Game/Resources/UI/ui_pill_white.png");
 
-            // 顶部细阵营色条
-            var factionBar = CreateWorldImage("FactionBar", fRt, new Color(0.32f, 0.62f, 0.80f, 0.92f));
-            factionBar.rectTransform.anchorMin = new Vector2(0f, 1f);
-            factionBar.rectTransform.anchorMax = new Vector2(1f, 1f);
-            factionBar.rectTransform.pivot = new Vector2(0.5f, 1f);
-            factionBar.rectTransform.anchoredPosition = Vector2.zero;
-            factionBar.rectTransform.sizeDelta = new Vector2(0f, 7f);
-
-            // 左上圆角深色点数徽章（移除生硬金色 Outline 方框）
-            var valBg = CreateWorldImage("ValueBadgeBg", fRt, new Color(0.06f, 0.08f, 0.13f, 0.88f), roundedSprite);
-            valBg.rectTransform.anchorMin = new Vector2(0f, 1f);
-            valBg.rectTransform.anchorMax = new Vector2(0f, 1f);
-            valBg.rectTransform.pivot = new Vector2(0f, 1f);
-            valBg.rectTransform.anchoredPosition = new Vector2(10f, -14f);
-            valBg.rectTransform.sizeDelta = new Vector2(48f, 48f);
-
-            var valTxt = CreateWorldText("ValueText", valBg.transform, "3", 34f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
-            UIStyleHelper.StretchFull(valTxt.rectTransform);
-
-            // 底部柔和暗幕条 + 大字角色名 + 右下圆角优先级胶囊
-            var bottomBar = CreateWorldImage("BottomNameBar", fRt, new Color(0.045f, 0.058f, 0.09f, 0.86f));
-            bottomBar.rectTransform.anchorMin = new Vector2(0f, 0f);
-            bottomBar.rectTransform.anchorMax = new Vector2(1f, 0f);
-            bottomBar.rectTransform.pivot = new Vector2(0.5f, 0f);
-            bottomBar.rectTransform.anchoredPosition = Vector2.zero;
-            bottomBar.rectTransform.sizeDelta = new Vector2(0f, 52f);
-
-            var nameTxt = CreateWorldText("RoleNameText", bottomBar.transform, "学生会长", 24f, UIStyleHelper.TextPrimary, chineseFont, bold: true);
-            nameTxt.alignment = TextAlignmentOptions.Left;
-            nameTxt.rectTransform.anchorMin = new Vector2(0.06f, 0f);
-            nameTxt.rectTransform.anchorMax = new Vector2(0.72f, 1f);
-            nameTxt.rectTransform.offsetMin = Vector2.zero;
-            nameTxt.rectTransform.offsetMax = Vector2.zero;
-
-            var prioBg = CreateWorldImage("PriorityBg", bottomBar.transform, new Color(0.82f, 0.70f, 0.46f, 0.94f), pillSprite);
-            prioBg.rectTransform.anchorMin = new Vector2(0.72f, 0.19f);
-            prioBg.rectTransform.anchorMax = new Vector2(0.95f, 0.81f);
-            prioBg.rectTransform.offsetMin = Vector2.zero;
-            prioBg.rectTransform.offsetMax = Vector2.zero;
-
-            var prioTxt = CreateWorldText("PriorityText", prioBg.transform, "P4", 18f, new Color(0.07f, 0.07f, 0.09f, 1f), chineseFont, bold: true);
-            UIStyleHelper.StretchFull(prioTxt.rectTransform);
-
-            // 禁出遮罩（用于【犯人】）
-            var disabledImg = CreateWorldImage("DisabledOverlay", fRt, new Color(0.24f, 0.04f, 0.06f, 0.50f));
-            UIStyleHelper.StretchFull(disabledImg.rectTransform);
-            var lockTxt = CreateWorldText("LockText", disabledImg.transform, "不可主动打出", 21f, new Color(1f, 0.76f, 0.76f, 1f), chineseFont, bold: true);
+            // 克制暗酒红禁出缎带（仅用于【犯人】，位于立绘下方不挡脸不挡手掌印）
+            var disabledImg = CreateWorldImage("DisabledOverlay", fRt, new Color(0.32f, 0.06f, 0.08f, 0.86f), pillSprite);
+            disabledImg.rectTransform.anchorMin = new Vector2(0.10f, 0.34f);
+            disabledImg.rectTransform.anchorMax = new Vector2(0.90f, 0.44f);
+            disabledImg.rectTransform.offsetMin = Vector2.zero;
+            disabledImg.rectTransform.offsetMax = Vector2.zero;
+            var lockTxt = CreateWorldText("LockText", disabledImg.transform, "不可主动打出", 18f, new Color(0.98f, 0.88f, 0.84f, 1f), chineseFont, bold: true);
             UIStyleHelper.StretchFull(lockTxt.rectTransform);
             disabledImg.gameObject.SetActive(false);
 
             // 6. 背面记忆/透视角标（World-Space Canvas，朝 -Y）
             GameObject backCanvasGo = new GameObject("BackMemoryCanvas", typeof(RectTransform), typeof(Canvas));
             backCanvasGo.transform.SetParent(root.transform, false);
-            backCanvasGo.transform.localPosition = new Vector3(0f, -0.0056f, 0f);
+            backCanvasGo.transform.localPosition = new Vector3(0f, -0.0049f, 0f);
             backCanvasGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
             backCanvasGo.transform.localScale = Vector3.one * 0.001f;
 
             var bCanvas = backCanvasGo.GetComponent<Canvas>();
             bCanvas.renderMode = RenderMode.WorldSpace;
             var bRt = backCanvasGo.GetComponent<RectTransform>();
-            bRt.sizeDelta = new Vector2(196f, 298f);
+            bRt.sizeDelta = new Vector2(204f, 306f);
 
             var backBadgeBg = CreateWorldImage("BackBadge", bRt, new Color(0.14f, 0.42f, 0.56f, 0.92f), roundedSprite);
             backBadgeBg.rectTransform.anchorMin = new Vector2(0.08f, 0.36f);
@@ -628,7 +594,7 @@ namespace ColdHer.Editor
 
             cardView.BindRuntimeReferences(
                 frontRenderer, backRenderer, highlightRenderer, bodyRenderer,
-                valTxt, nameTxt, prioTxt, factionBar, valBg, disabledImg.gameObject,
+                null, null, null, null, null, disabledImg.gameObject,
                 backBadgeBg.gameObject, backBadgeBg, backTxt);
 
             string prefabPath = PrefabsDir + "/CardView.prefab";

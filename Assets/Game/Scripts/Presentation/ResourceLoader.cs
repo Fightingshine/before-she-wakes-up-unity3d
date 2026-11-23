@@ -91,6 +91,13 @@ namespace ColdHer.Presentation
                 Debug.LogWarning($"[ResourceLoader] 贴图资源缺失：{resourcePath}，回退占位贴图。");
                 tex = GetFallbackTexture();
             }
+            else if (resourcePath.StartsWith("CardArt/"))
+            {
+                // 3D 斜视角卡牌强制启用 16x 各向异性过滤与负 Mip 偏移，大幅提升清晰度
+                tex.anisoLevel = 16;
+                tex.filterMode = FilterMode.Trilinear;
+                tex.mipMapBias = -0.35f;
+            }
             TextureCache[resourcePath] = tex;
             return tex;
         }
