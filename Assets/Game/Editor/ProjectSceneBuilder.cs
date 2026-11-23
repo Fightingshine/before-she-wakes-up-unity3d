@@ -22,6 +22,7 @@ namespace ColdHer.Editor
     /// ScriptableObject 资产、3D CardView 预制体、Animator 相机状态机与完整双场景。
     /// 严格位于 Editor/ 目录，不进入 Windows 独立打包程序集。
     /// </summary>
+    [InitializeOnLoad]
     public static class ProjectSceneBuilder
     {
         private const int LayerInteractiveCard = 8;
@@ -34,6 +35,22 @@ namespace ColdHer.Editor
         private const string ScenesDir = "Assets/Game/Scenes";
         private const string MaterialsDir = "Assets/Game/Materials";
         private const string AnimationsDir = "Assets/Game/Animations";
+
+        static ProjectSceneBuilder()
+        {
+            EditorApplication.delayCall += AutoBuildIfNotInitialized;
+        }
+
+        private static void AutoBuildIfNotInitialized()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (File.Exists(ScenesDir + "/MainMenuScene.unity") && File.Exists(ScenesDir + "/TabletopScene.unity"))
+            {
+                return;
+            }
+            Debug.Log("[ProjectSceneBuilder] 检测到双场景尚未生成，正在自动执行首次工程装配…");
+            BuildAllInternal(interactive: false);
+        }
 
         [MenuItem("冰冷的她/1. 一键装配完整资源与双场景")]
         public static void BuildAllMenu()
@@ -75,6 +92,8 @@ namespace ColdHer.Editor
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
+
+                EditorSceneManager.OpenScene(ScenesDir + "/MainMenuScene.unity", OpenSceneMode.Single);
 
                 int issues = ValidateProjectInternal();
                 string summary = $"一键装配完成！\n预制体：{AssetDatabase.GetAssetPath(cardPrefab)}\n配置：{AssetDatabase.GetAssetPath(gameConfig)}\n引用检查问题数：{issues}";
@@ -379,6 +398,10 @@ namespace ColdHer.Editor
             bodyRenderer.sharedMaterial = bodyMat;
 
             // 2. 正面立绘面（朝 +Y，上方朝 +Z）
+            Material defaultFrontMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultFrontMat.mat", "Standard", Color.white, 0.28f, 0.05f);
+            var defaultFrontTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/president.png");
+            if (defaultFrontTex != null) defaultFrontMat.mainTexture = defaultFrontTex;
+
             GameObject front = GameObject.CreatePrimitive(PrimitiveType.Quad);
             front.name = "FrontQuad";
             front.layer = LayerInteractiveCard;
@@ -388,8 +411,13 @@ namespace ColdHer.Editor
             front.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             front.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
             var frontRenderer = front.GetComponent<MeshRenderer>();
+            frontRenderer.sharedMaterial = defaultFrontMat;
 
             // 3. 背面卡背（朝 -Y，上方朝 +Z）
+            Material defaultBackMat = CreateOrLoadMaterial(MaterialsDir + "/CardDefaultBackMat.mat", "Standard", Color.white, 0.35f, 0.15f);
+            var defaultBackTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/card_back.png");
+            if (defaultBackTex != null) defaultBackMat.mainTexture = defaultBackTex;
+
             GameObject back = GameObject.CreatePrimitive(PrimitiveType.Quad);
             back.name = "BackQuad";
             back.layer = LayerInteractiveCard;
@@ -399,6 +427,7 @@ namespace ColdHer.Editor
             back.transform.localRotation = Quaternion.Euler(-90f, 0f, 180f);
             back.transform.localScale = new Vector3(0.196f, 0.298f, 1f);
             var backRenderer = back.GetComponent<MeshRenderer>();
+            backRenderer.sharedMaterial = defaultBackMat;
 
             // 4. 悬停/选中高亮描边框
             GameObject highlight = GameObject.CreatePrimitive(PrimitiveType.Cube);
