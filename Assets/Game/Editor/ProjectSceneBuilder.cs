@@ -536,7 +536,7 @@ namespace ColdHer.Editor
                 cfg.EnsureDefaultAIProfiles();
                 AssetDatabase.CreateAsset(cfg, path);
             }
-            else if (cfg.AIProfiles == null || cfg.AIProfiles.Length < 3)
+            else if (cfg.AIProfiles == null || cfg.AIProfiles.Count < 3)
             {
                 cfg.EnsureDefaultAIProfiles();
                 EditorUtility.SetDirty(cfg);
