@@ -5,6 +5,7 @@ namespace ColdHer.Presentation
 {
     /// <summary>
     /// 挂载于桌面 3 位对手怀疑区的 3D 碰撞体标靶，供两段式射线点选怀疑目标使用。
+    /// 使用 Legacy Shaders/Particles/Alpha Blended + 发光边框贴图并带呼吸脉动，确保在任意卡面与桌布上方清晰醒目。
     /// </summary>
     public class DoubtZoneTarget : MonoBehaviour
     {
@@ -12,8 +13,12 @@ namespace ColdHer.Presentation
         [SerializeField] private MeshRenderer highlightRenderer;
 
         private Material _mat;
-        private static readonly Color IdleColor = new Color(0.76f, 0.18f, 0.18f, 0.34f);
-        private static readonly Color HoverColor = new Color(0.95f, 0.68f, 0.28f, 0.68f);
+        private GameObject _glowQuad;
+        private MeshRenderer _glowRenderer;
+        private bool _isHighlighted;
+
+        private static readonly Color IdleColor = new Color(0.95f, 0.20f, 0.18f, 0.65f);
+        private static readonly Color HoverColor = new Color(1.00f, 0.78f, 0.28f, 0.92f);
 
         public int TargetPlayerId => targetPlayerId;
 
@@ -26,19 +31,85 @@ namespace ColdHer.Presentation
         public void SetSelectable(bool active)
         {
             gameObject.SetActive(active);
-            if (active) SetHighlighted(false);
+            if (active)
+            {
+                EnsureVisualReady();
+                SetHighlighted(false);
+            }
         }
 
         public void SetHighlighted(bool highlighted)
         {
-            if (highlightRenderer == null) return;
+            _isHighlighted = highlighted;
+            EnsureVisualReady();
+            ApplyGlowColor(highlighted ? HoverColor : IdleColor);
+        }
+
+        private void EnsureVisualReady()
+        {
+            // 隐藏原有 Cube 的厚方盒渲染，改由紧贴其上方的清晰发光边框 Quad 呈现，避免与桌面卡面重叠穿插
+            if (highlightRenderer != null && highlightRenderer.enabled)
+            {
+                highlightRenderer.enabled = false;
+            }
+
+            if (_glowQuad == null)
+            {
+                _glowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                _glowQuad.name = "GlowReticleVisual";
+                Destroy(_glowQuad.GetComponent<Collider>());
+                _glowQuad.transform.SetParent(transform, false);
+                // 抬高至局部上方（不受父物体 Y 缩放 0.012 压扁，约世界高度 Y=0.030，稳稳浮在桌布与已有卡牌之上）
+                _glowQuad.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+                _glowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                _glowQuad.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
+
+                _glowRenderer = _glowQuad.GetComponent<MeshRenderer>();
+                _glowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _glowRenderer.receiveShadows = false;
+            }
+
             if (_mat == null)
             {
-                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
-                _mat = new Material(shader);
-                highlightRenderer.sharedMaterial = _mat;
+                _mat = CreateZoneGlowMaterial(IdleColor);
+                if (_glowRenderer != null) _glowRenderer.sharedMaterial = _mat;
             }
-            _mat.color = highlighted ? HoverColor : IdleColor;
+        }
+
+        private void Update()
+        {
+            if (_mat == null) return;
+            float pulse = 0.78f + Mathf.Sin(Time.time * 4.5f + targetPlayerId) * 0.22f;
+            Color baseCol = _isHighlighted ? HoverColor : IdleColor;
+            Color animated = new Color(baseCol.r, baseCol.g, baseCol.b, baseCol.a * (_isHighlighted ? 1f : pulse));
+            ApplyGlowColor(animated);
+
+            if (_glowQuad != null)
+            {
+                float s = _isHighlighted ? 1.20f : (1.10f + Mathf.Sin(Time.time * 3.5f + targetPlayerId) * 0.03f);
+                _glowQuad.transform.localScale = new Vector3(s, s, 1f);
+            }
+        }
+
+        private void ApplyGlowColor(Color c)
+        {
+            if (_mat == null) return;
+            if (_mat.HasProperty("_TintColor")) _mat.SetColor("_TintColor", c);
+            else if (_mat.HasProperty("_Color")) _mat.SetColor("_Color", c);
+        }
+
+        internal static Material CreateZoneGlowMaterial(Color initialColor)
+        {
+            Shader shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Unlit/Transparent")
+                ?? Shader.Find("Standard");
+            var mat = new Material(shader);
+            Texture2D frameTex = Resources.Load<Texture2D>("UI/ui_zone_frame");
+            mat.mainTexture = frameTex != null ? frameTex : Texture2D.whiteTexture;
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", initialColor);
+            else if (mat.HasProperty("_Color")) mat.SetColor("_Color", initialColor);
+            return mat;
         }
 
         private void OnDestroy()
@@ -103,9 +174,9 @@ namespace ColdHer.Presentation
             {
                 _faceUpPreviewPad = CreateGlowPad(
                     "FaceUpZonePreviewGlow",
-                    new Vector3(0.58f, 0.008f, -0.36f),
-                    new Vector3(0.36f, 0.36f, 1f),
-                    new Color(0.42f, 0.78f, 0.86f, 0.30f),
+                    new Vector3(0.58f, 0.028f, -0.36f),
+                    new Vector3(0.38f, 0.38f, 1f),
+                    new Color(0.42f, 0.80f, 0.90f, 0.62f),
                     out _faceUpPreviewMat);
             }
 
@@ -113,9 +184,9 @@ namespace ColdHer.Presentation
             {
                 _preservationPreviewPad = CreateGlowPad(
                     "PreservationZonePreviewGlow",
-                    new Vector3(0f, 0.007f, 0.06f),
-                    new Vector3(0.50f, 0.70f, 1f),
-                    new Color(0.44f, 0.80f, 0.48f, 0.28f),
+                    new Vector3(0f, 0.028f, 0.06f),
+                    new Vector3(0.52f, 0.72f, 1f),
+                    new Color(0.46f, 0.84f, 0.50f, 0.62f),
                     out _preservationPreviewMat);
             }
         }
@@ -130,12 +201,11 @@ namespace ColdHer.Presentation
             go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             go.transform.localScale = scale;
 
-            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
-            mat = new Material(shader);
-            mat.color = color;
+            mat = DoubtZoneTarget.CreateZoneGlowMaterial(color);
             var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
             go.SetActive(false);
             return go;
         }

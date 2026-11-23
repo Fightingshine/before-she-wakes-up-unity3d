@@ -343,7 +343,7 @@ namespace ColdHer.Editor
                     if (ti == null) continue;
 
                     bool changed = false;
-                    if (fileName == "dust_soft.png")
+                    if (fileName == "dust_soft.png" || fileName == "ui_zone_frame.png")
                     {
                         if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; changed = true; }
                         if (!ti.alphaIsTransparency) { ti.alphaIsTransparency = true; changed = true; }

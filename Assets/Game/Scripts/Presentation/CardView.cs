@@ -53,9 +53,9 @@ namespace ColdHer.Presentation
         private Material _backMat;
         private Material _highlightMat;
 
-        private static readonly Color HoverHighlightColor = new Color(0.95f, 0.80f, 0.42f, 1f);
-        private static readonly Color SelectHighlightColor = new Color(0.38f, 0.88f, 0.96f, 1f);
-        private static readonly Color DisabledHighlightColor = new Color(0.75f, 0.22f, 0.22f, 1f);
+        private static readonly Color HoverHighlightColor = new Color(0.86f, 0.75f, 0.50f, 1f);
+        private static readonly Color SelectHighlightColor = new Color(0.96f, 0.78f, 0.36f, 1f);
+        private static readonly Color DisabledHighlightColor = new Color(0.75f, 0.22f, 0.20f, 1f);
 
         private void Awake()
         {
