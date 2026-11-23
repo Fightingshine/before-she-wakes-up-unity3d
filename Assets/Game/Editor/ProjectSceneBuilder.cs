@@ -169,6 +169,7 @@ namespace ColdHer.Editor
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
                 PlayerSettings.runInBackground = true;
+                if (QualitySettings.pixelLightCount < 8) QualitySettings.pixelLightCount = 8;
                 FixGameViewHighDpiScale();
 
                 AssetDatabase.SaveAssets();
@@ -315,19 +316,45 @@ namespace ColdHer.Editor
                 if (changed) ti.SaveAndReimport();
             }
 
-            // 3. PBR 法线贴图识别
+            // 3. PBR 法线贴图与室内 RoomFx 月光氛围贴图识别
             string[] texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Game/Models", "Assets/Game/Textures" });
             foreach (string guid in texGuids)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (ti == null) continue;
+
                 if (path.Contains("_nor_gl_") || path.Contains("_nor_dx_"))
                 {
-                    var ti = AssetImporter.GetAtPath(path) as TextureImporter;
-                    if (ti != null && ti.textureType != TextureImporterType.NormalMap)
+                    if (ti.textureType != TextureImporterType.NormalMap)
                     {
                         ti.textureType = TextureImporterType.NormalMap;
                         ti.SaveAndReimport();
                     }
+                    continue;
+                }
+
+                if (path.EndsWith("window_mullion_cookie.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool cChanged = false;
+                    if (ti.textureType != TextureImporterType.Cookie) { ti.textureType = TextureImporterType.Cookie; cChanged = true; }
+                    if (ti.textureShape != TextureImporterShape.Texture2D) { ti.textureShape = TextureImporterShape.Texture2D; cChanged = true; }
+                    if (ti.alphaSource != TextureImporterAlphaSource.FromInput) { ti.alphaSource = TextureImporterAlphaSource.FromInput; cChanged = true; }
+                    if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; cChanged = true; }
+                    if (!ti.borderMipmap) { ti.borderMipmap = true; cChanged = true; }
+                    if (cChanged) ti.SaveAndReimport();
+                    continue;
+                }
+
+                if (path.EndsWith("moonbeam_shaft.png", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith("moon_disc_glow.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool fxChanged = false;
+                    if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; fxChanged = true; }
+                    if (!ti.alphaIsTransparency) { ti.alphaIsTransparency = true; fxChanged = true; }
+                    if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; fxChanged = true; }
+                    if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; fxChanged = true; }
+                    if (fxChanged) ti.SaveAndReimport();
                 }
             }
 
@@ -749,20 +776,20 @@ namespace ColdHer.Editor
         private static void BuildMainMenuScene(TMP_FontAsset chineseFont)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            ConfigureDarkSchoolhouseLighting();
 
             GameObject camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
             camGo.tag = "MainCamera";
             var cam = camGo.GetComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 1f);
-            cam.fieldOfView = 42f;
-            camGo.transform.position = new Vector3(-0.28f, 1.48f, -1.62f);
-            camGo.transform.LookAt(new Vector3(-0.24f, 0.08f, 0.06f));
+            cam.backgroundColor = new Color(0.028f, 0.042f, 0.075f, 1f);
+            cam.fieldOfView = 44f;
+            camGo.transform.position = new Vector3(-0.34f, 0.92f, -1.78f);
+            camGo.transform.LookAt(new Vector3(0.18f, 0.30f, 0.52f));
 
-            BuildDarkSchoolhouseEnvironment(includePreservationMat: true, out Light deskLamp, out Light oilLamp);
+            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true);
             var envAtmo = new GameObject("AtmosphereController").AddComponent<TableAtmosphereController>();
-            envAtmo.BindReferences(deskLamp, oilLamp, null, null);
+            envAtmo.BindReferences(room.DeskLampLight, room.OilLampLight, null, null);
+            envAtmo.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, null, allowTabPeek: false);
 
             // 在桌面右侧错落摆放静态氛围展示牌（移除 CardView 运行时脚本，彻底消除归零抽搐与 Z-fighting）
             var cardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsDir + "/CardView.prefab");
@@ -770,9 +797,9 @@ namespace ColdHer.Editor
             {
                 Vector3[] decoPos =
                 {
-                    new Vector3(0.46f, 0.012f, -0.22f),
-                    new Vector3(0.64f, 0.018f,  0.02f),
-                    new Vector3(0.42f, 0.024f,  0.28f)
+                    new Vector3(0.42f, 0.012f, -0.26f),
+                    new Vector3(0.62f, 0.018f, -0.02f),
+                    new Vector3(0.40f, 0.024f,  0.24f)
                 };
                 Vector3[] decoRot =
                 {
@@ -809,20 +836,24 @@ namespace ColdHer.Editor
         private static void BuildTabletopScene(TMP_FontAsset chineseFont, AnimatorController camController)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            ConfigureDarkSchoolhouseLighting();
+
+            // 父级 CameraRig 承载 Animator（NormalTable <-> EndgameFocus），子级 Main Camera 独立支持按住 Tab 抬头环顾
+            GameObject camRig = new GameObject("CameraRig");
+            camRig.transform.SetPositionAndRotation(new Vector3(0f, 1.85f, -1.52f), Quaternion.Euler(50f, 0f, 0f));
+            var camAnim = camRig.AddComponent<Animator>();
+            camAnim.runtimeAnimatorController = camController;
 
             GameObject camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
             camGo.tag = "MainCamera";
+            camGo.transform.SetParent(camRig.transform, false);
+            camGo.transform.localPosition = Vector3.zero;
+            camGo.transform.localRotation = Quaternion.identity;
             var cam = camGo.GetComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 1f);
+            cam.backgroundColor = new Color(0.028f, 0.042f, 0.075f, 1f);
             cam.fieldOfView = 42f;
-            camGo.transform.SetPositionAndRotation(new Vector3(0f, 1.85f, -1.52f), Quaternion.Euler(50f, 0f, 0f));
 
-            var camAnim = camGo.AddComponent<Animator>();
-            camAnim.runtimeAnimatorController = camController;
-
-            BuildDarkSchoolhouseEnvironment(includePreservationMat: true, out Light deskLamp, out Light oilLamp);
+            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true);
 
             // 系统管理器根物体
             GameObject systems = new GameObject("TabletopSystems");
@@ -831,7 +862,8 @@ namespace ColdHer.Editor
             raycastCtrl.ConfigureMasks(1 << LayerInteractiveCard, 1 << LayerInteractiveZone);
 
             var atmosphere = systems.AddComponent<TableAtmosphereController>();
-            atmosphere.BindReferences(deskLamp, oilLamp, camGo.transform, camAnim);
+            atmosphere.BindReferences(room.DeskLampLight, room.OilLampLight, camRig.transform, camAnim);
+            atmosphere.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, camGo.transform, allowTabPeek: true);
 
             // 创建 3 个对手的 3D 怀疑区碰撞标靶（与防重叠新分区坐标严格对齐）
             var doubtTargets = new DoubtZoneTarget[3];
@@ -879,297 +911,6 @@ namespace ColdHer.Editor
             new GameObject("AudioManager").AddComponent<AudioManager>();
 
             EditorSceneManager.SaveScene(scene, ScenesDir + "/TabletopScene.unity");
-        }
-
-        private static void ConfigureDarkSchoolhouseLighting()
-        {
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            // 降低偏蓝环境光色偏，避免阴影处卡牌被蒙上一层冷蓝灰雾
-            RenderSettings.ambientLight = new Color(0.16f, 0.16f, 0.19f, 1f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.03f, 0.042f, 0.07f, 1f);
-            RenderSettings.fogDensity = 0.05f;
-        }
-
-        private static void BuildDarkSchoolhouseEnvironment(bool includePreservationMat, out Light deskLampLight, out Light oilLampLight)
-        {
-            GameObject envRoot = new GameObject("SchoolhouseEnvironment");
-
-            // 1. 开源 CC0 Poly Haven 旧木桌（自动归一化缩放到宽 2.65m，桌面顶面精确对齐 Y = 0）
-            GameObject tableFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/wooden_table_02/wooden_table_02_1k.fbx");
-            Material tableMat = CreatePbrMaterial(
-                MaterialsDir + "/PolyHaven_WoodenTable02.mat",
-                "Assets/Game/Models/wooden_table_02/textures/wooden_table_02_diff_1k.jpg",
-                "Assets/Game/Models/wooden_table_02/textures/wooden_table_02_nor_gl_1k.exr",
-                new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f, 0.05f);
-
-            if (tableFbx != null)
-            {
-                GameObject table = (GameObject)PrefabUtility.InstantiatePrefab(tableFbx);
-                table.name = "WoodenTable_CC0";
-                table.transform.SetParent(envRoot.transform, false);
-                ApplyMaterialRecursive(table, tableMat);
-                NormalizeModelToTargetSizeAndTopY(table, targetWidthX: 2.68f, targetTopY: 0.0f, centerXZ: Vector2.zero);
-            }
-            else
-            {
-                GameObject fallbackDesk = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                fallbackDesk.name = "WoodenTable_Fallback";
-                fallbackDesk.transform.SetParent(envRoot.transform, false);
-                fallbackDesk.transform.position = new Vector3(0f, -0.05f, 0f);
-                fallbackDesk.transform.localScale = new Vector3(2.68f, 0.10f, 1.75f);
-                fallbackDesk.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
-            }
-
-            // 2. 桌面暗纹桌布垫板（确保极佳平整度与牌面对比度）
-            Material clothMat = CreatePbrMaterial(
-                MaterialsDir + "/TableFeltMat.mat",
-                "Assets/Game/Textures/wood_table_worn/wood_table_worn_diff_1k.jpg",
-                "Assets/Game/Textures/wood_table_worn/wood_table_worn_nor_gl_1k.jpg",
-                new Color(0.22f, 0.24f, 0.28f, 1f), 0.18f, 0.02f);
-            GameObject tabletopPad = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tabletopPad.name = "TableSurfacePad";
-            UnityEngine.Object.DestroyImmediate(tabletopPad.GetComponent<Collider>());
-            tabletopPad.transform.SetParent(envRoot.transform, false);
-            tabletopPad.transform.position = new Vector3(0f, -0.002f, 0.02f);
-            tabletopPad.transform.localScale = new Vector3(2.42f, 0.006f, 1.58f);
-            tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
-
-            // 3. 中央“沉睡的她”调和阵垫（带柔和自发光与哑光质感，清晰而不反光）
-            if (includePreservationMat)
-            {
-                Texture2D presTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/preservation_mat.png");
-                Material presMat = CreateOrLoadMaterial(MaterialsDir + "/PreservationMat.mat", "Standard", new Color(0.82f, 0.80f, 0.78f, 1f), 0.12f, 0.02f);
-                if (presTex != null)
-                {
-                    presMat.mainTexture = presTex;
-                    presMat.EnableKeyword("_EMISSION");
-                    presMat.SetTexture("_EmissionMap", presTex);
-                    presMat.SetColor("_EmissionColor", new Color(0.24f, 0.23f, 0.22f, 1f));
-                    EditorUtility.SetDirty(presMat);
-                }
-
-                GameObject matQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                matQuad.name = "PreservationRitualMat";
-                UnityEngine.Object.DestroyImmediate(matQuad.GetComponent<Collider>());
-                matQuad.transform.SetParent(envRoot.transform, false);
-                matQuad.transform.position = new Vector3(0f, 0.004f, 0.06f);
-                matQuad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                matQuad.transform.localScale = new Vector3(0.42f, 0.63f, 1f);
-                matQuad.GetComponent<MeshRenderer>().sharedMaterial = presMat;
-            }
-
-            // 4. 开源 CC0 Poly Haven 复古折臂台灯（左后桌角）
-            GameObject lampFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/desk_lamp_arm_01/desk_lamp_arm_01_1k.fbx");
-            Material lampMat = CreatePbrMaterial(
-                MaterialsDir + "/PolyHaven_DeskLamp.mat",
-                "Assets/Game/Models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_1k.jpg",
-                "Assets/Game/Models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_1k.exr",
-                new Color(0.85f, 0.82f, 0.76f, 1f), 0.45f, 0.65f);
-
-            if (lampFbx != null)
-            {
-                GameObject lamp = (GameObject)PrefabUtility.InstantiatePrefab(lampFbx);
-                lamp.name = "DeskLamp_CC0";
-                lamp.transform.SetParent(envRoot.transform, false);
-                lamp.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
-                ApplyMaterialRecursive(lamp, lampMat);
-                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.56f, targetBottomY: 0.0f, centerXZ: new Vector2(-1.08f, 0.62f));
-            }
-
-            // 台灯主暖光（宽柔聚光覆盖全桌，消除生硬黑边光圈）
-            GameObject lampLightGo = new GameObject("DeskLampSpotLight");
-            lampLightGo.transform.SetParent(envRoot.transform, false);
-            lampLightGo.transform.position = new Vector3(-0.82f, 1.05f, 0.42f);
-            lampLightGo.transform.LookAt(new Vector3(0f, 0f, -0.05f));
-            deskLampLight = lampLightGo.AddComponent<Light>();
-            deskLampLight.type = LightType.Spot;
-            deskLampLight.color = new Color(1.0f, 0.80f, 0.56f, 1f);
-            deskLampLight.intensity = 2.35f;
-            deskLampLight.range = 8.5f;
-            deskLampLight.spotAngle = 122f;
-            deskLampLight.shadows = LightShadows.Soft;
-
-            // 人类玩家近景暖白补光（消除前排倾斜手牌背光暗蓝影）
-            GameObject handFillGo = new GameObject("HandWarmFillLight");
-            handFillGo.transform.SetParent(envRoot.transform, false);
-            handFillGo.transform.position = new Vector3(0f, 1.05f, -0.95f);
-            var handFill = handFillGo.AddComponent<Light>();
-            handFill.type = LightType.Point;
-            handFill.color = new Color(1.0f, 0.90f, 0.78f, 1f);
-            handFill.intensity = 0.85f;
-            handFill.range = 3.6f;
-            handFill.shadows = LightShadows.None;
-
-            // 5. 开源 CC0 Poly Haven 复古油灯（右后桌角）
-            GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/Models/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
-            Material oilMat = CreatePbrMaterial(
-                MaterialsDir + "/PolyHaven_OilLamp.mat",
-                "Assets/Game/Models/vintage_oil_lamp/textures/vintage_oil_lamp_diff_1k.jpg",
-                "Assets/Game/Models/vintage_oil_lamp/textures/vintage_oil_lamp_nor_gl_1k.exr",
-                new Color(0.88f, 0.76f, 0.58f, 1f), 0.48f, 0.60f);
-
-            if (oilFbx != null)
-            {
-                GameObject oil = (GameObject)PrefabUtility.InstantiatePrefab(oilFbx);
-                oil.name = "VintageOilLamp_CC0";
-                oil.transform.SetParent(envRoot.transform, false);
-                ApplyMaterialRecursive(oil, oilMat);
-                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(1.08f, 0.62f));
-            }
-
-            GameObject oilLightGo = new GameObject("OilLampPointLight");
-            oilLightGo.transform.SetParent(envRoot.transform, false);
-            oilLightGo.transform.position = new Vector3(1.04f, 0.34f, 0.58f);
-            oilLampLight = oilLightGo.AddComponent<Light>();
-            oilLampLight.type = LightType.Point;
-            oilLampLight.color = new Color(1.0f, 0.62f, 0.28f, 1f);
-            oilLampLight.intensity = 1.6f;
-            oilLampLight.range = 3.8f;
-
-            // 6. 窗外冷蓝月光（DirectionalLight）
-            GameObject moonGo = new GameObject("MoonlightDirectional");
-            moonGo.transform.SetParent(envRoot.transform, false);
-            moonGo.transform.rotation = Quaternion.Euler(46f, 28f, 0f);
-            var moon = moonGo.AddComponent<Light>();
-            moon.type = LightType.Directional;
-            moon.color = new Color(0.46f, 0.64f, 0.90f, 1f);
-            moon.intensity = 0.62f;
-            moon.shadows = LightShadows.Soft;
-
-            // 7. 旧校舍斑驳蓝灰背景墙与木地板（Poly Haven CC0 PBR 贴图）
-            Material wallMat = CreatePbrMaterial(
-                MaterialsDir + "/SchoolWall_CC0.mat",
-                "Assets/Game/Textures/blue_plaster_wall/blue_plaster_wall_diff_1k.jpg",
-                "Assets/Game/Textures/blue_plaster_wall/blue_plaster_wall_nor_gl_1k.jpg",
-                new Color(0.32f, 0.38f, 0.48f, 1f), 0.10f, 0.0f);
-            wallMat.mainTextureScale = new Vector2(3f, 2f);
-
-            GameObject backWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            backWall.name = "SchoolhouseBackWall";
-            UnityEngine.Object.DestroyImmediate(backWall.GetComponent<Collider>());
-            backWall.transform.SetParent(envRoot.transform, false);
-            backWall.transform.position = new Vector3(0f, 1.1f, 2.2f);
-            backWall.transform.localScale = new Vector3(8f, 4.5f, 0.2f);
-            backWall.GetComponent<MeshRenderer>().sharedMaterial = wallMat;
-
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.name = "SchoolhouseFloor";
-            UnityEngine.Object.DestroyImmediate(floor.GetComponent<Collider>());
-            floor.transform.SetParent(envRoot.transform, false);
-            floor.transform.position = new Vector3(0f, -0.82f, 0f);
-            floor.transform.localScale = new Vector3(1.2f, 1f, 1.2f);
-            floor.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
-
-            // 8. 柔光圆形微尘粒子系统（绑定 dust_soft.png 径向透明贴图，彻底消除方块白点）
-            GameObject dustGo = new GameObject("FloatingDustParticles");
-            dustGo.transform.SetParent(envRoot.transform, false);
-            dustGo.transform.position = new Vector3(0f, 0.52f, 0.05f);
-            var ps = dustGo.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.startLifetime = 7.0f;
-            main.startSpeed = 0.022f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.030f);
-            main.startColor = new Color(0.96f, 0.88f, 0.72f, 0.42f);
-            main.maxParticles = 45;
-            var emission = ps.emission;
-            emission.rateOverTime = 6f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(2.4f, 0.85f, 1.6f);
-
-            var colOverLife = ps.colorOverLifetime;
-            colOverLife.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(new Color(1f, 0.94f, 0.80f), 0f), new GradientColorKey(new Color(1f, 0.90f, 0.72f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.85f, 0.75f), new GradientAlphaKey(0f, 1f) });
-            colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
-
-            var psr = dustGo.GetComponent<ParticleSystemRenderer>();
-            Shader dustShader = Shader.Find("Legacy Shaders/Particles/Alpha Blended") ?? Shader.Find("Particles/Standard Unlit");
-            Material dustMat = AssetDatabase.LoadAssetAtPath<Material>(MaterialsDir + "/DustMoteMat.mat");
-            if (dustMat == null)
-            {
-                dustMat = new Material(dustShader);
-                AssetDatabase.CreateAsset(dustMat, MaterialsDir + "/DustMoteMat.mat");
-            }
-            else if (dustShader != null)
-            {
-                dustMat.shader = dustShader;
-            }
-            Texture2D dustTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/UI/dust_soft.png");
-            if (dustTex != null) dustMat.mainTexture = dustTex;
-            if (dustMat.HasProperty("_TintColor")) dustMat.SetColor("_TintColor", new Color(0.95f, 0.88f, 0.72f, 0.42f));
-            else if (dustMat.HasProperty("_Color")) dustMat.SetColor("_Color", new Color(0.95f, 0.88f, 0.72f, 0.42f));
-            EditorUtility.SetDirty(dustMat);
-            psr.sharedMaterial = dustMat;
-        }
-
-        private static void NormalizeModelToTargetSizeAndTopY(GameObject go, float targetWidthX, float targetTopY, Vector2 centerXZ)
-        {
-            if (!TryComputeBounds(go, out Bounds b) || b.size.x <= 0.0001f) return;
-            float scaleFactor = targetWidthX / b.size.x;
-            go.transform.localScale *= scaleFactor;
-
-            TryComputeBounds(go, out b);
-            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetTopY - b.max.y, centerXZ.y - b.center.z);
-            go.transform.position += shift;
-        }
-
-        private static void NormalizeModelToHeightAndBottomY(GameObject go, float targetHeightY, float targetBottomY, Vector2 centerXZ)
-        {
-            if (!TryComputeBounds(go, out Bounds b) || b.size.y <= 0.0001f) return;
-            float scaleFactor = targetHeightY / b.size.y;
-            go.transform.localScale *= scaleFactor;
-
-            TryComputeBounds(go, out b);
-            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetBottomY - b.min.y, centerXZ.y - b.center.z);
-            go.transform.position += shift;
-        }
-
-        private static bool TryComputeBounds(GameObject go, out Bounds bounds)
-        {
-            var renderers = go.GetComponentsInChildren<Renderer>();
-            if (renderers == null || renderers.Length == 0)
-            {
-                bounds = default;
-                return false;
-            }
-            bounds = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++)
-            {
-                bounds.Encapsulate(renderers[i].bounds);
-            }
-            return true;
-        }
-
-        private static void ApplyMaterialRecursive(GameObject go, Material mat)
-        {
-            var renderers = go.GetComponentsInChildren<Renderer>();
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var mats = new Material[renderers[i].sharedMaterials.Length];
-                for (int m = 0; m < mats.Length; m++) mats[m] = mat;
-                renderers[i].sharedMaterials = mats;
-            }
-        }
-
-        private static Material CreatePbrMaterial(string matPath, string diffPath, string normalPath, Color tint, float smoothness, float metallic)
-        {
-            Material mat = CreateOrLoadMaterial(matPath, "Standard", tint, smoothness, metallic);
-            Texture2D diff = AssetDatabase.LoadAssetAtPath<Texture2D>(diffPath);
-            Texture2D nor = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
-            if (diff != null) mat.mainTexture = diff;
-            if (nor != null)
-            {
-                mat.EnableKeyword("_NORMALMAP");
-                mat.SetTexture("_BumpMap", nor);
-                mat.SetFloat("_BumpScale", 0.7f);
-            }
-            EditorUtility.SetDirty(mat);
-            return mat;
         }
 
         private static Material CreateOrLoadMaterial(string path, string shaderName, Color color, float glossiness, float metallic)
