@@ -504,16 +504,16 @@ namespace ColdHer.Editor
             skyMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             skyMr.receiveShadows = false;
 
-            // 窗外冷月光晕圆盘
+            // 窗外冷月光晕圆盘（略微抬高至高窗中上格，透过田字窗棂与枝影透出冷辉）
             Material moonDiscMat = CreateParticleMat(
                 RoomMaterialsDir + "/MoonDiscGlowMat.mat",
                 "Legacy Shaders/Particles/Alpha Blended",
                 TexturesDir + "/RoomFx/moon_disc_glow.png",
                 new Color(0.92f, 0.96f, 1.0f, 0.95f));
             GameObject moonQuad = CreateNoColliderPrimitive(PrimitiveType.Quad, "ExteriorMoonDisc", winRoot.transform);
-            moonQuad.transform.position = new Vector3(winMidX + 0.24f, WinMaxY - 0.68f, RoomMaxZ + 0.94f);
+            moonQuad.transform.position = new Vector3(winMidX + 0.20f, WinMaxY - 0.54f, RoomMaxZ + 0.94f);
             moonQuad.transform.rotation = Quaternion.identity;
-            moonQuad.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
+            moonQuad.transform.localScale = new Vector3(1.18f, 1.18f, 1f);
             var moonMr = moonQuad.GetComponent<MeshRenderer>();
             moonMr.sharedMaterial = moonDiscMat;
             moonMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -901,14 +901,20 @@ namespace ColdHer.Editor
                 return null;
             }
 
+            // 关键：用独立空父节点包裹 FBX 实例，完整保留单网格 FBX 根节点自带的 Blender(-90° X) 与 100x 导入变换，
+            // 严禁直接覆写 inst.transform.rotation（否则单网格书架/椅子会横倒在地并按厚度放大 7 倍吞没全屋！）
+            GameObject wrapper = new GameObject(instanceName);
+            wrapper.transform.SetParent(parent, false);
+
             GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
-            inst.name = instanceName;
-            inst.transform.SetParent(parent, false);
+            inst.name = slug + "_Mesh";
+            inst.transform.SetParent(wrapper.transform, worldPositionStays: false);
             StripAllColliders(inst);
-            inst.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
             ApplySmartModelMaterials(inst, slug, tint, smoothness, metallic);
-            NormalizeModelToHeightAndBottomY(inst, targetHeight, bottomY, centerXZ);
-            return inst;
+
+            wrapper.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+            NormalizeModelToHeightAndBottomY(wrapper, targetHeight, bottomY, centerXZ, maxFootprintXZ: 2.35f);
+            return wrapper;
         }
 
         private static GameObject PlaceModelByMaxExtent(
@@ -930,25 +936,29 @@ namespace ColdHer.Editor
                 return null;
             }
 
+            GameObject wrapper = new GameObject(instanceName);
+            wrapper.transform.SetParent(parent, false);
+
             GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
-            inst.name = instanceName;
-            inst.transform.SetParent(parent, false);
+            inst.name = slug + "_Mesh";
+            inst.transform.SetParent(wrapper.transform, worldPositionStays: false);
             StripAllColliders(inst);
-            inst.transform.rotation = Quaternion.Euler(eulerDeg);
             ApplySmartModelMaterials(inst, slug, tint, smoothness, metallic);
 
-            if (TryComputeBounds(inst, out Bounds b))
+            wrapper.transform.rotation = Quaternion.Euler(eulerDeg);
+
+            if (TryComputeBounds(wrapper, out Bounds b))
             {
                 float maxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
                 if (maxDim > 0.0001f)
                 {
-                    inst.transform.localScale *= (targetMaxExtent / maxDim);
-                    TryComputeBounds(inst, out b);
+                    wrapper.transform.localScale *= (targetMaxExtent / maxDim);
+                    TryComputeBounds(wrapper, out b);
                     Vector3 shift = new Vector3(centerXZ.x - b.center.x, bottomY - b.min.y, centerXZ.y - b.center.z);
-                    inst.transform.position += shift;
+                    wrapper.transform.position += shift;
                 }
             }
-            return inst;
+            return wrapper;
         }
 
         private static GameObject LoadModelFbx(string slug)
@@ -1124,10 +1134,18 @@ namespace ColdHer.Editor
             go.transform.position += shift;
         }
 
-        private static void NormalizeModelToHeightAndBottomY(GameObject go, float targetHeightY, float targetBottomY, Vector2 centerXZ)
+        private static void NormalizeModelToHeightAndBottomY(GameObject go, float targetHeightY, float targetBottomY, Vector2 centerXZ, float maxFootprintXZ = 0f)
         {
             if (!TryComputeBounds(go, out Bounds b) || b.size.y <= 0.0001f) return;
             float scaleFactor = targetHeightY / b.size.y;
+            if (maxFootprintXZ > 0f)
+            {
+                float maxXZ = Mathf.Max(b.size.x, b.size.z);
+                if (maxXZ * scaleFactor > maxFootprintXZ && maxXZ > 0.0001f)
+                {
+                    scaleFactor = maxFootprintXZ / maxXZ;
+                }
+            }
             go.transform.localScale *= scaleFactor;
 
             TryComputeBounds(go, out b);

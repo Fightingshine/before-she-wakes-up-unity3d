@@ -536,7 +536,7 @@ namespace ColdHer.Editor
                 cfg.EnsureDefaultAIProfiles();
                 AssetDatabase.CreateAsset(cfg, path);
             }
-            else
+            else if (cfg.AIProfiles == null || cfg.AIProfiles.Length < 3)
             {
                 cfg.EnsureDefaultAIProfiles();
                 EditorUtility.SetDirty(cfg);
@@ -548,14 +548,22 @@ namespace ColdHer.Editor
         {
             string path = ConfigDir + "/CardCatalog.asset";
             var catalog = AssetDatabase.LoadAssetAtPath<CardCatalogSO>(path);
+            bool catalogChanged = false;
             if (catalog == null)
             {
                 catalog = ScriptableObject.CreateInstance<CardCatalogSO>();
                 AssetDatabase.CreateAsset(catalog, path);
+                catalogChanged = true;
             }
 
-            catalog.Definitions.Clear();
             var specs = CardSpec.AllSpecs();
+            bool needRebuildList = catalog.Definitions == null || catalog.Definitions.Count != specs.Count;
+            if (needRebuildList)
+            {
+                catalog.Definitions.Clear();
+                catalogChanged = true;
+            }
+
             for (int i = 0; i < specs.Count; i++)
             {
                 var spec = specs[i];
@@ -564,14 +572,26 @@ namespace ColdHer.Editor
                 if (def == null)
                 {
                     def = ScriptableObject.CreateInstance<CardDefinitionSO>();
+                    def.PopulateFromSpec(spec);
                     AssetDatabase.CreateAsset(def, defPath);
+                    EditorUtility.SetDirty(def);
                 }
-                def.PopulateFromSpec(spec);
-                EditorUtility.SetDirty(def);
-                catalog.Definitions.Add(def);
+
+                if (needRebuildList)
+                {
+                    catalog.Definitions.Add(def);
+                }
+                else if (catalog.Definitions[i] != def)
+                {
+                    catalog.Definitions[i] = def;
+                    catalogChanged = true;
+                }
             }
 
-            EditorUtility.SetDirty(catalog);
+            if (catalogChanged)
+            {
+                EditorUtility.SetDirty(catalog);
+            }
             return catalog;
         }
 
