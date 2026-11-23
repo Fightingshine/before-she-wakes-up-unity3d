@@ -53,6 +53,20 @@ namespace CoreTestRunner
                 ("Knowledge_BookAndDisciplineRecordKnownCards", Knowledge_BookAndDisciplineRecordKnownCards),
                 ("Knowledge_CardMovedUnknownInvalidatesMemory", Knowledge_CardMovedUnknownInvalidatesMemory),
                 ("Knowledge_DeepCopyAndRestoreMatchesOriginal", Knowledge_DeepCopyAndRestoreMatchesOriginal),
+                ("Rules_StartGame_Deals4EachAndPresidentStarts", Rules_StartGame_Deals4EachAndPresidentStarts),
+                ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
+                ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
+                ("Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff", Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff),
+                ("Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard", Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard),
+                ("Rules_News_PassesOneCardClockwiseForAll4Players", Rules_News_PassesOneCardClockwiseForAll4Players),
+                ("Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge", Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge),
+                ("Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge", Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge),
+                ("Rules_HealthCare_TakesOtherPlayersNonHealthCareFaceUpCard", Rules_HealthCare_TakesOtherPlayersNonHealthCareFaceUpCard),
+                ("Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger", Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger),
+                ("Rules_HomeGoer_SwapsHandWithPreservationSlotAndAllowsPrisoner", Rules_HomeGoer_SwapsHandWithPreservationSlotAndAllowsPrisoner),
+                ("Rules_Accomplice_TransfersDoubtCardBetweenPlayers", Rules_Accomplice_TransfersDoubtCardBetweenPlayers),
+                ("Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand", Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand),
+                ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
             };
 
             int passed = 0;
@@ -319,6 +333,526 @@ namespace CoreTestRunner
             Assert.AreEqual(CardType.TopStudent, ct);
             Assert.IsTrue(restored.DidPlayerRespondToTopStudent(0, 2));
             Assert.IsFalse(restored.DidPlayerRespondToTopStudent(0, 1));
+        }
+
+        private sealed class ScriptedAgent : IPlayerAgent
+        {
+            public int PlayerId { get; }
+            public Func<GameState, PlayerKnowledgeTracker, TurnActionChoice> OnTurnAction;
+            public Func<GameState, List<int>, int> OnSelectTarget;
+            public Func<GameState, List<int>, bool, int> OnSelectHandCard;
+            public Func<GameState, ZonePickContext, bool, int> OnSelectZoneCard;
+            public Func<GameState, int, bool> OnAlienBluff;
+            public List<PrivateRevealInfo> ReceivedPrivates = new List<PrivateRevealInfo>();
+
+            public ScriptedAgent(int playerId)
+            {
+                PlayerId = playerId;
+            }
+
+            public void RequestTurnAction(GameState state, PlayerKnowledgeTracker knowledge, Action<TurnActionChoice> onChosen)
+            {
+                if (OnTurnAction != null)
+                {
+                    onChosen(OnTurnAction(state, knowledge));
+                    return;
+                }
+
+                // Default fallback: play first non-Prisoner card to Preservation
+                var hand = state.Players[PlayerId].Hand;
+                var card = hand.First(c => c.Type != CardType.Prisoner);
+                onChosen(new TurnActionChoice
+                {
+                    CardInstanceId = card.InstanceId,
+                    ActionType = PlayActionType.Preservation
+                });
+            }
+
+            public void RequestSelectTargetPlayer(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidatePlayerIds, Action<int> onChosen)
+            {
+                onChosen(OnSelectTarget != null ? OnSelectTarget(state, candidatePlayerIds) : candidatePlayerIds[0]);
+            }
+
+            public void RequestSelectHandCard(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidateCardIds, bool allowSkip, Action<int> onChosen)
+            {
+                onChosen(OnSelectHandCard != null ? OnSelectHandCard(state, candidateCardIds, allowSkip) : candidateCardIds[0]);
+            }
+
+            public void RequestSelectZoneCard(GameState state, PlayerKnowledgeTracker knowledge, ZonePickContext context, bool allowSkip, Action<int> onChosen)
+            {
+                onChosen(OnSelectZoneCard != null ? OnSelectZoneCard(state, context, allowSkip) : context.Options[0].CardInstanceId);
+            }
+
+            public void RequestAlienBluff(GameState state, PlayerKnowledgeTracker knowledge, int topStudentUserId, Action<bool> onChosen)
+            {
+                onChosen(OnAlienBluff != null && OnAlienBluff(state, topStudentUserId));
+            }
+
+            public void NotifyPrivateInfo(PrivateRevealInfo info, Action onAcknowledged)
+            {
+                ReceivedPrivates.Add(info);
+                onAcknowledged();
+            }
+        }
+
+        private static (GameRulesEngine Engine, ScriptedAgent[] Agents) CreateCustomEngine(
+            CardType[][] hands,
+            int startTurnPlayerId = 0,
+            CardType[] preservation = null,
+            CardType[][] doubts = null,
+            CardType[][] faceUps = null)
+        {
+            var state = GameState.CreateEmpty();
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = startTurnPlayerId;
+            var knowledge = new PlayerKnowledgeTracker();
+            int nextId = 1;
+
+            for (int p = 0; p < 4; p++)
+            {
+                foreach (var ct in hands[p])
+                {
+                    var card = CardInstance.Create(nextId++, ct);
+                    card.Zone = CardZone.Hand;
+                    card.OwnerPlayerId = p;
+                    state.Players[p].Hand.Add(card);
+                    knowledge.ObserveCard(p, card);
+                }
+
+                if (doubts != null && doubts[p] != null)
+                {
+                    foreach (var ct in doubts[p])
+                    {
+                        var card = CardInstance.Create(nextId++, ct);
+                        card.Zone = CardZone.Doubt;
+                        card.OwnerPlayerId = p;
+                        state.Players[p].DoubtCards.Add(card);
+                    }
+                }
+
+                if (faceUps != null && faceUps[p] != null)
+                {
+                    foreach (var ct in faceUps[p])
+                    {
+                        var card = CardInstance.Create(nextId++, ct);
+                        card.Zone = CardZone.FaceUp;
+                        card.OwnerPlayerId = p;
+                        card.IsFaceUp = true;
+                        state.Players[p].FaceUpCards.Add(card);
+                        knowledge.ObserveByAll(card);
+                    }
+                }
+            }
+
+            if (preservation != null)
+            {
+                foreach (var ct in preservation)
+                {
+                    var card = CardInstance.Create(nextId++, ct);
+                    card.Zone = CardZone.Preservation;
+                    card.OwnerPlayerId = -1;
+                    state.PreservationZone.Add(card);
+                }
+            }
+
+            var agents = new ScriptedAgent[4];
+            for (int p = 0; p < 4; p++) agents[p] = new ScriptedAgent(p);
+
+            var engine = new GameRulesEngine();
+            engine.LoadCustomStateForTest(state, knowledge, agents, seed: 42);
+            return (engine, agents);
+        }
+
+        private static void Rules_StartGame_Deals4EachAndPresidentStarts()
+        {
+            var agents = new ScriptedAgent[4];
+            for (int i = 0; i < 4; i++) agents[i] = new ScriptedAgent(i);
+            var engine = new GameRulesEngine();
+            engine.StartNewMatch(agents, seed: 123, autoRunFirstTurn: false);
+
+            Assert.AreEqual(GamePhase.InProgress, engine.State.Phase);
+            Assert.AreEqual(16, engine.State.TotalCardCount());
+            int presidentOwner = -1;
+            for (int p = 0; p < 4; p++)
+            {
+                Assert.AreEqual(4, engine.State.Players[p].Hand.Count);
+                if (engine.State.Players[p].HasHandCardType(CardType.President))
+                    presidentOwner = p;
+            }
+            Assert.IsTrue(presidentOwner >= 0);
+            Assert.AreEqual(presidentOwner, engine.State.CurrentTurnPlayerId);
+        }
+
+        private static void Rules_PrisonerCannotBePlayedInAnyMode()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Prisoner, CardType.President },
+                new[] { CardType.Monitor, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var prisoner = engine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+            Assert.IsFalse(engine.ValidateTurnAction(0, new TurnActionChoice { CardInstanceId = prisoner.InstanceId, ActionType = PlayActionType.FaceUpSkill }, out _));
+            Assert.IsFalse(engine.ValidateTurnAction(0, new TurnActionChoice { CardInstanceId = prisoner.InstanceId, ActionType = PlayActionType.Preservation }, out _));
+            Assert.IsFalse(engine.ValidateTurnAction(0, new TurnActionChoice { CardInstanceId = prisoner.InstanceId, ActionType = PlayActionType.Doubt, TargetPlayerId = 1 }, out _));
+
+            var president = engine.State.Players[0].Hand.First(c => c.Type == CardType.President);
+            Assert.IsTrue(engine.ValidateTurnAction(0, new TurnActionChoice { CardInstanceId = president.InstanceId, ActionType = PlayActionType.FaceUpSkill }, out _));
+            Assert.IsFalse(engine.ValidateTurnAction(0, new TurnActionChoice { CardInstanceId = president.InstanceId, ActionType = PlayActionType.Doubt, TargetPlayerId = 0 }, out _), "Cannot doubt self");
+        }
+
+        private static void Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Monitor, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var monitor = engine.State.Players[0].Hand.First(c => c.Type == CardType.Monitor);
+            var prisoner = engine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+            var president = engine.State.Players[1].Hand.First(c => c.Type == CardType.President);
+
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = monitor.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectTarget = (s, cands) => 1;
+            agents[0].OnSelectHandCard = (s, cands, _) => prisoner.InstanceId;
+            agents[1].OnSelectHandCard = (s, cands, _) => president.InstanceId;
+
+            engine.StepSingleTurn();
+
+            Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.President));
+            Assert.IsFalse(engine.State.Players[0].HasHandCardType(CardType.Prisoner));
+            Assert.IsTrue(engine.State.Players[1].HasHandCardType(CardType.Prisoner));
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, prisoner.InstanceId, out var t0) && t0 == CardType.Prisoner);
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(1, president.InstanceId, out var t1) && t1 == CardType.President);
+        }
+
+        private static void Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff()
+        {
+            // Case 1: Alien chooses to bluff -> 2 responders (player 1 Prisoner, player 3 Alien)
+            var (engine1, agents1) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Book },
+                new[] { CardType.Prisoner, CardType.News },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var ts1 = engine1.State.Players[0].Hand.First(c => c.Type == CardType.TopStudent);
+            agents1[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = ts1.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents1[3].OnAlienBluff = (s, user) => true;
+
+            engine1.StepSingleTurn();
+            Assert.AreEqual(1, agents1[0].ReceivedPrivates.Count);
+            Assert.CollectionEquals(new[] { 1, 3 }, agents1[0].ReceivedPrivates[0].ResponderPlayerIds);
+
+            // Case 2: Alien declines bluff -> 1 responder (player 1 Prisoner)
+            var (engine2, agents2) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Book },
+                new[] { CardType.Prisoner, CardType.News },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            var ts2 = engine2.State.Players[0].Hand.First(c => c.Type == CardType.TopStudent);
+            agents2[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = ts2.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents2[3].OnAlienBluff = (s, user) => false;
+
+            engine2.StepSingleTurn();
+            Assert.CollectionEquals(new[] { 1 }, agents2[0].ReceivedPrivates[0].ResponderPlayerIds);
+        }
+
+        private static void Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.YoungLady, CardType.Prisoner },
+                new[] { CardType.President },
+                new[] { CardType.News, CardType.Book },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var yl = engine.State.Players[0].Hand.First(c => c.Type == CardType.YoungLady);
+            var prisoner = engine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = yl.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectTarget = (s, cands) => 1;
+            agents[0].OnSelectHandCard = (s, cands, _) => prisoner.InstanceId; // return Prisoner to player 1!
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(1, engine.State.Players[0].Hand.Count);
+            Assert.AreEqual(CardType.President, engine.State.Players[0].Hand[0].Type);
+            Assert.AreEqual(1, engine.State.Players[1].Hand.Count);
+            Assert.AreEqual(CardType.Prisoner, engine.State.Players[1].Hand[0].Type);
+        }
+
+        private static void Rules_News_PassesOneCardClockwiseForAll4Players()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.News, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+
+            var news = engine.State.Players[0].Hand.First(c => c.Type == CardType.News);
+            var p0Pass = engine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+            var p1Pass = engine.State.Players[1].Hand.First(c => c.Type == CardType.President);
+            var p2Pass = engine.State.Players[2].Hand.First(c => c.Type == CardType.Monitor);
+            var p3Pass = engine.State.Players[3].Hand.First(c => c.Type == CardType.Alien);
+
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = news.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectHandCard = (s, cands, _) => p0Pass.InstanceId;
+            agents[1].OnSelectHandCard = (s, cands, _) => p1Pass.InstanceId;
+            agents[2].OnSelectHandCard = (s, cands, _) => p2Pass.InstanceId;
+            agents[3].OnSelectHandCard = (s, cands, _) => p3Pass.InstanceId;
+
+            engine.StepSingleTurn();
+            Assert.IsTrue(engine.State.Players[1].HasHandCardType(CardType.Prisoner));
+            Assert.IsTrue(engine.State.Players[2].HasHandCardType(CardType.President));
+            Assert.IsTrue(engine.State.Players[3].HasHandCardType(CardType.Monitor));
+            Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.Alien));
+        }
+
+        private static void Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.Book, CardType.President },
+                    new[] { CardType.Monitor, CardType.News },
+                    new[] { CardType.Discipline, CardType.Alien },
+                    new[] { CardType.HomeGoer, CardType.Prisoner }
+                },
+                preservation: new[] { CardType.TopStudent, CardType.YoungLady });
+
+            var book = engine.State.Players[0].Hand.First(c => c.Type == CardType.Book);
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = book.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(1, agents[0].ReceivedPrivates.Count);
+            Assert.AreEqual(2, agents[0].ReceivedPrivates[0].RevealedCards.Count);
+            foreach (var pc in engine.State.PreservationZone)
+            {
+                Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, pc.InstanceId, out var kt));
+                Assert.AreEqual(pc.Type, kt);
+            }
+        }
+
+        private static void Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Discipline, CardType.President },
+                new[] { CardType.Prisoner, CardType.Alien },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.HomeGoer, CardType.Book }
+            });
+
+            var disc = engine.State.Players[0].Hand.First(c => c.Type == CardType.Discipline);
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = disc.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectTarget = (s, cands) => 1;
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(1, agents[0].ReceivedPrivates.Count);
+            Assert.AreEqual(2, agents[0].ReceivedPrivates[0].RevealedCards.Count);
+            foreach (var c in engine.State.Players[1].Hand)
+            {
+                Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, c.InstanceId, out var kt));
+                Assert.AreEqual(c.Type, kt);
+            }
+        }
+
+        private static void Rules_HealthCare_TakesOtherPlayersNonHealthCareFaceUpCard()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.HealthCare, CardType.President },
+                    new[] { CardType.Monitor, CardType.News },
+                    new[] { CardType.Discipline, CardType.Alien },
+                    new[] { CardType.HomeGoer, CardType.Prisoner }
+                },
+                faceUps: new[]
+                {
+                    new[] { CardType.Book }, // own face-up should NOT be selectable
+                    new[] { CardType.TopStudent },
+                    Array.Empty<CardType>(),
+                    Array.Empty<CardType>()
+                });
+
+            var hc = engine.State.Players[0].Hand.First(c => c.Type == CardType.HealthCare);
+            var targetFaceUp = engine.State.Players[1].FaceUpCards[0];
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = hc.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectZoneCard = (s, ctx, _) =>
+            {
+                Assert.AreEqual(1, ctx.Options.Count, "Only other players' non-HealthCare face-up cards allowed");
+                return targetFaceUp.InstanceId;
+            };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(0, engine.State.Players[1].FaceUpCards.Count);
+            Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.TopStudent));
+        }
+
+        private static void Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.InfectedPerson, CardType.President, CardType.Book },
+                    new[] { CardType.HealthCare, CardType.Monitor, CardType.News },
+                    new[] { CardType.Discipline, CardType.Alien },
+                    new[] { CardType.HomeGoer, CardType.Prisoner }
+                },
+                preservation: new[] { CardType.YoungLady });
+
+            // Turn 0: Player 0 plays InfectedPerson face-up
+            var inf = engine.State.Players[0].Hand.First(c => c.Type == CardType.InfectedPerson);
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = inf.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            engine.StepSingleTurn();
+            Assert.AreEqual(1, engine.State.Players[0].FaceUpCards.Count);
+
+            // Turn 1: Player 1 plays HealthCare to steal Player 0's face-up InfectedPerson
+            var hc = engine.State.Players[1].Hand.First(c => c.Type == CardType.HealthCare);
+            agents[1].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = hc.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[1].OnSelectZoneCard = (s, ctx, _) => inf.InstanceId;
+            engine.StepSingleTurn();
+
+            Assert.AreEqual(0, engine.State.Players[0].FaceUpCards.Count);
+            Assert.IsTrue(engine.State.Players[1].HasHandCardType(CardType.InfectedPerson));
+
+            // Turn 2 & 3: default plays; Turn 4 (Player 0 again): should NOT trigger Infection
+            engine.StepSingleTurn();
+            engine.StepSingleTurn();
+            bool infectionPromptedForP0 = false;
+            agents[0].OnSelectZoneCard = (s, ctx, _) => { infectionPromptedForP0 = true; return -1; };
+            var p0Next = engine.State.Players[0].Hand.First(c => c.Type == CardType.Book);
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = p0Next.InstanceId, ActionType = PlayActionType.Preservation };
+            engine.StepSingleTurn();
+            Assert.IsFalse(infectionPromptedForP0, "Stolen InfectedPerson must not trigger for original owner");
+        }
+
+        private static void Rules_HomeGoer_SwapsHandWithPreservationSlotAndAllowsPrisoner()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.HomeGoer, CardType.Prisoner },
+                    new[] { CardType.President, CardType.Book },
+                    new[] { CardType.Monitor, CardType.News },
+                    new[] { CardType.Alien, CardType.Discipline }
+                },
+                preservation: new[] { CardType.TopStudent });
+
+            var hg = engine.State.Players[0].Hand.First(c => c.Type == CardType.HomeGoer);
+            var prisoner = engine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+            var presCard = engine.State.PreservationZone[0];
+
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = hg.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectZoneCard = (s, ctx, _) => presCard.InstanceId;
+            agents[0].OnSelectHandCard = (s, cands, _) => prisoner.InstanceId;
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(CardType.TopStudent, engine.State.Players[0].Hand[0].Type);
+            Assert.AreEqual(CardType.Prisoner, engine.State.PreservationZone[0].Type);
+        }
+
+        private static void Rules_Accomplice_TransfersDoubtCardBetweenPlayers()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.Accomplice, CardType.President },
+                    new[] { CardType.Monitor, CardType.News },
+                    new[] { CardType.Discipline, CardType.Alien },
+                    new[] { CardType.HomeGoer, CardType.Prisoner }
+                },
+                doubts: new[]
+                {
+                    Array.Empty<CardType>(),
+                    new[] { CardType.TopStudent },
+                    Array.Empty<CardType>(),
+                    Array.Empty<CardType>()
+                });
+
+            var acc = engine.State.Players[0].Hand.First(c => c.Type == CardType.Accomplice);
+            var doubtCard = engine.State.Players[1].DoubtCards[0];
+
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = acc.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectZoneCard = (s, ctx, _) => doubtCard.InstanceId;
+            agents[0].OnSelectTarget = (s, cands) =>
+            {
+                Assert.IsFalse(cands.Contains(1), "Must transfer to a DIFFERENT player");
+                return 2;
+            };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual(0, engine.State.Players[1].DoubtCards.Count);
+            Assert.AreEqual(1, engine.State.Players[2].DoubtCards.Count);
+            Assert.AreEqual(doubtCard.InstanceId, engine.State.Players[2].DoubtCards[0].InstanceId);
+        }
+
+        private static void Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand()
+        {
+            var (engine, agents) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.InfectedPerson, CardType.President }, // drops to 1 card after playing Infected
+                    new[] { CardType.Monitor, CardType.News, CardType.Book }, // still >1 card so game continues
+                    new[] { CardType.Discipline },
+                    new[] { CardType.HomeGoer }
+                },
+                preservation: new[] { CardType.TopStudent });
+
+            var inf = engine.State.Players[0].Hand.First(c => c.Type == CardType.InfectedPerson);
+            var pres = engine.State.PreservationZone[0];
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = inf.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            engine.StepSingleTurn(); // Turn 0: P0 plays Infected -> hand=1
+            engine.StepSingleTurn(); // Turn 1: P1 plays -> hand=2
+            engine.StepSingleTurn(); // Turn 2: P2 skipped (hand=1)
+            engine.StepSingleTurn(); // Turn 3: P3 skipped (hand=1)
+
+            // Now back to P0: P0 has 1 card, Infected triggers, takes pres card (now hand=2!), and must play 1 card!
+            agents[0].OnSelectZoneCard = (s, ctx, _) => pres.InstanceId;
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = pres.InstanceId, ActionType = PlayActionType.Doubt, TargetPlayerId = 1 };
+            engine.StepSingleTurn();
+
+            Assert.IsTrue(inf.HasTriggeredInfection);
+            Assert.AreEqual(1, engine.State.Players[0].Hand.Count);
+            Assert.AreEqual(1, engine.State.Players[1].DoubtCards.Count);
+        }
+
+        private static void Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President },
+                new[] { CardType.Monitor, CardType.Book },
+                new[] { CardType.Discipline },
+                new[] { CardType.HomeGoer }
+            });
+
+            bool skippedP0 = false;
+            bool ended = false;
+            engine.OnGameEvent += evt =>
+            {
+                if (evt.EventType == GameEventType.TurnSkipped && evt.ActorPlayerId == 0) skippedP0 = true;
+                if (evt.EventType == GameEventType.MatchEnded) ended = true;
+            };
+
+            engine.StepSingleTurn(); // P0 has 1 card -> auto skip
+            Assert.IsTrue(skippedP0);
+            Assert.AreEqual(GamePhase.InProgress, engine.State.Phase);
+
+            engine.StepSingleTurn(); // P1 plays 1 card -> all 4 now have 1 card -> Endgame!
+            Assert.IsTrue(ended);
+            Assert.AreEqual(GamePhase.Endgame, engine.State.Phase);
         }
     }
 }
