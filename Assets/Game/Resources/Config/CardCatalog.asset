@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fc26d7a033322341a8b3c7ebcc6730a, type: 3}
+  m_Name: CardCatalog
+  m_EditorClassIdentifier: 
+  CardBackResourcePath: CardArt/card_back
+  PreservationMatResourcePath: CardArt/preservation_mat
+  Definitions:
+  - {fileID: 11400000, guid: ac5a36f982804de4b9343cabe9f58535, type: 2}
+  - {fileID: 11400000, guid: eec260bdb10192143aadc79d05224cb6, type: 2}
+  - {fileID: 11400000, guid: e08d8070ce40fcd4683e3d7708d54a00, type: 2}
+  - {fileID: 11400000, guid: ccdf120fbc95cd04ebe01069a1a6d51a, type: 2}
+  - {fileID: 11400000, guid: 7015fb91d807fbf4e88f185b36123bda, type: 2}
+  - {fileID: 11400000, guid: edc31941927fcf1458cafe88e62972ee, type: 2}
+  - {fileID: 11400000, guid: 93cbcc3bef99cb04c93f61196d73b741, type: 2}
+  - {fileID: 11400000, guid: 5b89be0e6f36b154ab61716139538964, type: 2}
+  - {fileID: 11400000, guid: 114718d6b0dd61148aab10455cc47370, type: 2}
+  - {fileID: 11400000, guid: 9bfa246ca2b68604c8c166d9a03d782c, type: 2}
+  - {fileID: 11400000, guid: 34551c18a84578945bf2c51d8968a54e, type: 2}
+  - {fileID: 11400000, guid: 31d1b43653895b7439b4b447a8a696b3, type: 2}
+  - {fileID: 11400000, guid: 934d4de43ab16f24193e2a40b9009c27, type: 2}

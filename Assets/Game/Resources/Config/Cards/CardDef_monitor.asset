@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbf37b7a81468b64e9de5cb6b80e8f6e, type: 3}
+  m_Name: CardDef_monitor
+  m_EditorClassIdentifier: 
+  CardType: 1
+  DisplayName: "\u73ED\u957F"
+  Value: 2
+  Faction: 0
+  VictoryPriority: 4
+  ArtResourcePath: CardArt/monitor
+  FactionColor: {r: 0.26, g: 0.52, b: 0.78, a: 1}
+  ShortAbility: "\u4E0E\u4E00\u540D\u73A9\u5BB6\u5404\u9009 1 \u5F20\u624B\u724C\u4E92\u6362"
+  FullAbility: "\u9009\u62E9 1 \u540D\u5176\u4ED6\u73A9\u5BB6\uFF0C\u53CC\u65B9\u5404\u9009
+    1 \u5F20\u81EA\u5DF1\u7684\u624B\u724C\uFF0C\u4FDD\u6301\u80CC\u9762\u671D\u4E0A\u8F6C\u4EA4\u7ED9\u5BF9\u65B9\u3002"
+  VictoryRule: "\u4F18\u5148 4\uFF1A\u8C03\u548C\u6210\u529F\u5373\u53EF\u83B7\u80DC"

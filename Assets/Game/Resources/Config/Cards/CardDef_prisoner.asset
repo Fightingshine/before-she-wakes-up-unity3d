@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbf37b7a81468b64e9de5cb6b80e8f6e, type: 3}
+  m_Name: CardDef_prisoner
+  m_EditorClassIdentifier: 
+  CardType: 9
+  DisplayName: "\u72AF\u4EBA"
+  Value: 0
+  Faction: 2
+  VictoryPriority: 3
+  ArtResourcePath: CardArt/prisoner
+  FactionColor: {r: 0.76, g: 0.18, b: 0.22, a: 1}
+  ShortAbility: "\u6B63\u53CD\u9762\u5747\u4E0D\u53EF\u4E3B\u52A8\u6253\u51FA"
+  FullAbility: "\u8FD9\u5F20\u724C\u65E0\u8BBA\u6B63\u9762\u8FD8\u662F\u53CD\u9762\u90FD\u65E0\u6CD5\u88AB\u4E3B\u52A8\u4F7F\u7528\uFF08\u4F46\u53EF\u56E0\u5176\u4ED6\u5361\u724C\u6280\u80FD\u6548\u679C\u88AB\u4EA4\u6362\u6216\u79FB\u52A8\uFF09\u3002"
+  VictoryRule: "\u4F18\u5148 3\uFF1A\u4E0D\u88AB\u76D1\u7981\u5373\u53EF\u83B7\u80DC"
