@@ -247,7 +247,7 @@ namespace ColdHer.UI
             {
                 new Vector2(0.50f, 0.032f), // 0: 你（底部横向学生证条）
                 new Vector2(0.080f, 0.72f), // 1: 林浅（左）
-                new Vector2(0.50f, 0.858f), // 2: 苏砚（顶，位于防腐针筒下方留足间距）
+                new Vector2(0.355f, 0.858f), // 2: 苏砚（顶左旁，彻底避开苏砚本人脸部与刘海！）
                 new Vector2(0.920f, 0.72f)  // 3: 夏弥（右）
             };
             Vector2[] seatSizes =

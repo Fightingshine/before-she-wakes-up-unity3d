@@ -623,7 +623,7 @@ namespace ColdHer.Editor
             string idleClipPath = AnimationsDir + "/Cam_NormalTable.anim";
             string endClipPath = AnimationsDir + "/Cam_EndgameFocus.anim";
 
-            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 1.94f, -1.72f), new Vector3(46f, 0f, 0f), 0.015f);
+            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 2.02f, -1.86f), new Vector3(45f, 0f, 0f), 0.015f);
             AnimationClip endgameClip = CreateCameraClip(endClipPath, new Vector3(0f, 2.02f, -1.04f), new Vector3(62f, 0f, 0f), 0.008f);
 
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
@@ -881,7 +881,7 @@ namespace ColdHer.Editor
 
             // 父级 CameraRig 承载 Animator（NormalTable <-> EndgameFocus），子级 Main Camera 独立支持按住 Tab 抬头环顾
             GameObject camRig = new GameObject("CameraRig");
-            camRig.transform.SetPositionAndRotation(new Vector3(0f, 1.94f, -1.72f), Quaternion.Euler(46f, 0f, 0f));
+            camRig.transform.SetPositionAndRotation(new Vector3(0f, 2.02f, -1.86f), Quaternion.Euler(45f, 0f, 0f));
             var camAnim = camRig.AddComponent<Animator>();
             camAnim.runtimeAnimatorController = camController;
 

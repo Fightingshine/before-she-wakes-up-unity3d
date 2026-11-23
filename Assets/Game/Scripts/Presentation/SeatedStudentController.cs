@@ -16,17 +16,17 @@ namespace ColdHer.Presentation
         [Header("席位配置（1=林浅左 / 2=苏砚顶 / 3=夏弥右）")]
         [SerializeField] private int seatId = 1;
         [SerializeField] private float personalityPhaseOffset = 0f;
-        [SerializeField] private float chairSeatSurfaceY = -0.355f;
-        [SerializeField] private float hipsToSeatPadding = 0.055f;
+        [SerializeField] private float chairSeatSurfaceY = -0.364f;
+        [SerializeField] private float hipsToSeatPadding = 0.088f;
 
         [Header("坐姿微调（Inspector 可实时微调）")]
         [SerializeField] private float thighForwardDeg = 86f;
         [SerializeField] private float thighSpreadDeg = 6f;
         [SerializeField] private float kneeBendDeg = 86f;
-        [SerializeField] private float upperArmDropDeg = 68f;
-        [SerializeField] private float upperArmForwardDeg = 22f;
-        [SerializeField] private float forearmBendDeg = 46f;
-        [SerializeField] private float baseTorsoLeanDeg = 4.5f;
+        [SerializeField] private float upperArmDropDeg = 72f;
+        [SerializeField] private float upperArmForwardDeg = 14f;
+        [SerializeField] private float forearmBendDeg = 38f;
+        [SerializeField] private float baseTorsoLeanDeg = 1.8f;
 
         [Header("视线与微动作")]
         [SerializeField] private float headLookSpeed = 3.2f;
@@ -36,9 +36,9 @@ namespace ColdHer.Presentation
 
         [Header("暗夜旧校舍光影融合（仅运行时修改实例材质，不改动源资产）")]
         [SerializeField] private bool applyNocturnalShading = true;
-        [SerializeField] private Color litMoodTint = new Color(0.84f, 0.80f, 0.76f, 1f);
-        [SerializeField] private Color shadeMoodTint = new Color(0.50f, 0.52f, 0.62f, 1f);
-        [SerializeField] private Color moonRimTint = new Color(0.16f, 0.22f, 0.34f, 1f);
+        [SerializeField] private Color litMoodTint = new Color(0.64f, 0.60f, 0.56f, 1f);
+        [SerializeField] private Color shadeMoodTint = new Color(0.36f, 0.38f, 0.48f, 1f);
+        [SerializeField] private Color moonRimTint = new Color(0.14f, 0.20f, 0.32f, 1f);
 
         private Animator _animator;
         private readonly Dictionary<HumanBodyBones, Transform> _bones = new Dictionary<HumanBodyBones, Transform>();
@@ -159,19 +159,24 @@ namespace ColdHer.Presentation
                     }
                     if (mat.HasProperty("_ShadeToony"))
                     {
-                        mat.SetFloat("_ShadeToony", Mathf.Min(mat.GetFloat("_ShadeToony"), 0.68f));
+                        mat.SetFloat("_ShadeToony", Mathf.Min(mat.GetFloat("_ShadeToony"), 0.62f));
                     }
                     if (mat.HasProperty("_LightColorAttenuation"))
                     {
-                        mat.SetFloat("_LightColorAttenuation", 0.16f);
+                        mat.SetFloat("_LightColorAttenuation", 0.38f);
                     }
                     if (mat.HasProperty("_IndirectLightIntensity"))
                     {
-                        mat.SetFloat("_IndirectLightIntensity", 0.24f);
+                        mat.SetFloat("_IndirectLightIntensity", 0.16f);
                     }
                     if (mat.HasProperty("_ReceiveShadowRate"))
                     {
-                        mat.SetFloat("_ReceiveShadowRate", 0.72f);
+                        mat.SetFloat("_ReceiveShadowRate", 0.78f);
+                    }
+                    if (mat.HasProperty("_EmissionColor"))
+                    {
+                        Color em = mat.GetColor("_EmissionColor");
+                        mat.SetColor("_EmissionColor", new Color(em.r * 0.2f, em.g * 0.2f, em.b * 0.2f, em.a));
                     }
                     if (mat.HasProperty("_RimColor"))
                     {

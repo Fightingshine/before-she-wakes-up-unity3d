@@ -185,15 +185,15 @@ namespace ColdHer.Editor
             deskLampLight.shadows = LightShadows.Soft;
             deskLampLight.shadowStrength = 0.72f;
 
-            // 人类玩家近景兼三席面部柔和暖白补光（消除前排倾斜手牌背光暗蓝影，并自然照亮对座三位同学面部）
+            // 人类玩家近景柔和暖白补光（精准照亮前排手牌，避免过曝对座苏砚面部）
             GameObject handFillGo = new GameObject("HandWarmFillLight");
             handFillGo.transform.SetParent(parent, false);
-            handFillGo.transform.position = new Vector3(0f, 1.15f, -0.65f);
+            handFillGo.transform.position = new Vector3(0f, 1.04f, -0.94f);
             var handFill = handFillGo.AddComponent<Light>();
             handFill.type = LightType.Point;
-            handFill.color = new Color(1.0f, 0.90f, 0.78f, 1f);
-            handFill.intensity = 0.96f;
-            handFill.range = 5.2f;
+            handFill.color = new Color(1.0f, 0.89f, 0.76f, 1f);
+            handFill.intensity = 0.76f;
+            handFill.range = 3.6f;
             handFill.shadows = LightShadows.None;
 
             // 复古油灯（右后桌角）
@@ -535,17 +535,17 @@ namespace ColdHer.Editor
             // 窗外斜落冷月细雨粒子（严格限定在窗玻璃外侧）
             BuildExteriorRainParticles(winRoot.transform, new Vector3(winMidX, WinMaxY + 0.15f, RoomMaxZ + 0.42f), winW);
 
-            // 窗外冷蓝月光主束（绑定 3x4 田字窗格 Spot Cookie 投出清晰月光窗格影）
+            // 窗外冷蓝月光主束（收窄聚光角并精准斜射桌后地板，让 3x4 田字窗格投影清晰可辨）
             GameObject moonSpotGo = new GameObject("MoonlightWindowSpotLight");
             moonSpotGo.transform.SetParent(winRoot.transform, false);
-            moonSpotGo.transform.position = new Vector3(winMidX + 0.22f, 2.08f, RoomMaxZ + 0.85f);
-            moonSpotGo.transform.LookAt(new Vector3(0.22f, FloorY, 0.15f));
+            moonSpotGo.transform.position = new Vector3(winMidX + 0.16f, 1.98f, RoomMaxZ + 0.78f);
+            moonSpotGo.transform.LookAt(new Vector3(0.52f, FloorY, 1.05f));
             var moonSpot = moonSpotGo.AddComponent<Light>();
             moonSpot.type = LightType.Spot;
             moonSpot.color = new Color(0.54f, 0.76f, 1.0f, 1f);
-            moonSpot.intensity = 3.25f;
-            moonSpot.range = 10.5f;
-            moonSpot.spotAngle = 60f;
+            moonSpot.intensity = 3.4f;
+            moonSpot.range = 10.0f;
+            moonSpot.spotAngle = 46f;
             moonSpot.shadows = LightShadows.None;
             Texture2D cookieTex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesDir + "/RoomFx/window_mullion_cookie.png");
             if (cookieTex != null)
@@ -647,13 +647,13 @@ namespace ColdHer.Editor
             GameObject propRoot = new GameObject("RoomFurnitureAndProps");
             propRoot.transform.SetParent(parent, false);
 
-            // --- A. 三把围桌复古木椅 + 三位落座校园 3D 同学（林浅 / 苏砚 / 夏弥） ---
+            // --- A. 三把围桌复古木椅 + 三位落座校园 3D 同学（退开至舒适肘部与膝盖净空，彻底消除桌面穿模） ---
             const float chairHeight = 0.95f;
             const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.364m
 
-            Vector2 chair1Pos = new Vector2(-1.52f, 0.06f);
-            Vector2 chair2Pos = new Vector2(0.02f, 1.10f);
-            Vector2 chair3Pos = new Vector2(1.52f, 0.04f);
+            Vector2 chair1Pos = new Vector2(-1.68f, 0.06f);
+            Vector2 chair2Pos = new Vector2(0.02f, 1.22f);
+            Vector2 chair3Pos = new Vector2(1.68f, 0.04f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
                 targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 84f,
@@ -704,26 +704,26 @@ namespace ColdHer.Editor
                 targetHeight: 2.28f, bottomY: FloorY, centerXZ: new Vector2(2.30f, 2.12f), yawDeg: 154f,
                 tint: new Color(0.80f, 0.72f, 0.64f, 1f), smoothness: 0.34f);
 
-            // 右侧药剂边桌（桌面位于 Y ≈ -0.04m，直入对局 50° 俯视右视野！）
+            // 右侧药剂边桌（后撤并靠右摆放，与夏弥木椅留足 55cm 净空，彻底杜绝穿模）
             var sideTable = PlaceModelByHeight(propRoot.transform, "ApothecarySideTable", "side_table_01",
-                targetHeight: 0.78f, bottomY: FloorY, centerXZ: new Vector2(2.14f, 0.68f), yawDeg: -90f,
+                targetHeight: 0.78f, bottomY: FloorY, centerXZ: new Vector2(2.38f, 0.96f), yawDeg: -90f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.26f);
             float sideTableTopY = sideTable != null && TryComputeBounds(sideTable, out Bounds stBounds) ? stBounds.max.y : (FloorY + 0.78f);
 
-            // 边桌上的旧医疗箱、药剂玻璃瓶群与发光标本瓶
-            PlaceModelByHeight(propRoot.transform, "ApothecaryMedicalBox", "medical_box",
-                targetHeight: 0.22f, bottomY: sideTableTopY, centerXZ: new Vector2(2.08f, 0.46f), yawDeg: -112f,
-                tint: new Color(0.84f, 0.80f, 0.74f, 1f), smoothness: 0.28f);
+            // 边桌上的旧医疗箱（改按最大外形尺寸 34cm 归一化，杜绝扁盒按高度放大成巨箱穿模！）
+            PlaceModelByMaxExtent(propRoot.transform, "ApothecaryMedicalBox", "medical_box",
+                targetMaxExtent: 0.34f, bottomY: sideTableTopY, centerXZ: new Vector2(2.34f, 0.80f), eulerDeg: new Vector3(0f, -112f, 0f),
+                tint: new Color(0.72f, 0.68f, 0.62f, 1f), smoothness: 0.24f);
 
             PlaceModelByHeight(propRoot.transform, "ApothecaryBottles_SideTable", "wine_bottles_01",
-                targetHeight: 0.28f, bottomY: sideTableTopY, centerXZ: new Vector2(2.20f, 0.88f), yawDeg: -68f,
-                tint: new Color(0.54f, 0.74f, 0.56f, 1f), smoothness: 0.72f);
+                targetHeight: 0.26f, bottomY: sideTableTopY, centerXZ: new Vector2(2.42f, 1.14f), yawDeg: -68f,
+                tint: new Color(0.46f, 0.62f, 0.48f, 1f), smoothness: 0.72f);
 
             PlaceModelByHeight(propRoot.transform, "Encyclopedia_SideTableFloor", "book_encyclopedia_set_01",
-                targetHeight: 0.24f, bottomY: FloorY, centerXZ: new Vector2(2.08f, 0.66f), yawDeg: -82f,
+                targetHeight: 0.24f, bottomY: FloorY, centerXZ: new Vector2(2.32f, 0.96f), yawDeg: -82f,
                 tint: new Color(0.82f, 0.76f, 0.68f, 1f), smoothness: 0.18f);
 
-            BuildGlowingApothecaryVials(propRoot.transform, "SideTableSpecimenVials", new Vector3(1.94f, sideTableTopY, 0.76f), scale: 1.0f);
+            BuildGlowingApothecaryVials(propRoot.transform, "SideTableSpecimenVials", new Vector3(2.22f, sideTableTopY, 1.02f), scale: 0.95f);
             BuildGlowingApothecaryVials(propRoot.transform, "CabinetTopSpecimenVials", new Vector3(-0.34f, cabinetTopY, 2.12f), scale: 1.15f);
             BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials", new Vector3(0.42f, WinMinY + 0.06f, RoomMaxZ + 0.01f), scale: 0.92f);
 
@@ -733,7 +733,7 @@ namespace ColdHer.Editor
                 tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
 
             PlaceModelByHeight(propRoot.transform, "SideTableBrassCandles", "brass_candleholders",
-                targetHeight: 0.24f, bottomY: sideTableTopY, centerXZ: new Vector2(2.26f, 0.52f), yawDeg: -75f,
+                targetHeight: 0.24f, bottomY: sideTableTopY, centerXZ: new Vector2(2.46f, 0.78f), yawDeg: -75f,
                 tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
 
             GameObject candleLightGo = new GameObject("CabinetCandlePointLight");
@@ -802,10 +802,10 @@ namespace ColdHer.Editor
                 return;
             }
 
-            // VRM 0.x 角色默认朝向 +Z，与椅子朝向严格一致；向椅面前移 4cm 让骨盆稳坐椅垫且背部不穿椅背
+            // VRM 0.x 角色默认朝向 +Z，与椅子朝向一致；落坐于椅面中心微靠椅背 2cm，前胸与桌面保持充裕自然净空
             Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
             Vector3 fwd = rot * Vector3.forward;
-            Vector2 seatXZ = chairCenterXZ + new Vector2(fwd.x, fwd.z) * 0.04f;
+            Vector2 seatXZ = chairCenterXZ - new Vector2(fwd.x, fwd.z) * 0.02f;
 
             GameObject wrapper = new GameObject(instanceName);
             wrapper.transform.SetParent(parent, false);
@@ -838,7 +838,7 @@ namespace ColdHer.Editor
                 tint: new Color(0.92f, 0.82f, 0.62f, 1f), smoothness: 0.62f, metallic: 0.70f);
 
             PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_Seat2_MagnifyingGlass", "magnifying_glass_01",
-                targetMaxExtent: 0.15f, bottomY: 0.002f, centerXZ: new Vector2(-0.58f, 0.74f), eulerDeg: new Vector3(0f, -32f, 0f),
+                targetMaxExtent: 0.15f, bottomY: 0.002f, centerXZ: new Vector2(-0.56f, 0.74f), eulerDeg: new Vector3(90f, -32f, 0f),
                 tint: new Color(0.88f, 0.82f, 0.72f, 1f), smoothness: 0.55f, metallic: 0.45f);
 
             // 夏弥席（右前桌角）：迷你带塞发光防腐小药瓶 + 铜蜡印章座
@@ -859,16 +859,16 @@ namespace ColdHer.Editor
                 new Color(0.48f, 0.34f, 0.20f, 1f), 0.10f, 0.0f);
             Material jadeSerumMat = CreateEmissiveMaterial(
                 RoomMaterialsDir + "/SerumJadeGlowMat.mat",
-                new Color(0.16f, 0.56f, 0.40f, 1f),
-                new Color(0.18f, 0.68f, 0.46f, 1f), 0.65f);
+                new Color(0.11f, 0.34f, 0.24f, 1f),
+                new Color(0.08f, 0.30f, 0.20f, 1f), 0.70f);
             Material crimsonSerumMat = CreateEmissiveMaterial(
                 RoomMaterialsDir + "/SerumCrimsonGlowMat.mat",
-                new Color(0.58f, 0.12f, 0.14f, 1f),
-                new Color(0.68f, 0.14f, 0.16f, 1f), 0.55f);
+                new Color(0.38f, 0.08f, 0.09f, 1f),
+                new Color(0.32f, 0.06f, 0.07f, 1f), 0.65f);
             Material amberSerumMat = CreateEmissiveMaterial(
                 RoomMaterialsDir + "/SerumAmberGlowMat.mat",
-                new Color(0.68f, 0.46f, 0.12f, 1f),
-                new Color(0.74f, 0.48f, 0.14f, 1f), 0.55f);
+                new Color(0.42f, 0.27f, 0.08f, 1f),
+                new Color(0.34f, 0.20f, 0.06f, 1f), 0.65f);
 
             CreateSingleVial(group.transform, "Vial_Jade", new Vector3(0f, 0f, 0f), 0.028f * scale, 0.135f * scale, glassMat, jadeSerumMat, corkMat);
             CreateSingleVial(group.transform, "Vial_Crimson", new Vector3(0.068f * scale, 0f, -0.026f * scale), 0.023f * scale, 0.105f * scale, glassMat, crimsonSerumMat, corkMat);
