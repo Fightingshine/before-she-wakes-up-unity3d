@@ -11,10 +11,10 @@ namespace ColdHer.Presentation
     {
         [Header("桌面基准参数（Inspector 可微调）")]
         [SerializeField] private float tableSurfaceY = 0.014f;
-        [SerializeField] private float humanHandY = 0.17f;
-        [SerializeField] private float humanHandZ = -0.84f;
-        [SerializeField] private float humanHandSpacing = 0.22f;
-        [SerializeField] private float humanHandPitch = -64f;
+        [SerializeField] private float humanHandY = 0.27f;
+        [SerializeField] private float humanHandZ = -1.06f;
+        [SerializeField] private float humanHandSpacing = 0.195f;
+        [SerializeField] private float humanHandPitch = -70f;
         [SerializeField] private float cardStackThickness = 0.0155f;
 
         [Header("对手怀疑区 3D 标靶（左=1 / 上=2 / 右=3）")]
@@ -41,9 +41,16 @@ namespace ColdHer.Presentation
 
         private void Awake()
         {
-            // 防止旧场景序列化残留的过小堆叠间距（如 0.009）覆盖防闪烁安全值
+            // 防止旧场景序列化残留的过小堆叠间距（如 0.009）或旧俯视手牌参数覆盖新版手持参数
             if (cardStackThickness < 0.0155f) cardStackThickness = 0.0155f;
             if (tableSurfaceY < 0.014f) tableSurfaceY = 0.014f;
+            if (humanHandZ > -0.95f)
+            {
+                humanHandY = 0.27f;
+                humanHandZ = -1.06f;
+                humanHandSpacing = 0.195f;
+                humanHandPitch = -70f;
+            }
 
             EnsureAndSyncDoubtHitboxes();
         }
@@ -215,34 +222,61 @@ namespace ColdHer.Presentation
 
             if (seatId == 0)
             {
+                // 玩家手牌：自然立持于身前下方视野（离开桌面，像亲手握牌的弧形扇面）
                 float x = centerOffset * humanHandSpacing;
-                float arcZ = humanHandZ + Mathf.Abs(centerOffset) * 0.022f - idx * 0.002f;
+                float arcZ = humanHandZ + Mathf.Abs(centerOffset) * 0.018f - idx * 0.003f;
                 float y = humanHandY - Mathf.Abs(centerOffset) * 0.012f;
-                float yaw = centerOffset * 4.5f;
+                float yaw = centerOffset * 4.0f;
+                float roll = -centerOffset * 3.2f;
                 pos = new Vector3(x, y, arcZ);
-                rot = Quaternion.Euler(humanHandPitch, yaw, 0f);
+                rot = Quaternion.Euler(humanHandPitch, yaw, roll);
                 return;
             }
 
-            float zFlip = faceUp ? 0f : 180f;
-            float yHand = tableSurfaceY + idx * cardStackThickness;
-
-            if (seatId == 1)
+            // 终局翻开三位 AI 最后一张底牌（faceUp == true）时，顺势摊平放回桌面展示真实身份
+            if (faceUp)
             {
-                pos = new Vector3(-1.03f, yHand, 0.14f + centerOffset * 0.22f);
-                rot = Quaternion.Euler(0f, 90f, zFlip);
+                float yFlat = tableSurfaceY + 0.012f + idx * cardStackThickness;
+                if (seatId == 1)
+                {
+                    pos = new Vector3(-0.96f, yFlat, 0.16f + centerOffset * 0.20f);
+                    rot = Quaternion.Euler(0f, 90f, 0f);
+                    return;
+                }
+                if (seatId == 2)
+                {
+                    pos = new Vector3(centerOffset * 0.20f, yFlat, 0.66f);
+                    rot = Quaternion.Euler(0f, 0f, 0f);
+                    return;
+                }
+                pos = new Vector3(0.96f, yFlat, 0.16f - centerOffset * 0.20f);
+                rot = Quaternion.Euler(0f, -90f, 0f);
                 return;
             }
 
-            if (seatId == 2)
+            // 对局进行中：三位 AI 同学用手在胸前微侧竖立持牌扇（绝不摆在桌面上！牌背朝向玩家、卡面朝向人物自己）
+            Vector3 anchor;
+            float facingYaw;
+            if (!SeatedStudentController.TryGetHandFanAnchor(seatId, out anchor, out facingYaw))
             {
-                pos = new Vector3(centerOffset * 0.22f, yHand, 0.69f);
-                rot = Quaternion.Euler(0f, 180f, zFlip);
-                return;
+                if (seatId == 1) { anchor = new Vector3(-1.34f, 0.20f, 0.30f); facingYaw = 96f; }
+                else if (seatId == 2) { anchor = new Vector3(0.15f, 0.20f, 0.94f); facingYaw = 176f; }
+                else { anchor = new Vector3(1.34f, 0.20f, 0.10f); facingYaw = -96f; }
             }
 
-            pos = new Vector3(1.03f, yHand, 0.14f - centerOffset * 0.22f);
-            rot = Quaternion.Euler(0f, -90f, zFlip);
+            Quaternion seatFacing = Quaternion.Euler(0f, facingYaw, 0f);
+            Vector3 seatRight = seatFacing * Vector3.right;
+            Vector3 seatForward = seatFacing * Vector3.forward;
+
+            // 紧致扇形错开（沿自身右向展开 7.8cm、前后错开 8mm 防闪烁、边缘微垂弧度）
+            pos = anchor
+                + seatRight * (centerOffset * 0.078f)
+                - seatForward * (idx * 0.0085f)
+                + Vector3.down * (Mathf.Abs(centerOffset) * 0.012f);
+
+            // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上
+            float fanRoll = -centerOffset * 7.5f;
+            rot = seatFacing * Quaternion.Euler(-76f, 0f, fanRoll);
         }
 
         private void GetFaceUpTransform(int seatId, int idx, int count, out Vector3 pos, out Quaternion rot)

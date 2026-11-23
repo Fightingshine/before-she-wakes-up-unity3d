@@ -321,11 +321,11 @@ namespace ColdHer.Presentation
         {
             if (!_isInitialized || _moveRoutine != null) return;
 
-            // 平滑响应悬停或选中时的局部抬起手感
+            // 平滑响应悬停或选中时的局部抬起手感（近景持牌适度上提不挡视野）
             float lift = _isSelected ? _selectedLift : (_isHovered ? _hoverLift : 0f);
             Vector3 desiredPos = _basePosition + (CurrentZone == CardZone.Hand && OwnerPlayerId == 0
-                ? new Vector3(0f, lift * 0.72f, -lift * 0.35f)
-                : new Vector3(0f, lift * 0.45f, 0f));
+                ? new Vector3(0f, lift * 0.36f, -lift * 0.12f)
+                : new Vector3(0f, lift * 0.32f, 0f));
 
             if ((transform.position - desiredPos).sqrMagnitude > 0.00001f)
             {

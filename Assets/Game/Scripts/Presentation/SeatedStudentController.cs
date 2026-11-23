@@ -6,8 +6,9 @@ namespace ColdHer.Presentation
 {
     /// <summary>
     /// 驱动围坐旧校舍木椅上的 3D 校园角色（兼容 UniVRM / 任意 Unity Humanoid 模型）：
-    /// 自动摆出自然坐姿（基于角色根坐标系旋转，兼容任意骨骼局部轴向），
-    /// 并提供轻柔呼吸、自然随机眨眼、回合视线跟随与被怀疑时的细微反应。
+    /// - 自动摆出自然坐姿，左手在胸前微侧自然托举手牌扇；
+    /// - 出牌时触发完整 4 阶段右手出牌动作（抽牌→前倾伸手指向目标落区→压牌落桌→收回）；
+    /// - 提供暗夜 MToon 光影融合、轻柔呼吸、自然随机眨眼与回合视线跟随。
     /// </summary>
     public class SeatedStudentController : MonoBehaviour
     {
@@ -19,20 +20,17 @@ namespace ColdHer.Presentation
         [SerializeField] private float chairSeatSurfaceY = -0.364f;
         [SerializeField] private float hipsToSeatPadding = 0.088f;
 
-        [Header("坐姿微调（Inspector 可实时微调）")]
+        [Header("坐姿与持牌微调（Inspector 可实时微调）")]
         [SerializeField] private float thighForwardDeg = 86f;
         [SerializeField] private float thighSpreadDeg = 6f;
         [SerializeField] private float kneeBendDeg = 86f;
-        [SerializeField] private float upperArmDropDeg = 72f;
-        [SerializeField] private float upperArmForwardDeg = 14f;
-        [SerializeField] private float forearmBendDeg = 38f;
         [SerializeField] private float baseTorsoLeanDeg = 1.8f;
 
         [Header("视线与微动作")]
-        [SerializeField] private float headLookSpeed = 3.2f;
-        [SerializeField] private float maxHeadYaw = 34f;
+        [SerializeField] private float headLookSpeed = 3.6f;
+        [SerializeField] private float maxHeadYaw = 36f;
         [SerializeField] private float maxHeadPitchUp = 12f;
-        [SerializeField] private float maxHeadPitchDown = 26f;
+        [SerializeField] private float maxHeadPitchDown = 28f;
 
         [Header("暗夜旧校舍光影融合（仅运行时修改实例材质，不改动源资产）")]
         [SerializeField] private bool applyNocturnalShading = true;
@@ -53,12 +51,19 @@ namespace ColdHer.Presentation
         private float _blinkTimer = -1f;
         private const float BlinkDuration = 0.15f;
 
-        // 回合注意力与情绪反应状态
+        // 回合注意力、持牌状态与出牌手势状态
         private int _currentActiveSeat = 0;
         private float _doubtReactTimer;
         private float _currentHeadYaw;
         private float _currentHeadPitch = 14f;
         private float _currentTurnLean;
+        private bool _isHoldingHandCards = true;
+        private float _holdHandBlend = 1f;
+
+        private bool _isPlayingCard;
+        private float _playGestureElapsed;
+        private float _playGestureDuration = 0.92f;
+        private Vector3 _playTargetWorldPos;
 
         public void ConfigureSeat(int seatIndex, float seatSurfaceY, float phaseOffset)
         {
@@ -92,6 +97,68 @@ namespace ColdHer.Presentation
             }
         }
 
+        /// <summary>
+        /// 触发指定席位人物执行完整的右手出牌动作（抽牌→前倾伸手指向目标落区→落桌轻压→优雅收回）。
+        /// </summary>
+        public static void TriggerPlayCardGesture(int actorSeatId, Vector3 targetWorldPos, float duration = 0.92f)
+        {
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st == null || st.seatId != actorSeatId) continue;
+                st._isPlayingCard = true;
+                st._playGestureElapsed = 0f;
+                st._playGestureDuration = Mathf.Max(0.42f, duration);
+                st._playTargetWorldPos = targetWorldPos;
+                st._currentActiveSeat = actorSeatId;
+            }
+        }
+
+        public static void BroadcastHoldingCards(int seatIndex, bool holding)
+        {
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st != null && (seatIndex < 0 || st.seatId == seatIndex))
+                {
+                    st._isHoldingHandCards = holding;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 向 TableSlotLayout 提供角色胸前左手持牌扇的精确世界坐标与朝向，让手牌真实握在人物手中而非摊在桌面上。
+        /// </summary>
+        public static bool TryGetHandFanAnchor(int targetSeatId, out Vector3 anchorWorldPos, out float facingYawDeg)
+        {
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st == null || st.seatId != targetSeatId) continue;
+
+                Transform tf = st.transform;
+                Vector3 basePos = tf.position;
+                if (st._bones.TryGetValue(HumanBodyBones.Chest, out var chest) && chest != null)
+                {
+                    basePos = new Vector3(tf.position.x, chest.position.y, tf.position.z);
+                }
+                else
+                {
+                    basePos = new Vector3(tf.position.x, 0.14f, tf.position.z);
+                }
+
+                // 位于角色胸前略偏左手侧（-right * 0.14m）且高出桌面（y >= 0.18m），不挡下巴嘴部也绝不触碰桌面
+                anchorWorldPos = basePos + tf.forward * 0.27f - tf.right * 0.13f;
+                anchorWorldPos.y = Mathf.Max(0.185f, basePos.y + 0.09f);
+                facingYawDeg = tf.eulerAngles.y;
+                return true;
+            }
+
+            anchorWorldPos = Vector3.zero;
+            facingYawDeg = 0f;
+            return false;
+        }
+
         private void OnEnable()
         {
             if (!ActiveStudents.Contains(this)) ActiveStudents.Add(this);
@@ -118,14 +185,12 @@ namespace ColdHer.Presentation
 
         private void DisableConflictingVrmLookAt()
         {
-            // 关闭 VRM 默认 LookAt 头部覆盖组件（保留 SpringBone 头发物理），避免与回合注视争抢头部旋转
             var behaviours = GetComponentsInChildren<MonoBehaviour>(includeInactive: true);
             for (int i = 0; i < behaviours.Length; i++)
             {
                 var b = behaviours[i];
                 if (b == null || b == this) continue;
-                string typeName = b.GetType().Name;
-                if (typeName.IndexOf("LookAt", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (b.GetType().Name.IndexOf("LookAt", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     b.enabled = false;
                 }
@@ -139,13 +204,11 @@ namespace ColdHer.Presentation
             {
                 var r = renderers[i];
                 if (r == null) continue;
-                var mats = r.materials; // 运行时实例化，绝不污染项目源材质
+                var mats = r.materials;
                 for (int m = 0; m < mats.Length; m++)
                 {
                     var mat = mats[m];
-                    if (mat == null || mat.shader == null) continue;
-                    string sName = mat.shader.name;
-                    if (!sName.Contains("MToon")) continue;
+                    if (mat == null || mat.shader == null || !mat.shader.name.Contains("MToon")) continue;
 
                     if (mat.HasProperty("_Color"))
                     {
@@ -199,7 +262,6 @@ namespace ColdHer.Presentation
             _animator = GetComponentInChildren<Animator>();
             if (_animator == null || !_animator.isHuman) return;
 
-            // 禁用空 Animator 覆写，由本脚本在 LateUpdate 稳定驱动坐姿与微交互
             if (_animator.runtimeAnimatorController == null)
             {
                 _animator.enabled = false;
@@ -264,8 +326,8 @@ namespace ColdHer.Presentation
                         || lower == "eye_blink"
                         || lower == "eyeblink"
                         || lower.EndsWith(".blink")
-                        || lower.Contains("eye_close") && !lower.Contains("_l") && !lower.Contains("_r") && !lower.Contains("left") && !lower.Contains("right")
-                        || name.Contains("まばたき") && !name.Contains("左") && !name.Contains("右");
+                        || (lower.Contains("eye_close") && !lower.Contains("_l") && !lower.Contains("_r") && !lower.Contains("left") && !lower.Contains("right"))
+                        || (name.Contains("まばたき") && !name.Contains("左") && !name.Contains("右"));
 
                     if (isFullBlink)
                     {
@@ -288,7 +350,50 @@ namespace ColdHer.Presentation
                 _doubtReactTimer = Mathf.Max(0f, _doubtReactTimer - dt);
             }
 
-            // 1. 还原 T-Pose 基准，按骨骼层级自上而下施加世界/角色根空间坐姿旋转
+            _holdHandBlend = Mathf.MoveTowards(_holdHandBlend, _isHoldingHandCards ? 1f : 0f, dt * 3.5f);
+
+            // 计算 4 阶段出牌手势权重（pickW 抽牌 / reachW 伸手落桌 / tapW 轻压牌面）
+            float pickW = 0f;
+            float reachW = 0f;
+            float tapW = 0f;
+            float gestureTargetYaw = 0f;
+            float gestureReachDist = 0.5f;
+
+            if (_isPlayingCard)
+            {
+                _playGestureElapsed += dt;
+                float u = Mathf.Clamp01(_playGestureElapsed / _playGestureDuration);
+
+                if (u < 0.26f)
+                {
+                    pickW = Mathf.Sin((u / 0.26f) * Mathf.PI);
+                }
+
+                if (u >= 0.18f && u < 0.56f)
+                {
+                    reachW = SmoothStep01((u - 0.18f) / 0.38f);
+                }
+                else if (u >= 0.56f && u < 0.74f)
+                {
+                    reachW = 1f;
+                    tapW = Mathf.Sin(((u - 0.56f) / 0.18f) * Mathf.PI);
+                }
+                else if (u >= 0.74f)
+                {
+                    reachW = 1f - SmoothStep01((u - 0.74f) / 0.26f);
+                }
+
+                Vector3 localTarget = transform.InverseTransformPoint(_playTargetWorldPos);
+                gestureTargetYaw = Mathf.Clamp(Mathf.Atan2(localTarget.x, Mathf.Max(0.25f, localTarget.z)) * Mathf.Rad2Deg, -42f, 42f);
+                gestureReachDist = Mathf.Clamp01((localTarget.z - 0.32f) / 0.95f);
+
+                if (_playGestureElapsed >= _playGestureDuration)
+                {
+                    _isPlayingCard = false;
+                }
+            }
+
+            // 1. 还原 T-Pose 基准，按骨骼层级自上而下施加角色根空间坐姿与动作旋转
             foreach (var kv in _restLocalRot)
             {
                 if (_bones.TryGetValue(kv.Key, out var tf) && tf != null)
@@ -301,35 +406,35 @@ namespace ColdHer.Presentation
             Vector3 rUp = transform.up;
             Vector3 rFwd = transform.forward;
 
-            // 2. 自动把骨盆精确落坐到木椅坐垫高度（仅校准一次后保持轻微呼吸微动）
+            // 2. 自动把骨盆精确落坐到木椅坐垫高度
             if (_hasHips && _bones.TryGetValue(HumanBodyBones.Hips, out var hips))
             {
                 if (!_seatHeightAdjusted)
                 {
                     hips.localPosition = _hipsRestLocalPos;
-                    float currentHipsY = hips.position.y;
-                    float desiredHipsY = chairSeatSurfaceY + hipsToSeatPadding;
-                    float deltaY = desiredHipsY - currentHipsY;
+                    float deltaY = (chairSeatSurfaceY + hipsToSeatPadding) - hips.position.y;
                     transform.position += new Vector3(0f, deltaY, 0f);
                     _seatHeightAdjusted = true;
                 }
             }
 
-            // 3. 躯干微倾 + 轻柔呼吸起伏 + 轮到自己行动微微前倾 / 被怀疑时微退
-            float breath = Mathf.Sin(t * 1.45f) * 1.15f;
-            float targetTurnLean = (_currentActiveSeat == seatId) ? 5.0f : (_doubtReactTimer > 0.1f ? -3.5f : 0f);
+            // 3. 躯干微倾 + 呼吸起伏 + 出牌前倾转向
+            float breath = Mathf.Sin(t * 1.45f) * 1.1f;
+            float targetTurnLean = (_currentActiveSeat == seatId) ? 4.2f : (_doubtReactTimer > 0.1f ? -3.5f : 0f);
             _currentTurnLean = Mathf.Lerp(_currentTurnLean, targetTurnLean, dt * 3.5f);
 
-            float spinePitch = baseTorsoLeanDeg + _currentTurnLean * 0.55f + breath * 0.45f;
-            float chestPitch = _currentTurnLean * 0.45f + breath * 0.70f;
-            float subtleSway = Mathf.Sin(t * 0.62f) * 1.4f;
+            float playLean = reachW * (7.5f + gestureReachDist * 6.0f);
+            float playTwist = reachW * gestureTargetYaw * 0.36f - pickW * 5.0f;
+            float subtleSway = Mathf.Sin(t * 0.62f) * 1.2f;
 
-            RotateBoneWorld(HumanBodyBones.Spine, rRight, spinePitch);
-            RotateBoneWorld(HumanBodyBones.Spine, rFwd, subtleSway * 0.5f);
-            RotateBoneWorld(HumanBodyBones.Chest, rRight, chestPitch);
-            RotateBoneWorld(HumanBodyBones.UpperChest, rRight, breath * 0.35f);
+            RotateBoneWorld(HumanBodyBones.Spine, rRight, baseTorsoLeanDeg + (_currentTurnLean + playLean) * 0.55f + breath * 0.45f);
+            RotateBoneWorld(HumanBodyBones.Spine, rUp, playTwist * 0.45f);
+            RotateBoneWorld(HumanBodyBones.Spine, rFwd, subtleSway * 0.45f);
+            RotateBoneWorld(HumanBodyBones.Chest, rRight, (_currentTurnLean + playLean) * 0.45f + breath * 0.65f);
+            RotateBoneWorld(HumanBodyBones.Chest, rUp, playTwist * 0.55f);
+            RotateBoneWorld(HumanBodyBones.UpperChest, rRight, breath * 0.3f);
 
-            // 4. 双腿自然落坐（大腿前伸 + 膝盖下垂 + 双膝微合/微张）
+            // 4. 双腿自然落坐
             RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rRight, -thighForwardDeg);
             RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rUp, -thighSpreadDeg);
             RotateBoneWorld(HumanBodyBones.LeftLowerLeg, rRight, kneeBendDeg);
@@ -340,25 +445,75 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.RightLowerLeg, rRight, kneeBendDeg);
             RotateBoneWorld(HumanBodyBones.RightFoot, rRight, -6f);
 
-            // 5. 双臂自然垂落微收于身前/膝上（严格位于桌面下方，绝不穿模挡牌）
-            RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 8f);
-            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rFwd, upperArmDropDeg);
-            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rRight, -upperArmForwardDeg);
-            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, 14f);
-            RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, -forearmBendDeg);
-            RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, 26f);
+            // 5. 左臂：持牌时在胸前微侧自然托起手牌扇，终局空手时平滑垂放休息
+            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.5f;
+            float lShYaw = Mathf.Lerp(0f, 6f, _holdHandBlend);
+            float lUpDrop = Mathf.Lerp(72f, 52f, _holdHandBlend);
+            float lUpFwd = Mathf.Lerp(-14f, -38f + holdBreath * 0.5f, _holdHandBlend);
+            float lUpYaw = Mathf.Lerp(14f, 24f, _holdHandBlend);
+            float lLowBend = Mathf.Lerp(-38f, -76f + holdBreath, _holdHandBlend);
+            float lLowYaw = Mathf.Lerp(26f, 44f, _holdHandBlend);
 
-            RotateBoneWorld(HumanBodyBones.RightShoulder, rFwd, -8f);
-            RotateBoneWorld(HumanBodyBones.RightUpperArm, rFwd, -upperArmDropDeg);
-            RotateBoneWorld(HumanBodyBones.RightUpperArm, rRight, -upperArmForwardDeg);
-            RotateBoneWorld(HumanBodyBones.RightUpperArm, rUp, -14f);
-            RotateBoneWorld(HumanBodyBones.RightLowerArm, rRight, -forearmBendDeg);
-            RotateBoneWorld(HumanBodyBones.RightLowerArm, rUp, -26f);
+            RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 6f);
+            RotateBoneWorld(HumanBodyBones.LeftShoulder, rUp, lShYaw);
+            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rFwd, lUpDrop);
+            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rRight, lUpFwd);
+            RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, lUpYaw);
+            RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, lLowBend);
+            RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, lLowYaw);
+            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -14f, _holdHandBlend));
+            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 12f, _holdHandBlend));
 
-            // 6. 视线与头部跟随（轮到谁行动 / 怀疑谁就微微转头看过去，平时略微低头凝视牌桌中心）
+            // 6. 右臂：平时微抬待命；出牌时流畅执行 抽牌(pickW) → 伸臂落牌(reachW) → 轻压(tapW) → 收回
+            float rIdleDrop = -64f;
+            float rIdleFwd = -22f;
+            float rIdleYaw = -18f;
+            float rIdleElbowBend = -52f;
+            float rIdleElbowYaw = -30f;
+
+            float rDrop = rIdleDrop;
+            float rFwdDeg = rIdleFwd;
+            float rYaw = rIdleYaw;
+            float rElbowBend = rIdleElbowBend;
+            float rElbowYaw = rIdleElbowYaw;
+
+            if (pickW > 0.001f)
+            {
+                rDrop = Mathf.Lerp(rDrop, -50f, pickW);
+                rFwdDeg = Mathf.Lerp(rFwdDeg, -42f, pickW);
+                rYaw = Mathf.Lerp(rYaw, -46f, pickW);
+                rElbowBend = Mathf.Lerp(rElbowBend, -78f, pickW);
+                rElbowYaw = Mathf.Lerp(rElbowYaw, -46f, pickW);
+            }
+
+            if (reachW > 0.001f)
+            {
+                float targetDrop = Mathf.Lerp(-44f, -34f, gestureReachDist);
+                float targetFwd = -(62f + gestureReachDist * 22f) + tapW * 7f;
+                float targetYawArm = Mathf.Clamp(gestureTargetYaw * 0.85f, -38f, 38f);
+                float targetElbow = -(24f - gestureReachDist * 14f) + tapW * 6f;
+
+                rDrop = Mathf.Lerp(rDrop, targetDrop, reachW);
+                rFwdDeg = Mathf.Lerp(rFwdDeg, targetFwd, reachW);
+                rYaw = Mathf.Lerp(rYaw, targetYawArm, reachW);
+                rElbowBend = Mathf.Lerp(rElbowBend, targetElbow, reachW);
+                rElbowYaw = Mathf.Lerp(rElbowYaw, -6f, reachW);
+            }
+
+            RotateBoneWorld(HumanBodyBones.RightShoulder, rFwd, -6f);
+            RotateBoneWorld(HumanBodyBones.RightShoulder, rUp, -reachW * 14f);
+            RotateBoneWorld(HumanBodyBones.RightUpperArm, rFwd, rDrop);
+            RotateBoneWorld(HumanBodyBones.RightUpperArm, rRight, rFwdDeg);
+            RotateBoneWorld(HumanBodyBones.RightUpperArm, rUp, rYaw);
+            RotateBoneWorld(HumanBodyBones.RightLowerArm, rRight, rElbowBend);
+            RotateBoneWorld(HumanBodyBones.RightLowerArm, rUp, rElbowYaw);
+            RotateBoneWorld(HumanBodyBones.RightHand, rRight, reachW * (-8f + tapW * 18f));
+            RotateBoneWorld(HumanBodyBones.RightHand, rFwd, -reachW * 12f);
+
+            // 7. 视线与头部跟随（出牌时专注盯住目标落牌区，平时盯住当前回合人物或牌桌）
             UpdateHeadLook(dt, t, rRight, rUp, rFwd);
 
-            // 7. 自然随机眨眼
+            // 8. 自然随机眨眼
             UpdateBlink(dt);
         }
 
@@ -366,26 +521,24 @@ namespace ColdHer.Presentation
         {
             if (!_bones.TryGetValue(HumanBodyBones.Head, out var headTf) || headTf == null) return;
 
-            Vector3 lookTarget = GetFocusWorldPosition(_currentActiveSeat);
+            Vector3 lookTarget = _isPlayingCard ? _playTargetWorldPos : GetFocusWorldPosition(_currentActiveSeat);
             Vector3 toTarget = lookTarget - headTf.position;
             if (toTarget.sqrMagnitude < 0.001f) toTarget = rFwd;
 
-            // 将目标方向投影到角色根平面求相对偏航与俯仰
             Vector3 localDir = transform.InverseTransformDirection(toTarget.normalized);
             float rawYaw = Mathf.Atan2(localDir.x, Mathf.Max(0.05f, localDir.z)) * Mathf.Rad2Deg;
             float horiz = Mathf.Sqrt(localDir.x * localDir.x + localDir.z * localDir.z);
             float rawPitch = -Mathf.Atan2(localDir.y, Mathf.Max(0.05f, horiz)) * Mathf.Rad2Deg;
 
-            // 加入细微自然视线微动，避免石膏像般僵硬
-            float idleYaw = Mathf.Sin(t * 0.43f) * 3.5f;
-            float idlePitch = Mathf.Cos(t * 0.37f) * 1.8f;
+            float idleYaw = Mathf.Sin(t * 0.43f) * 3.2f;
+            float idlePitch = Mathf.Cos(t * 0.37f) * 1.6f;
 
             float targetYaw = Mathf.Clamp(rawYaw + idleYaw, -maxHeadYaw, maxHeadYaw);
             float targetPitch = Mathf.Clamp(rawPitch + idlePitch, -maxHeadPitchUp, maxHeadPitchDown);
 
             _currentHeadYaw = Mathf.Lerp(_currentHeadYaw, targetYaw, dt * headLookSpeed);
             _currentHeadPitch = Mathf.Lerp(_currentHeadPitch, targetPitch, dt * headLookSpeed);
-            float subtleTilt = Mathf.Sin(t * 0.52f) * 2.2f + (_doubtReactTimer > 0.1f ? -4.5f : 0f);
+            float subtleTilt = Mathf.Sin(t * 0.52f) * 2.0f + (_doubtReactTimer > 0.1f ? -4.5f : 0f);
 
             RotateBoneWorld(HumanBodyBones.Neck, rUp, _currentHeadYaw * 0.35f);
             RotateBoneWorld(HumanBodyBones.Neck, rRight, _currentHeadPitch * 0.35f);
@@ -396,7 +549,6 @@ namespace ColdHer.Presentation
 
         private Vector3 GetFocusWorldPosition(int activeSeat)
         {
-            // 若轮到自己行动，专注低头看桌面中央“沉睡的她”与自己前方牌区
             if (activeSeat == seatId)
             {
                 return new Vector3(0f, 0.08f, 0.02f);
@@ -427,8 +579,7 @@ namespace ColdHer.Presentation
                 }
                 else
                 {
-                    float norm = _blinkTimer / BlinkDuration;
-                    weight = Mathf.Sin(norm * Mathf.PI) * 100f;
+                    weight = Mathf.Sin((_blinkTimer / BlinkDuration) * Mathf.PI) * 100f;
                 }
             }
             else if (Time.time >= _nextBlinkTime)
@@ -439,10 +590,7 @@ namespace ColdHer.Presentation
             for (int i = 0; i < _blinkTargets.Count; i++)
             {
                 var (smr, idx) = _blinkTargets[i];
-                if (smr != null)
-                {
-                    smr.SetBlendShapeWeight(idx, weight);
-                }
+                if (smr != null) smr.SetBlendShapeWeight(idx, weight);
             }
         }
 
@@ -453,6 +601,12 @@ namespace ColdHer.Presentation
             {
                 tf.rotation = Quaternion.AngleAxis(degrees, worldAxis) * tf.rotation;
             }
+        }
+
+        private static float SmoothStep01(float x)
+        {
+            x = Mathf.Clamp01(x);
+            return x * x * (3f - 2f * x);
         }
     }
 }

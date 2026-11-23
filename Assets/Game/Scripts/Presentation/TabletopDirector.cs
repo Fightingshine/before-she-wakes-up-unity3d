@@ -373,6 +373,7 @@ namespace ColdHer.Presentation
             switch (evt.EventType)
             {
                 case GameEventType.MatchStarted:
+                    SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: false);
                     SyncAllHUD();
                     SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
@@ -380,6 +381,7 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.MatchRestored:
+                    SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: true);
                     SyncAllHUD();
                     SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
@@ -418,6 +420,15 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.CardPlayed:
+                    if (evt.ActorPlayerId > 0)
+                    {
+                        Vector3 dropWorldPos = ResolvePlayedCardDropPosition(evt);
+                        float gestureDur = 0.94f / SpeedDivisor;
+                        SeatedStudentController.TriggerPlayCardGesture(evt.ActorPlayerId, dropWorldPos, gestureDur);
+                        // 留出 0.22s 抽牌前置动作，让人物先抬右手去左手牌扇抽牌，随后牌随手势飞落桌面
+                        yield return new WaitForSeconds(0.22f / SpeedDivisor);
+                    }
+
                     if (evt.ActionType == PlayActionType.FaceUpSkill)
                         AudioManager.EnsureInstance().PlayCardFlip();
                     else
@@ -553,6 +564,37 @@ namespace ColdHer.Presentation
             RefreshAllCardVisualStates();
         }
 
+        private Vector3 ResolvePlayedCardDropPosition(GameEvent evt)
+        {
+            if (slotLayout == null || Engine == null || Engine.State == null)
+            {
+                return new Vector3(0f, 0.02f, 0.06f);
+            }
+
+            if (evt.ActionType == PlayActionType.Preservation)
+            {
+                var list = Engine.State.PreservationZone;
+                int idx = Mathf.Max(0, list.FindIndex(c => c.InstanceId == evt.CardInstanceId));
+                slotLayout.GetCardTransform(CardZone.Preservation, -1, idx, Mathf.Max(1, list.Count), false, out var pos, out _);
+                return pos;
+            }
+
+            if (evt.ActionType == PlayActionType.Doubt)
+            {
+                int targetSeat = evt.TargetPlayerId >= 0 && evt.TargetPlayerId < GameState.PlayerCount ? evt.TargetPlayerId : 0;
+                var list = Engine.State.Players[targetSeat].DoubtCards;
+                int idx = Mathf.Max(0, list.FindIndex(c => c.InstanceId == evt.CardInstanceId));
+                slotLayout.GetCardTransform(CardZone.Doubt, targetSeat, idx, Mathf.Max(1, list.Count), false, out var pos, out _);
+                return pos;
+            }
+
+            int actorSeat = evt.ActorPlayerId >= 0 && evt.ActorPlayerId < GameState.PlayerCount ? evt.ActorPlayerId : 0;
+            var faceList = Engine.State.Players[actorSeat].FaceUpCards;
+            int faceIdx = Mathf.Max(0, faceList.FindIndex(c => c.InstanceId == evt.CardInstanceId));
+            slotLayout.GetCardTransform(CardZone.FaceUp, actorSeat, faceIdx, Mathf.Max(1, faceList.Count), true, out var facePos, out _);
+            return facePos;
+        }
+
         private IEnumerator SyncAllCardPositionsAnimatedRoutine()
         {
             float dur = Config.CardMoveDuration / SpeedDivisor;
@@ -672,7 +714,7 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 3. 翻开 3 位 AI 最终底牌
+            // 3. 翻开 3 位 AI 最终底牌（配合人物亲手把最后一张底牌摊放到桌面上的动作）
             for (int p = 1; p < GameState.PlayerCount; p++)
             {
                 var hand = Engine.State.Players[p].Hand;
@@ -681,9 +723,15 @@ namespace ColdHer.Presentation
                     if (_cardViews.TryGetValue(hand[i].InstanceId, out var view))
                     {
                         slotLayout.GetCardTransform(CardZone.Hand, p, i, hand.Count, true, out var pos, out var rot);
-                        if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                        SeatedStudentController.BroadcastHoldingCards(p, false);
+                        if (_skipEndgameAnimRequested)
+                        {
+                            view.SnapTo(pos, rot, true);
+                        }
                         else
                         {
+                            SeatedStudentController.TriggerPlayCardGesture(p, pos, 0.86f / SpeedDivisor);
+                            yield return WaitSkippable(0.20f / SpeedDivisor);
                             AudioManager.EnsureInstance().PlayReveal();
                             StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve));
                             yield return WaitSkippable(0.32f / SpeedDivisor);
