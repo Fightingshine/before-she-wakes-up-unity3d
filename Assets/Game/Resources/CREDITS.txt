@@ -9,13 +9,16 @@
    - wood_table_worn (做旧木纹 PBR 材质贴图)
    - blue_plaster_wall (旧校舍灰蓝斑驳墙面 PBR 材质贴图)
 
-2. 专属角色卡面与桌面插画（15 张，1024x1536）
-   来源：通过 image_generator MCP 调用 gpt-image-2.6-sunburst 模型按统一日系暗黑校园水彩悬疑画风生成
+2. 专属角色卡面与桌面插画（15 张）
    路径：Assets/Game/Resources/CardArt/
-   - 13 张角色立绘：president, monitor, top_student, young_lady, news, book,
-     discipline, health_care, home_goer, prisoner, accomplice, infected_person, alien
-   - 1 张统一卡背：card_back
-   - 1 张调和阵垫：preservation_mat
+   - 13 张角色立绘 + 1 张中央“沉睡的她”调和垫（832x1248）：
+     以原桌游经典造型与日系独立心理悬疑半写实哑光人偶画风为参考，通过 image_generator MCP
+     调用 seedream-5.5（edit_image 双图风格锁定）高清无字重绘，去除原实拍卡牌文字/边框与多余假纹理：
+     president, monitor, top_student, young_lady, news, book, discipline,
+     health_care, home_goer, prisoner, accomplice, infected_person, alien, preservation_mat
+   - 1 张统一复古金纹卡背（card_back，1024x1536）：
+     由 gpt-image-2.6-sunburst 生成并经开源去噪工具 CXP-2024/gpt-anime-denoise
+     （https://github.com/CXP-2024/gpt-anime-denoise，作者 B 站 UP 主 hihihihi202，MIT 协议）去噪处理。
 
 3. 音频资源（BGM 与交互 SFX）
    路径：Assets/Game/Resources/Audio/
