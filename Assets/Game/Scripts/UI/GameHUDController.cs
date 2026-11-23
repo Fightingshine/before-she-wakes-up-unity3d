@@ -31,7 +31,9 @@ namespace ColdHer.UI
         private Image[] _seatActiveSeals = new Image[4];
         private RectTransform[] _seatBadgeRects = new RectTransform[4];
         private Image[] _seatBadges = new Image[4];
+        private Button[] _seatButtons = new Button[4];
         private int _activeTurnSeat = -1;
+        private bool _isSelectingDoubtTarget;
 
         private TMP_Text _speedBtnLabel;
         private TMP_Text _demoBtnLabel;
@@ -86,15 +88,24 @@ namespace ColdHer.UI
                     : new Color(0.56f * pulse, 0.76f * pulse, 0.42f * pulse, 0.86f);
             }
 
-            // 当前行动席位的学生证铭牌轻柔放大高亮
+            // 当前行动席位的学生证铭牌轻柔放大高亮；进入怀疑选人模式时 3 位对手铭牌脉动亮红提示可直接点选
             for (int p = 0; p < 4; p++)
             {
                 if (_seatBadgeRects[p] == null) continue;
-                float targetScale = (p == _activeTurnSeat) ? 1.055f : 1.0f;
+                bool isDoubtCandidate = _isSelectingDoubtTarget && p > 0;
+                float targetScale = isDoubtCandidate
+                    ? 1.06f + Mathf.Sin(Time.time * 5.0f + p) * 0.025f
+                    : (p == _activeTurnSeat ? 1.055f : 1.0f);
                 Vector3 desired = Vector3.one * targetScale;
                 if ((_seatBadgeRects[p].localScale - desired).sqrMagnitude > 0.00001f)
                 {
                     _seatBadgeRects[p].localScale = Vector3.Lerp(_seatBadgeRects[p].localScale, desired, Time.deltaTime * 10f);
+                }
+
+                if (isDoubtCandidate && _seatBadges[p] != null)
+                {
+                    float glow = 0.85f + Mathf.Sin(Time.time * 5.0f + p) * 0.15f;
+                    _seatBadges[p].color = new Color(1.22f * glow, 0.72f * glow, 0.70f * glow, 0.99f);
                 }
             }
         }
@@ -253,6 +264,16 @@ namespace ColdHer.UI
                 rt.sizeDelta = seatSizes[p];
                 _seatBadges[p] = badge;
                 _seatBadgeRects[p] = rt;
+
+                if (p > 0)
+                {
+                    int seatIdx = p;
+                    var btn = rt.gameObject.AddComponent<Button>();
+                    btn.targetGraphic = badge;
+                    btn.interactable = false;
+                    btn.onClick.AddListener(() => _director?.OnHumanClickOpponentBadgeForDoubt(seatIdx));
+                    _seatButtons[p] = btn;
+                }
 
                 var activeSeal = UIStyleHelper.CreateIcon("ActiveWaxSeal", rt, "ui_wax_seal");
                 activeSeal.rectTransform.anchorMin = new Vector2(0f, 0.5f);
@@ -624,6 +645,32 @@ namespace ColdHer.UI
         public void ShowEndgameSkipButton(bool show)
         {
             if (_skipEndgameBtnRoot != null) _skipEndgameBtnRoot.SetActive(show);
+        }
+
+        /// <summary>
+        /// 怀疑选人模式下同步激活 3 位对手学生证铭牌的可点击与血红呼吸高亮，方便玩家直接点铭牌或点桌面发光区。
+        /// </summary>
+        public void SetDoubtTargetSelectionMode(bool active)
+        {
+            _isSelectingDoubtTarget = active;
+            for (int p = 1; p < 4; p++)
+            {
+                if (_seatBadges[p] != null)
+                {
+                    _seatBadges[p].raycastTarget = active;
+                    if (!active)
+                    {
+                        bool isTurn = _activeTurnSeat == p;
+                        _seatBadges[p].color = isTurn
+                            ? new Color(1.10f, 1.04f, 0.94f, 0.99f)
+                            : new Color(0.92f, 0.90f, 0.87f, 0.86f);
+                    }
+                }
+                if (_seatButtons[p] != null)
+                {
+                    _seatButtons[p].interactable = active;
+                }
+            }
         }
     }
 }

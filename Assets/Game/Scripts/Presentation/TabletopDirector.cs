@@ -219,8 +219,18 @@ namespace ColdHer.Presentation
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();
-                hudController.ShowToast("请点击桌面上任意对手亮起的【血红怀疑区】（右键取消）");
+                hudController.SetDoubtTargetSelectionMode(true);
+                hudController.ShowToast("请点击桌面上标有姓名的【血红怀疑区】，或直接点击对方学生证铭牌（右键取消）");
             }
+        }
+
+        /// <summary>
+        /// 兼容直接点击对方学生证铭牌提交怀疑目标，与点击 3D 桌面怀疑区效果完全一致。
+        /// </summary>
+        public void OnHumanClickOpponentBadgeForDoubt(int targetPlayerId)
+        {
+            if (raycastController == null || !raycastController.IsSelectingDoubtZone) return;
+            HandleDoubtZoneClicked(targetPlayerId);
         }
 
         /// <summary>
@@ -323,6 +333,7 @@ namespace ColdHer.Presentation
                 if (slotLayout != null) slotLayout.SetAllDoubtTargetsSelectable(false);
                 if (_selectedHandCard != null && hudController != null)
                 {
+                    hudController.SetDoubtTargetSelectionMode(false);
                     hudController.ShowActionChoiceBar(_selectedHandCard.CardType, _selectedHandCard.CardType != CardType.Prisoner);
                     hudController.HideToast();
                 }
@@ -344,6 +355,7 @@ namespace ColdHer.Presentation
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();
+                hudController.SetDoubtTargetSelectionMode(false);
                 hudController.HideToast();
             }
         }

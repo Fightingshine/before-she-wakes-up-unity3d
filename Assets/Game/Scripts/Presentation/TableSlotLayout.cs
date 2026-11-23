@@ -27,16 +27,16 @@ namespace ColdHer.Presentation
 
         private static readonly Vector3[] DefaultDoubtZonePositions =
         {
-            new Vector3(-0.66f, 0.010f, 0.46f), // 座位 1：林浅怀疑区（左中上）
-            new Vector3( 0.35f, 0.010f, 0.36f), // 座位 2：苏砚怀疑区（顶右）
-            new Vector3( 0.66f, 0.010f, 0.46f)  // 座位 3：夏弥怀疑区（右中上）
+            new Vector3(-0.68f, 0.010f, 0.30f), // 座位 1：林浅怀疑区（紧贴左侧林浅手牌前方）
+            new Vector3( 0.28f, 0.010f, 0.45f), // 座位 2：苏砚怀疑区（紧贴顶部苏砚手牌右下方，距夏弥留足 18cm 净空）
+            new Vector3( 0.72f, 0.010f, 0.28f)  // 座位 3：夏弥怀疑区（紧贴右侧夏弥手牌前方）
         };
 
         private static readonly Vector3[] DefaultDoubtZoneScales =
         {
-            new Vector3(0.36f, 0.012f, 0.36f),
-            new Vector3(0.34f, 0.012f, 0.34f),
-            new Vector3(0.36f, 0.012f, 0.36f)
+            new Vector3(0.32f, 0.012f, 0.30f),
+            new Vector3(0.28f, 0.012f, 0.28f),
+            new Vector3(0.32f, 0.012f, 0.30f)
         };
 
         private void Awake()
@@ -253,19 +253,22 @@ namespace ColdHer.Presentation
             switch (seatId)
             {
                 case 0:
-                    pos = new Vector3(0.66f + offset * 0.15f, y, -0.50f);
+                    pos = new Vector3(0.66f + offset * 0.15f, y, -0.52f);
                     rot = Quaternion.Euler(0f, 0f, 0f);
                     return;
                 case 1:
-                    pos = new Vector3(-0.66f, y, -0.02f + offset * 0.14f);
+                    // 林浅正面区（左中下，与上方怀疑区 z=+0.30 留出 18cm 清晰间距）
+                    pos = new Vector3(-0.68f, y, -0.14f + offset * 0.13f);
                     rot = Quaternion.Euler(0f, 90f, 0f);
                     return;
                 case 2:
-                    pos = new Vector3(-0.35f + offset * 0.12f, y, 0.36f);
+                    // 苏砚正面区（顶左，与顶右怀疑区关于苏砚手牌严格对称）
+                    pos = new Vector3(-0.28f + offset * 0.11f, y, 0.45f);
                     rot = Quaternion.Euler(0f, 0f, 0f);
                     return;
                 default:
-                    pos = new Vector3(0.66f, y, -0.02f + offset * 0.14f);
+                    // 夏弥正面区（右中下，与上方怀疑区 z=+0.28 留出清晰间距）
+                    pos = new Vector3(0.72f, y, -0.14f + offset * 0.13f);
                     rot = Quaternion.Euler(0f, -90f, 0f);
                     return;
             }
@@ -280,19 +283,22 @@ namespace ColdHer.Presentation
             switch (seatId)
             {
                 case 0:
-                    pos = new Vector3(-0.66f + offset * 0.12f, y, -0.50f);
+                    pos = new Vector3(-0.66f + offset * 0.12f, y, -0.52f);
                     rot = Quaternion.Euler(0f, 0f, zFlip);
                     return;
                 case 1:
-                    pos = new Vector3(-0.66f, y, 0.46f + offset * 0.11f);
+                    // 林浅怀疑区（紧贴左侧林浅手牌前方，与林浅正面区完全不重合）
+                    pos = new Vector3(-0.68f, y, 0.30f + offset * 0.10f);
                     rot = Quaternion.Euler(0f, 90f, zFlip);
                     return;
                 case 2:
-                    pos = new Vector3(0.35f + offset * 0.12f, y, 0.36f);
+                    // 苏砚怀疑区（紧贴顶部苏砚手牌右下方，与右侧夏弥怀疑区留足 18cm 净空）
+                    pos = new Vector3(0.28f + offset * 0.10f, y, 0.45f);
                     rot = Quaternion.Euler(0f, 0f, zFlip);
                     return;
                 default:
-                    pos = new Vector3(0.66f, y, 0.46f + offset * 0.11f);
+                    // 夏弥怀疑区（紧贴右侧夏弥手牌前方）
+                    pos = new Vector3(0.72f, y, 0.28f + offset * 0.10f);
                     rot = Quaternion.Euler(0f, -90f, zFlip);
                     return;
             }

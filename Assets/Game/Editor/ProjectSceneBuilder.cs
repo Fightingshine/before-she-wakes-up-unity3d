@@ -837,15 +837,15 @@ namespace ColdHer.Editor
             var doubtTargets = new DoubtZoneTarget[3];
             Vector3[] zonePositions =
             {
-                new Vector3(-0.66f, 0.010f, 0.46f), // 座位 1：左中上（林浅怀疑区）
-                new Vector3(0.35f,  0.010f, 0.36f), // 座位 2：顶右（苏砚怀疑区）
-                new Vector3(0.66f,  0.010f, 0.46f)  // 座位 3：右中上（夏弥怀疑区）
+                new Vector3(-0.68f, 0.010f, 0.30f), // 座位 1：林浅怀疑区（左）
+                new Vector3( 0.28f, 0.010f, 0.45f), // 座位 2：苏砚怀疑区（顶右，距夏弥 18cm 净空）
+                new Vector3( 0.72f, 0.010f, 0.28f)  // 座位 3：夏弥怀疑区（右）
             };
             Vector3[] zoneScales =
             {
-                new Vector3(0.34f, 0.012f, 0.34f),
-                new Vector3(0.32f, 0.012f, 0.32f),
-                new Vector3(0.34f, 0.012f, 0.34f)
+                new Vector3(0.32f, 0.012f, 0.30f),
+                new Vector3(0.28f, 0.012f, 0.28f),
+                new Vector3(0.32f, 0.012f, 0.30f)
             };
 
             for (int i = 0; i < 3; i++)
