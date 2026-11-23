@@ -1,3 +1,4 @@
+using System;
 using ColdHer.Presentation;
 using TMPro;
 using UnityEngine;
@@ -6,38 +7,51 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 现代暗夜悬疑独立游戏 UI 规范工具：
-    /// 采用九宫格圆角黑曜石毛玻璃、无边框空气感胶囊、克制低饱和强调色与柔和渐变暗幕，彻底摒弃生硬方框与强攻击性描边。
+    /// 《冰冷的她醒来之前 · Embalming Girl》暗夜学园「旧档案手账 × 防腐药剂」统一 UI 设计系统：
+    /// - 第一层（桌面常驻）：低明度熏黑羊皮纸 + 做旧暗黄铜边框 + 干涸血红蜡封 + 暖象牙文字（绝不抢 3D 桌面戏）
+    /// - 第二层（主动翻开案卷）：泛黄牛皮/羊皮纸页 + 深墨炭字 + 红笔批注 + 横线手账本（沉浸案卷阅读质感）
+    /// - 双字体层级：华文中宋（标题/印章/播报/角色名）+ 清晰无衬线黑体（数值/正文/手账记录）
     /// </summary>
     public static class UIStyleHelper
     {
-        // 核心深色黑曜石色板（低饱和、沉稳、高可读）
-        public static readonly Color PanelBg = new Color(0.055f, 0.068f, 0.100f, 0.92f);
-        public static readonly Color PanelBgSoft = new Color(0.072f, 0.088f, 0.128f, 0.86f);
-        public static readonly Color CardBg = new Color(0.085f, 0.104f, 0.148f, 0.94f);
-        public static readonly Color GlassTint = new Color(1f, 1f, 1f, 0.95f);
-        public static readonly Color GlassTintSoft = new Color(1f, 1f, 1f, 0.88f);
+        // 第一层 · 桌面常驻暗暖色板
+        public static readonly Color PanelBg = new Color(0.13f, 0.105f, 0.088f, 0.94f);
+        public static readonly Color PanelBgSoft = new Color(0.15f, 0.12f, 0.10f, 0.90f);
+        public static readonly Color CardBg = new Color(0.16f, 0.13f, 0.105f, 0.95f);
 
-        // 克制强调色（香槟金 / 月光青 / 暗玫红 / 幽翠绿）
-        public static readonly Color AccentGold = new Color(0.84f, 0.72f, 0.48f, 1f);
-        public static readonly Color AccentCyan = new Color(0.46f, 0.78f, 0.86f, 1f);
-        public static readonly Color AccentCrimson = new Color(0.82f, 0.34f, 0.36f, 1f);
-        public static readonly Color AccentEmerald = new Color(0.34f, 0.74f, 0.56f, 1f);
+        // 克制复古强调色（做旧黄铜金 / 冷月青 / 干涸蜡封红 / 防腐液翡翠绿）
+        public static readonly Color AccentGold = new Color(0.84f, 0.71f, 0.46f, 1f);
+        public static readonly Color AccentBrass = new Color(0.69f, 0.56f, 0.36f, 1f);
+        public static readonly Color AccentCyan = new Color(0.50f, 0.78f, 0.84f, 1f);
+        public static readonly Color AccentCrimson = new Color(0.76f, 0.24f, 0.23f, 1f);
+        public static readonly Color AccentEmerald = new Color(0.42f, 0.72f, 0.48f, 1f);
 
-        // 文字层级
-        public static readonly Color TextPrimary = new Color(0.95f, 0.93f, 0.88f, 1f);
-        public static readonly Color TextMuted = new Color(0.64f, 0.69f, 0.77f, 1f);
+        // 第一层暗底文字色
+        public static readonly Color TextPrimary = new Color(0.95f, 0.91f, 0.83f, 1f);
+        public static readonly Color TextMuted = new Color(0.73f, 0.67f, 0.58f, 1f);
 
-        // 按钮克制暗色调（绝不使用刺眼高饱和色块）
-        public static readonly Color ButtonNormal = new Color(0.115f, 0.142f, 0.198f, 0.92f);
-        public static readonly Color ButtonAccentBlue = new Color(0.135f, 0.215f, 0.315f, 0.94f);
-        public static readonly Color ButtonAccentJade = new Color(0.115f, 0.235f, 0.205f, 0.94f);
-        public static readonly Color ButtonAccentWine = new Color(0.265f, 0.125f, 0.148f, 0.94f);
-        public static readonly Color ButtonAccentViolet = new Color(0.195f, 0.138f, 0.265f, 0.94f);
+        // 第二层泛黄牛皮纸案卷墨水色
+        public static readonly Color InkDark = new Color(0.14f, 0.11f, 0.09f, 1f);
+        public static readonly Color InkMuted = new Color(0.36f, 0.29f, 0.23f, 1f);
+        public static readonly Color InkCrimson = new Color(0.58f, 0.14f, 0.13f, 1f);
+        public static readonly Color InkTeal = new Color(0.16f, 0.35f, 0.44f, 1f);
 
+        // 暗暖实体按钮底色
+        public static readonly Color ButtonNormal = new Color(0.22f, 0.175f, 0.14f, 0.95f);
+        public static readonly Color ButtonAccentBlue = new Color(0.17f, 0.24f, 0.30f, 0.96f);
+        public static readonly Color ButtonAccentJade = new Color(0.16f, 0.26f, 0.21f, 0.96f);
+        public static readonly Color ButtonAccentWine = new Color(0.36f, 0.13f, 0.13f, 0.96f);
+        public static readonly Color ButtonAccentViolet = new Color(0.25f, 0.16f, 0.27f, 0.96f);
+
+        private static readonly Vector4 BorderSmoked = new Vector4(36f, 36f, 36f, 36f);
+        private static readonly Vector4 BorderStudentId = new Vector4(34f, 26f, 34f, 26f);
+        private static readonly Vector4 BorderBrassPill = new Vector4(40f, 20f, 40f, 20f);
+        private static readonly Vector4 BorderDossier = new Vector4(48f, 48f, 48f, 48f);
+        private static readonly Vector4 BorderSubcard = new Vector4(24f, 24f, 24f, 24f);
+        private static readonly Vector4 BorderTornNote = new Vector4(36f, 24f, 36f, 24f);
+        private static readonly Vector4 BorderPaperTag = new Vector4(86f, 22f, 92f, 22f);
         private static readonly Vector4 BorderPanel = new Vector4(28f, 28f, 28f, 28f);
         private static readonly Vector4 BorderPill = new Vector4(34f, 16f, 34f, 16f);
-        private static readonly Vector4 BorderMenuBtn = new Vector4(18f, 6f, 18f, 6f);
 
         public static RectTransform CreateRect(string name, Transform parent)
         {
@@ -54,105 +68,83 @@ namespace ColdHer.UI
             rt.offsetMax = new Vector2(-padX, -padY);
         }
 
-        /// <summary>
-        /// 兼容旧接口：创建圆角平滑面板（不再附加生硬 Outline 方框）。
-        /// </summary>
         public static Image CreatePanel(string name, Transform parent, Color bgColor, bool addOutline = false)
         {
-            if (addOutline)
-            {
-                return CreateGlassPanel(name, parent, bgColor.a);
-            }
-
+            if (addOutline) return CreateSmokedPanel(name, parent, bgColor.a);
             var rt = CreateRect(name, parent);
             var img = rt.gameObject.AddComponent<Image>();
             img.color = bgColor;
             return img;
         }
 
-        /// <summary>
-        /// 现代黑曜石半透毛玻璃卡片（自带微弱香槟金极细内描边，九宫格圆角绝不拉伸）。
-        /// </summary>
-        public static Image CreateGlassPanel(string name, Transform parent, float alpha = 0.95f)
+        // ==================== 第一层：桌面常驻熏黑羊皮纸 + 暗黄铜材质 ====================
+
+        public static Image CreateSmokedPanel(string name, Transform parent, float alpha = 0.96f)
         {
-            var rt = CreateRect(name, parent);
-            var img = rt.gameObject.AddComponent<Image>();
-            var sp = ResourceLoader.LoadUISprite("ui_glass_panel", BorderPanel);
-            if (sp != null)
-            {
-                img.sprite = sp;
-                img.type = Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier = 1.6f;
-                img.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
-            }
-            else
-            {
-                img.color = new Color(PanelBg.r, PanelBg.g, PanelBg.b, Mathf.Clamp01(alpha));
-            }
-            return img;
+            return CreateSlicedSpritePanel(name, parent, "ui_smoked_panel", BorderSmoked, 1.45f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), PanelBg);
         }
 
-        /// <summary>
-        /// 纯白底色可自由染色的九宫格圆角面板（用于卡片底托、强调按钮、状态徽标）。
-        /// </summary>
+        public static Image CreateStampCard(string name, Transform parent, float alpha = 0.96f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_stamp_card", BorderSmoked, 1.55f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), CardBg);
+        }
+
+        public static Image CreateStudentIdBadge(string name, Transform parent, float alpha = 0.94f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_student_id", BorderStudentId, 1.5f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), PanelBgSoft);
+        }
+
+        public static Image CreateBrassPill(string name, Transform parent, float alpha = 0.95f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_brass_pill", BorderBrassPill, 1.6f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), PanelBgSoft);
+        }
+
+        // ==================== 第二层：主动翻开泛黄牛皮纸案卷材质 ====================
+
+        public static Image CreateDossierPage(string name, Transform parent, float alpha = 0.98f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_dossier_page", BorderDossier, 1.25f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.88f, 0.83f, 0.72f, alpha));
+        }
+
+        public static Image CreateJournalPage(string name, Transform parent, float alpha = 0.98f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_journal_page", BorderDossier, 1.25f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.85f, 0.80f, 0.69f, alpha));
+        }
+
+        public static Image CreateDossierSubcard(string name, Transform parent, Color tint)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_dossier_subcard", BorderSubcard, 1.4f, tint, new Color(0.82f, 0.75f, 0.64f, 0.95f));
+        }
+
+        public static Image CreateTornNote(string name, Transform parent, float alpha = 0.97f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_torn_note", BorderTornNote, 1.45f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.89f, 0.85f, 0.75f, alpha));
+        }
+
+        // ==================== 通用图标 / 装饰 / 渐变暗幕 ====================
+
         public static Image CreateRoundedPanel(string name, Transform parent, Color bgColor)
         {
-            var rt = CreateRect(name, parent);
-            var img = rt.gameObject.AddComponent<Image>();
-            var sp = ResourceLoader.LoadUISprite("ui_panel_rounded", BorderPanel);
-            if (sp != null)
-            {
-                img.sprite = sp;
-                img.type = Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier = 2.0f;
-            }
-            img.color = bgColor;
-            return img;
+            return CreateSlicedSpritePanel(name, parent, "ui_panel_rounded", BorderPanel, 2.0f, bgColor, bgColor);
         }
 
-        /// <summary>
-        /// 现代黑曜石悬浮胶囊（顶部信息、玩家席位铭牌、轻量提示条）。
-        /// </summary>
-        public static Image CreatePill(string name, Transform parent, float alpha = 0.94f)
-        {
-            var rt = CreateRect(name, parent);
-            var img = rt.gameObject.AddComponent<Image>();
-            var sp = ResourceLoader.LoadUISprite("ui_pill", BorderPill);
-            if (sp != null)
-            {
-                img.sprite = sp;
-                img.type = Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier = 1.6f;
-                img.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
-            }
-            else
-            {
-                img.color = new Color(PanelBgSoft.r, PanelBgSoft.g, PanelBgSoft.b, Mathf.Clamp01(alpha));
-            }
-            return img;
-        }
-
-        /// <summary>
-        /// 纯白可染色全圆角胶囊（滑块轨道、彩色小标签、顶部微型色条）。
-        /// </summary>
         public static Image CreateTintedPill(string name, Transform parent, Color color)
         {
+            return CreateSlicedSpritePanel(name, parent, "ui_pill_white", BorderPill, 1.6f, color, color);
+        }
+
+        public static Image CreateIcon(string name, Transform parent, string spriteName, bool preserveAspect = true, bool raycastTarget = false)
+        {
             var rt = CreateRect(name, parent);
             var img = rt.gameObject.AddComponent<Image>();
-            var sp = ResourceLoader.LoadUISprite("ui_pill_white", BorderPill);
-            if (sp != null)
-            {
-                img.sprite = sp;
-                img.type = Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier = 1.6f;
-            }
-            img.color = color;
+            var sp = ResourceLoader.LoadUISprite(spriteName);
+            if (sp != null) img.sprite = sp;
+            img.preserveAspect = preserveAspect;
+            img.color = Color.white;
+            img.raycastTarget = raycastTarget;
             return img;
         }
 
-        /// <summary>
-        /// 无硬边渐变暗幕/光影横幅（ui_gradient_left / ui_gradient_top / ui_banner_fade）。
-        /// </summary>
         public static Image CreateScrim(string name, Transform parent, string spriteName, Color tint, bool raycastTarget = false)
         {
             var rt = CreateRect(name, parent);
@@ -168,9 +160,6 @@ namespace ColdHer.UI
             return img;
         }
 
-        /// <summary>
-        /// 精致两端渐隐香槟金分割线。
-        /// </summary>
         public static Image CreateGoldDivider(string name, Transform parent, float alpha = 0.75f)
         {
             var rt = CreateRect(name, parent);
@@ -190,9 +179,6 @@ namespace ColdHer.UI
             return img;
         }
 
-        /// <summary>
-        /// 圆形柔光状态指示点（彻底替代缺失字形的 ▶ 方框）。
-        /// </summary>
         public static Image CreateDot(string name, Transform parent, float size, Color color)
         {
             var rt = CreateRect(name, parent);
@@ -205,6 +191,8 @@ namespace ColdHer.UI
             return img;
         }
 
+        // ==================== 双字体排版 ====================
+
         public static TextMeshProUGUI CreateText(
             string name,
             Transform parent,
@@ -212,11 +200,12 @@ namespace ColdHer.UI
             float fontSize,
             Color color,
             TextAlignmentOptions align = TextAlignmentOptions.Left,
-            bool bold = false)
+            bool bold = false,
+            bool useSerif = false)
         {
             var rt = CreateRect(name, parent);
             var txt = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            var font = ResourceLoader.LoadChineseFont();
+            var font = useSerif ? ResourceLoader.LoadChineseSerifFont() : ResourceLoader.LoadChineseFont();
             if (font != null) txt.font = font;
             txt.text = content;
             txt.fontSize = fontSize;
@@ -228,8 +217,124 @@ namespace ColdHer.UI
             return txt;
         }
 
+        // ==================== 实体拟物交互按钮（内置 UIMotionJuice 物理回弹手感） ====================
+
         /// <summary>
-        /// 现代圆角柔和按钮（无生硬描边，微过渡动画与优雅质感）。
+        /// 主菜单专属「手撕熏黑牛皮纸档案签」按钮（带黄铜孔眼、右撕毛边、可选红蜡封章与悬停右滑微倾）。
+        /// </summary>
+        public static Button CreatePaperTagButton(
+            string name,
+            Transform parent,
+            string label,
+            UnityEngine.Events.UnityAction onClick,
+            out TMP_Text badgeLabel,
+            string initialBadge = null,
+            bool withWaxSeal = false,
+            float restTiltDeg = 0f)
+        {
+            var img = CreateSlicedSpritePanel(
+                name, parent, "ui_paper_tag", BorderPaperTag, 1.85f,
+                withWaxSeal ? new Color(1.06f, 1.00f, 0.94f, 0.98f) : new Color(0.95f, 0.92f, 0.89f, 0.94f),
+                ButtonNormal);
+
+            var rt = img.rectTransform;
+            var btn = ConfigureButtonTransition(rt.gameObject, img, onClick);
+
+            var txt = CreateText(
+                "Label", rt, label,
+                withWaxSeal ? 24f : 20f,
+                withWaxSeal ? TextPrimary : new Color(0.90f, 0.86f, 0.78f, 1f),
+                TextAlignmentOptions.Left,
+                bold: withWaxSeal,
+                useSerif: true);
+            txt.rectTransform.anchorMin = new Vector2(0f, 0f);
+            txt.rectTransform.anchorMax = new Vector2(withWaxSeal ? 0.78f : 0.72f, 1f);
+            txt.rectTransform.offsetMin = new Vector2(56f, 0f);
+            txt.rectTransform.offsetMax = Vector2.zero;
+
+            badgeLabel = null;
+            if (initialBadge != null)
+            {
+                var pill = CreateBrassPill("StatusTag", rt, 0.94f);
+                pill.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+                pill.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                pill.rectTransform.pivot = new Vector2(1f, 0.5f);
+                pill.rectTransform.anchoredPosition = new Vector2(-34f, 0f);
+                pill.rectTransform.sizeDelta = new Vector2(78f, 26f);
+                pill.raycastTarget = false;
+
+                badgeLabel = CreateText("BadgeTxt", pill.transform, initialBadge, 13f, AccentEmerald, TextAlignmentOptions.Center);
+                StretchFull(badgeLabel.rectTransform, 4f, 0f);
+            }
+
+            if (withWaxSeal)
+            {
+                var seal = CreateIcon("WaxSeal", rt, "ui_wax_seal");
+                seal.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+                seal.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                seal.rectTransform.anchoredPosition = new Vector2(-34f, 2f);
+                seal.rectTransform.sizeDelta = new Vector2(66f, 66f);
+                seal.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -8f);
+            }
+
+            var juice = rt.gameObject.AddComponent<UIMotionJuice>();
+            juice.HoverScale = withWaxSeal ? 1.055f : 1.038f;
+            juice.PressScale = 0.95f;
+            juice.SetRestTilt(restTiltDeg);
+            juice.HoverTiltDeg = 0f;
+            juice.HoverSlideX = 16f;
+            return btn;
+        }
+
+        /// <summary>
+        /// 牌局核心三选一「手绘主题印章卡」（眼眸 / 药瓶 / 血手掌，支持悬停联动 3D 桌面光圈）。
+        /// </summary>
+        public static Button CreateActionSealButton(
+            string name,
+            Transform parent,
+            string iconSpriteName,
+            string title,
+            string subtitle,
+            Color accentTitleColor,
+            UnityEngine.Events.UnityAction onClick,
+            Action<bool> onHoverChanged = null,
+            float restTiltDeg = 0f)
+        {
+            var img = CreateStampCard(name, parent, 0.97f);
+            var rt = img.rectTransform;
+            var btn = ConfigureButtonTransition(rt.gameObject, img, onClick);
+
+            var icon = CreateIcon("SealIcon", rt, iconSpriteName);
+            icon.rectTransform.anchorMin = new Vector2(0.5f, 0.46f);
+            icon.rectTransform.anchorMax = new Vector2(0.5f, 0.94f);
+            icon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            icon.rectTransform.offsetMin = new Vector2(-34f, 0f);
+            icon.rectTransform.offsetMax = new Vector2(34f, 0f);
+
+            var titleTxt = CreateText("Title", rt, title, 18f, accentTitleColor, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            titleTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.22f);
+            titleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.45f);
+            titleTxt.rectTransform.offsetMin = Vector2.zero;
+            titleTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var subTxt = CreateText("Subtitle", rt, subtitle, 12.5f, TextMuted, TextAlignmentOptions.Center);
+            subTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.04f);
+            subTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.23f);
+            subTxt.rectTransform.offsetMin = Vector2.zero;
+            subTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var juice = rt.gameObject.AddComponent<UIMotionJuice>();
+            juice.HoverScale = 1.075f;
+            juice.PressScale = 0.93f;
+            juice.SetRestTilt(restTiltDeg);
+            juice.HoverTiltDeg = 0f;
+            juice.OnHoverChanged = onHoverChanged;
+            return btn;
+        }
+
+        /// <summary>
+        /// 暗铜圆角实体按钮（适用于案卷底部主操作与目标选择）。
         /// </summary>
         public static Button CreateButton(
             string name,
@@ -237,18 +342,23 @@ namespace ColdHer.UI
             string label,
             float fontSize,
             Color bgColor,
-            UnityEngine.Events.UnityAction onClick = null)
+            UnityEngine.Events.UnityAction onClick = null,
+            bool useSerif = true)
         {
             var img = CreateRoundedPanel(name, parent, bgColor);
             var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
 
-            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: true);
+            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: useSerif);
             StretchFull(txt.rectTransform, 14f, 4f);
+
+            var juice = img.gameObject.AddComponent<UIMotionJuice>();
+            juice.HoverScale = 1.045f;
+            juice.PressScale = 0.94f;
             return btn;
         }
 
         /// <summary>
-        /// 顶部悬浮极简胶囊按钮。
+        /// 暗铜细边悬浮胶囊按钮（用于顶部轻量工具栏与关闭案卷按钮）。
         /// </summary>
         public static Button CreatePillButton(
             string name,
@@ -257,113 +367,41 @@ namespace ColdHer.UI
             float fontSize,
             Color tintColor,
             UnityEngine.Events.UnityAction onClick = null,
-            bool useGlassStyle = true)
+            bool useBrassStyle = true)
         {
-            Image img = useGlassStyle
-                ? CreatePill(name, parent, tintColor.a)
+            Image img = useBrassStyle
+                ? CreateBrassPill(name, parent, tintColor.a)
                 : CreateTintedPill(name, parent, tintColor);
 
-            if (useGlassStyle)
-            {
-                img.color = tintColor;
-            }
+            if (useBrassStyle) img.color = tintColor;
 
             var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
-            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: false);
+            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: false, useSerif: true);
             StretchFull(txt.rectTransform, 12f, 2f);
+
+            var juice = img.gameObject.AddComponent<UIMotionJuice>();
+            juice.HoverScale = 1.05f;
+            juice.PressScale = 0.94f;
             return btn;
         }
 
-        /// <summary>
-        /// 带顶部精致色带的现代行动按钮（用于局内三选一操作栏）。
-        /// </summary>
-        public static Button CreateAccentActionButton(
-            string name,
-            Transform parent,
-            string title,
-            string subtitle,
-            Color bgColor,
-            Color topAccentColor,
-            UnityEngine.Events.UnityAction onClick = null)
-        {
-            var img = CreateRoundedPanel(name, parent, bgColor);
-            var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
-
-            var accent = CreateTintedPill("TopAccent", img.transform, topAccentColor);
-            accent.rectTransform.anchorMin = new Vector2(0.18f, 1f);
-            accent.rectTransform.anchorMax = new Vector2(0.82f, 1f);
-            accent.rectTransform.pivot = new Vector2(0.5f, 1f);
-            accent.rectTransform.anchoredPosition = new Vector2(0f, -4f);
-            accent.rectTransform.sizeDelta = new Vector2(0f, 3.5f);
-            accent.raycastTarget = false;
-
-            string combined = string.IsNullOrEmpty(subtitle)
-                ? title
-                : $"{title}\n<size=13><color=#A5B0C2>{subtitle}</color></size>";
-            var txt = CreateText("Label", img.transform, combined, 18f, TextPrimary, TextAlignmentOptions.Center, bold: true);
-            StretchFull(txt.rectTransform, 8f, 6f);
-            return btn;
-        }
-
-        /// <summary>
-        /// 现代无框渐隐主菜单项（左细金竖标 + 向右渐隐玻璃底 + 舒展左对齐排版 + 可选右侧小徽标）。
-        /// </summary>
-        public static Button CreateGhostMenuButton(
-            string name,
-            Transform parent,
-            string label,
-            Color accentColor,
-            UnityEngine.Events.UnityAction onClick,
-            out TMP_Text badgeLabel,
-            string initialBadge = null,
-            bool primary = false)
+        private static Image CreateSlicedSpritePanel(string name, Transform parent, string spriteName, Vector4 border, float ppuMul, Color color, Color fallbackColor)
         {
             var rt = CreateRect(name, parent);
             var img = rt.gameObject.AddComponent<Image>();
-            var sp = ResourceLoader.LoadUISprite("ui_menu_btn", BorderMenuBtn);
+            var sp = ResourceLoader.LoadUISprite(spriteName, border);
             if (sp != null)
             {
                 img.sprite = sp;
                 img.type = Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier = 1f;
-                img.color = primary ? new Color(1f, 0.96f, 0.90f, 0.96f) : new Color(0.88f, 0.92f, 0.98f, 0.78f);
+                img.pixelsPerUnitMultiplier = ppuMul;
+                img.color = color;
             }
             else
             {
-                img.color = new Color(0.10f, 0.13f, 0.19f, primary ? 0.85f : 0.60f);
+                img.color = fallbackColor;
             }
-
-            // 左侧独立微光色条（强化视觉层级而不显生硬）
-            var bar = CreateTintedPill("LeftAccentBar", rt, accentColor);
-            bar.rectTransform.anchorMin = new Vector2(0f, 0.16f);
-            bar.rectTransform.anchorMax = new Vector2(0f, 0.84f);
-            bar.rectTransform.pivot = new Vector2(0f, 0.5f);
-            bar.rectTransform.anchoredPosition = new Vector2(2f, 0f);
-            bar.rectTransform.sizeDelta = new Vector2(primary ? 4.5f : 3f, 0f);
-            bar.raycastTarget = false;
-
-            var txt = CreateText("Label", rt, label, primary ? 23f : 20f, primary ? TextPrimary : new Color(0.88f, 0.87f, 0.84f, 1f), TextAlignmentOptions.Left, bold: primary);
-            txt.rectTransform.anchorMin = new Vector2(0f, 0f);
-            txt.rectTransform.anchorMax = new Vector2(0.72f, 1f);
-            txt.rectTransform.offsetMin = new Vector2(24f, 0f);
-            txt.rectTransform.offsetMax = Vector2.zero;
-
-            badgeLabel = null;
-            if (initialBadge != null)
-            {
-                var pill = CreateTintedPill("StatusBadge", rt, new Color(0.16f, 0.24f, 0.22f, 0.85f));
-                pill.rectTransform.anchorMin = new Vector2(1f, 0.5f);
-                pill.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-                pill.rectTransform.pivot = new Vector2(1f, 0.5f);
-                pill.rectTransform.anchoredPosition = new Vector2(-14f, 0f);
-                pill.rectTransform.sizeDelta = new Vector2(88f, 26f);
-                pill.raycastTarget = false;
-
-                badgeLabel = CreateText("BadgeTxt", pill.transform, initialBadge, 13f, AccentEmerald, TextAlignmentOptions.Center, bold: false);
-                StretchFull(badgeLabel.rectTransform, 4f, 0f);
-            }
-
-            return ConfigureButtonTransition(rt.gameObject, img, onClick);
+            return img;
         }
 
         private static Button ConfigureButtonTransition(GameObject go, Graphic target, UnityEngine.Events.UnityAction onClick)
@@ -371,10 +409,10 @@ namespace ColdHer.UI
             var btn = go.AddComponent<Button>();
             var colors = btn.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.22f, 1.20f, 1.16f, 1f);
-            colors.pressedColor = new Color(0.84f, 0.84f, 0.86f, 1f);
-            colors.selectedColor = new Color(1.12f, 1.10f, 1.08f, 1f);
-            colors.disabledColor = new Color(0.55f, 0.56f, 0.60f, 0.48f);
+            colors.highlightedColor = new Color(1.16f, 1.13f, 1.08f, 1f);
+            colors.pressedColor = new Color(0.84f, 0.82f, 0.80f, 1f);
+            colors.selectedColor = new Color(1.08f, 1.06f, 1.03f, 1f);
+            colors.disabledColor = new Color(0.58f, 0.56f, 0.54f, 0.45f);
             colors.fadeDuration = 0.12f;
             btn.colors = colors;
             btn.targetGraphic = target;
@@ -387,7 +425,7 @@ namespace ColdHer.UI
             if (parent == null) return;
             for (int i = parent.childCount - 1; i >= 0; i--)
             {
-                Object.Destroy(parent.GetChild(i).gameObject);
+                UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
             }
         }
     }

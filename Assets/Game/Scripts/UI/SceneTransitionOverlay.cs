@@ -64,18 +64,24 @@ namespace ColdHer.UI
             _canvasGroup.blocksRaycasts = false;
             _canvasGroup.interactable = false;
 
-            var bg = UIStyleHelper.CreatePanel("FadeBg", transform, new Color(0.025f, 0.032f, 0.052f, 1f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("FadeBg", transform, new Color(0.055f, 0.042f, 0.035f, 1f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
 
-            _statusText = UIStyleHelper.CreateText("Status", bg.transform, "正在前往旧校舍…", 28f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            _statusText.rectTransform.anchorMin = new Vector2(0.25f, 0.49f);
-            _statusText.rectTransform.anchorMax = new Vector2(0.75f, 0.56f);
+            var seal = UIStyleHelper.CreateIcon("LoadSeal", bg.transform, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(0.5f, 0.58f);
+            seal.rectTransform.anchorMax = new Vector2(0.5f, 0.58f);
+            seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            seal.rectTransform.sizeDelta = new Vector2(76f, 76f);
+
+            _statusText = UIStyleHelper.CreateText("Status", bg.transform, "正在步入圣莉莉旧校舍…", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _statusText.rectTransform.anchorMin = new Vector2(0.25f, 0.47f);
+            _statusText.rectTransform.anchorMax = new Vector2(0.75f, 0.53f);
             _statusText.rectTransform.offsetMin = Vector2.zero;
             _statusText.rectTransform.offsetMax = Vector2.zero;
 
-            var barBg = UIStyleHelper.CreateTintedPill("ProgressBg", bg.transform, new Color(0.14f, 0.17f, 0.24f, 0.92f));
-            barBg.rectTransform.anchorMin = new Vector2(0.36f, 0.445f);
-            barBg.rectTransform.anchorMax = new Vector2(0.64f, 0.455f);
+            var barBg = UIStyleHelper.CreateTintedPill("ProgressBg", bg.transform, new Color(0.20f, 0.16f, 0.12f, 0.94f));
+            barBg.rectTransform.anchorMin = new Vector2(0.37f, 0.435f);
+            barBg.rectTransform.anchorMax = new Vector2(0.63f, 0.444f);
             barBg.rectTransform.offsetMin = Vector2.zero;
             barBg.rectTransform.offsetMax = Vector2.zero;
 

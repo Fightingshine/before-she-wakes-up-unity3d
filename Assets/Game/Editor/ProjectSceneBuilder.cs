@@ -157,6 +157,7 @@ namespace ColdHer.Editor
                 ConfigureAssetImporters();
 
                 TMP_FontAsset chineseFont = BuildChineseTmpFont();
+                BuildChineseSerifTmpFont();
                 GameConfigSO gameConfig = BuildGameConfigAsset();
                 BuildCardCatalogAsset();
                 AnimatorController camController = BuildCameraAnimatorController();
@@ -358,13 +359,22 @@ namespace ColdHer.Editor
                     if (ti.npotScale != TextureImporterNPOTScale.None) { ti.npotScale = TextureImporterNPOTScale.None; changed = true; }
                     if (ti.wrapMode != TextureWrapMode.Clamp) { ti.wrapMode = TextureWrapMode.Clamp; changed = true; }
 
-                    int targetSize = fileName == "title_logo.png" ? 2048 : 512;
+                    int targetSize = (fileName == "title_logo.png" || fileName == "ui_ribbon_scroll.png" || fileName == "ui_syringe_gauge.png")
+                        ? 2048
+                        : ((fileName == "ui_dossier_page.png" || fileName == "ui_journal_page.png" || fileName == "ui_paper_tag.png") ? 1024 : 512);
                     if (ti.maxTextureSize != targetSize) { ti.maxTextureSize = targetSize; changed = true; }
                     if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
                     if (ti.filterMode != FilterMode.Bilinear) { ti.filterMode = FilterMode.Bilinear; changed = true; }
 
                     Vector4 border = Vector4.zero;
-                    if (fileName == "ui_glass_panel.png" || fileName == "ui_panel_rounded.png") border = new Vector4(28f, 28f, 28f, 28f);
+                    if (fileName == "ui_smoked_panel.png" || fileName == "ui_stamp_card.png") border = new Vector4(36f, 36f, 36f, 36f);
+                    else if (fileName == "ui_student_id.png") border = new Vector4(34f, 26f, 34f, 26f);
+                    else if (fileName == "ui_brass_pill.png") border = new Vector4(40f, 20f, 40f, 20f);
+                    else if (fileName == "ui_dossier_page.png" || fileName == "ui_journal_page.png") border = new Vector4(48f, 48f, 48f, 48f);
+                    else if (fileName == "ui_dossier_subcard.png") border = new Vector4(24f, 24f, 24f, 24f);
+                    else if (fileName == "ui_torn_note.png") border = new Vector4(36f, 24f, 36f, 24f);
+                    else if (fileName == "ui_paper_tag.png") border = new Vector4(86f, 22f, 92f, 22f);
+                    else if (fileName == "ui_glass_panel.png" || fileName == "ui_panel_rounded.png") border = new Vector4(28f, 28f, 28f, 28f);
                     else if (fileName == "ui_pill.png" || fileName == "ui_pill_white.png") border = new Vector4(34f, 16f, 34f, 16f);
                     else if (fileName == "ui_menu_btn.png") border = new Vector4(18f, 6f, 18f, 6f);
 
@@ -427,6 +437,60 @@ namespace ColdHer.Editor
             if (fontAsset.material != null)
             {
                 fontAsset.material.name = "ChineseTMPFont Material";
+                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+            }
+
+            EditorUtility.SetDirty(fontAsset);
+            AssetDatabase.SaveAssets();
+            return fontAsset;
+        }
+
+        /// <summary>
+        /// 构建华文中宋（STZHONGS.TTF）2048×2048 高清动态 TMP 展示字体，供主菜单档案签、印章、横幅与档案大标题使用。
+        /// </summary>
+        private static TMP_FontAsset BuildChineseSerifTmpFont()
+        {
+            string outPath = "Assets/Game/Resources/Fonts/ChineseSerifTMPFont.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(outPath);
+            if (existing != null && existing.material != null && existing.atlasTexture != null && existing.atlasWidth >= 2048)
+            {
+                return existing;
+            }
+
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/STZHONGS.TTF");
+            if (sourceFont == null)
+            {
+                Debug.LogWarning("[ProjectSceneBuilder] 未找到 STZHONGS.TTF，展示字体将回退使用 ChineseTMPFont。");
+                return null;
+            }
+
+            var fontAsset = TMP_FontAsset.CreateFontAsset(
+                sourceFont,
+                64,
+                6,
+                GlyphRenderMode.SDFAA,
+                2048,
+                2048,
+                AtlasPopulationMode.Dynamic,
+                true);
+
+            if (fontAsset == null) return null;
+
+            fontAsset.name = "ChineseSerifTMPFont";
+            if (AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(outPath) != null)
+            {
+                AssetDatabase.DeleteAsset(outPath);
+            }
+
+            AssetDatabase.CreateAsset(fontAsset, outPath);
+            if (fontAsset.atlasTexture != null)
+            {
+                fontAsset.atlasTexture.name = "ChineseSerifTMPFont Atlas";
+                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+            }
+            if (fontAsset.material != null)
+            {
+                fontAsset.material.name = "ChineseSerifTMPFont Material";
                 AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
             }
 

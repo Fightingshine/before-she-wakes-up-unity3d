@@ -8,53 +8,61 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 现代轻盈悬浮式牌局 HUD：
-    /// 顶部无墙渐变暗幕 + 悬浮胶囊状态条、圆形发光回合指示点、零遮挡三选一行动坞、
-    /// 右侧展馆式卡面检视面板、电影感技能播报丝带与一页式规则速查弹窗。
+    /// 「旧档案手账 × 防腐药剂」牌局内 HUD：
+    /// 顶部中央动态防腐玻璃针筒液位槽、左上红蜡封回合档案签、右上暗黄铜胶囊工具栏、
+    /// 四席圣莉莉旧学生证铭牌、选牌后三枚手绘主题印章（悬停联动 3D 桌面光圈）、
+    /// 哥特丝带技能播报卷轴、右侧高清实体卡面放大镜与泛黄一页式规则档案夹。
     /// </summary>
     public class GameHUDController : MonoBehaviour
     {
         private TabletopDirector _director;
 
+        // 左上红蜡封回合档案签
         private TMP_Text _turnStatusText;
-        private Image _turnStatusDot;
-        private TMP_Text _preservationCounterText;
+        private Image _turnWaxSeal;
 
+        // 顶部中央防腐针筒液位槽
+        private Image _serumFillImage;
+        private TMP_Text _preservationCounterText;
+        private float _targetSerumFill;
+
+        // 四席圣莉莉学生证铭牌
         private TMP_Text[] _seatStatusTexts = new TMP_Text[4];
-        private Image[] _seatActiveDots = new Image[4];
+        private Image[] _seatActiveSeals = new Image[4];
+        private RectTransform[] _seatBadgeRects = new RectTransform[4];
         private Image[] _seatBadges = new Image[4];
+        private int _activeTurnSeat = -1;
 
         private TMP_Text _speedBtnLabel;
         private TMP_Text _demoBtnLabel;
         private Image _demoBtnImage;
 
-        // 选中手牌后的三选一悬浮行动坞
+        // 选中手牌后的三枚手绘复古印章坞
         private GameObject _actionBarRoot;
+        private UIMotionJuice _actionBarJuice;
         private TMP_Text _actionBarTitle;
         private Button _btnFaceUp;
         private Button _btnPreservation;
         private Button _btnDoubt;
 
-        // 右侧展馆式高清检视面板
+        // 右侧高清实体卡面检视框
         private GameObject _inspectorRoot;
         private Image _inspectorArt;
         private TMP_Text _inspectorTitle;
         private TMP_Text _inspectorMeta;
-        private TMP_Text _inspectorAbility;
-        private TMP_Text _inspectorVictory;
         private Image _inspectorFactionStripe;
 
-        // 居中电影感技能横幅 & 轻盈悬浮引导条
+        // 哥特暗红卷轴技能播报横幅 & 顶部引导胶囊
         private GameObject _skillBannerRoot;
+        private UIMotionJuice _skillBannerJuice;
         private TMP_Text _skillBannerText;
         private GameObject _toastRoot;
         private TMP_Text _toastText;
 
-        // 终局跳过按钮 & 一页规则速查弹窗
+        // 终局跳过按钮 & 泛黄规则档案夹
         private GameObject _skipEndgameBtnRoot;
         private GameObject _quickRulesOverlay;
-
-        private static readonly Color IdleDotColor = new Color(0.42f, 0.48f, 0.58f, 0.65f);
+        private UIMotionJuice _quickRulesJuice;
 
         private void Awake()
         {
@@ -66,65 +74,124 @@ namespace ColdHer.UI
             _director = director;
         }
 
+        private void Update()
+        {
+            // 平滑驱动防腐玻璃针筒液位涨落与微弱呼吸光泽
+            if (_serumFillImage != null)
+            {
+                _serumFillImage.fillAmount = Mathf.Lerp(_serumFillImage.fillAmount, _targetSerumFill, Time.deltaTime * 5.5f);
+                float pulse = 0.88f + Mathf.Sin(Time.time * 2.6f) * 0.10f;
+                _serumFillImage.color = _targetSerumFill >= 0.78f
+                    ? new Color(0.46f * pulse, 0.86f * pulse, 0.56f * pulse, 0.90f)
+                    : new Color(0.56f * pulse, 0.76f * pulse, 0.42f * pulse, 0.86f);
+            }
+
+            // 当前行动席位的学生证铭牌轻柔放大高亮
+            for (int p = 0; p < 4; p++)
+            {
+                if (_seatBadgeRects[p] == null) continue;
+                float targetScale = (p == _activeTurnSeat) ? 1.055f : 1.0f;
+                Vector3 desired = Vector3.one * targetScale;
+                if ((_seatBadgeRects[p].localScale - desired).sqrMagnitude > 0.00001f)
+                {
+                    _seatBadgeRects[p].localScale = Vector3.Lerp(_seatBadgeRects[p].localScale, desired, Time.deltaTime * 10f);
+                }
+            }
+        }
+
         private void BuildHudUI()
         {
-            // 1. 顶部无硬边渐变暗幕（替代僵硬通栏方框）
-            var topScrim = UIStyleHelper.CreateScrim("TopGradientScrim", transform, "ui_gradient_top", new Color(1f, 1f, 1f, 0.88f), raycastTarget: false);
+            // 1. 顶部柔和暗暖渐变暗幕
+            var topScrim = UIStyleHelper.CreateScrim("TopGradientScrim", transform, "ui_gradient_top", new Color(1f, 1f, 1f, 0.86f), raycastTarget: false);
             topScrim.rectTransform.anchorMin = new Vector2(0f, 1f);
             topScrim.rectTransform.anchorMax = new Vector2(1f, 1f);
             topScrim.rectTransform.pivot = new Vector2(0.5f, 1f);
             topScrim.rectTransform.anchoredPosition = Vector2.zero;
-            topScrim.rectTransform.sizeDelta = new Vector2(0f, 108f);
+            topScrim.rectTransform.sizeDelta = new Vector2(0f, 118f);
 
-            // 1a. 左上回合悬浮胶囊
-            var turnPill = UIStyleHelper.CreatePill("TurnStatusPill", transform, 0.94f);
-            turnPill.rectTransform.anchorMin = new Vector2(0f, 1f);
-            turnPill.rectTransform.anchorMax = new Vector2(0f, 1f);
-            turnPill.rectTransform.pivot = new Vector2(0f, 1f);
-            turnPill.rectTransform.anchoredPosition = new Vector2(22f, -16f);
-            turnPill.rectTransform.sizeDelta = new Vector2(288f, 44f);
-            turnPill.raycastTarget = false;
+            // 1a. 左上角「红蜡封回合档案签」
+            var turnTag = UIStyleHelper.CreateBrassPill("TurnTag", transform, 0.96f);
+            turnTag.rectTransform.anchorMin = new Vector2(0f, 1f);
+            turnTag.rectTransform.anchorMax = new Vector2(0f, 1f);
+            turnTag.rectTransform.pivot = new Vector2(0f, 1f);
+            turnTag.rectTransform.anchoredPosition = new Vector2(24f, -16f);
+            turnTag.rectTransform.sizeDelta = new Vector2(304f, 48f);
+            turnTag.raycastTarget = false;
 
-            _turnStatusDot = UIStyleHelper.CreateDot("TurnDot", turnPill.transform, 10f, UIStyleHelper.AccentGold);
-            _turnStatusDot.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            _turnStatusDot.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-            _turnStatusDot.rectTransform.pivot = new Vector2(0f, 0.5f);
-            _turnStatusDot.rectTransform.anchoredPosition = new Vector2(18f, 0f);
+            _turnWaxSeal = UIStyleHelper.CreateIcon("TurnWaxSeal", turnTag.transform, "ui_wax_seal");
+            _turnWaxSeal.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            _turnWaxSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            _turnWaxSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            _turnWaxSeal.rectTransform.anchoredPosition = new Vector2(10f, 0f);
+            _turnWaxSeal.rectTransform.sizeDelta = new Vector2(46f, 46f);
 
-            _turnStatusText = UIStyleHelper.CreateText("TurnStatus", turnPill.transform, "正在准备牌局…", 19f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true);
+            _turnStatusText = UIStyleHelper.CreateText("TurnStatus", turnTag.transform, "正在准备牌局…", 19.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _turnStatusText.rectTransform.anchorMin = Vector2.zero;
             _turnStatusText.rectTransform.anchorMax = Vector2.one;
-            _turnStatusText.rectTransform.offsetMin = new Vector2(36f, 2f);
+            _turnStatusText.rectTransform.offsetMin = new Vector2(42f, 2f);
             _turnStatusText.rectTransform.offsetMax = new Vector2(-16f, -2f);
 
-            // 1b. 顶中调和区悬浮胶囊
-            var presPill = UIStyleHelper.CreatePill("PreservationPill", transform, 0.94f);
-            presPill.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            presPill.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            presPill.rectTransform.pivot = new Vector2(0.5f, 1f);
-            presPill.rectTransform.anchoredPosition = new Vector2(0f, -16f);
-            presPill.rectTransform.sizeDelta = new Vector2(344f, 44f);
-            presPill.raycastTarget = false;
+            // 1b. 顶部中央标志性「复古黄铜玻璃防腐针筒」调和液位槽
+            var gaugeRoot = UIStyleHelper.CreateRect("PreservationSyringeGauge", transform);
+            gaugeRoot.anchorMin = new Vector2(0.5f, 1f);
+            gaugeRoot.anchorMax = new Vector2(0.5f, 1f);
+            gaugeRoot.pivot = new Vector2(0.5f, 1f);
+            gaugeRoot.anchoredPosition = new Vector2(0f, -6f);
+            gaugeRoot.sizeDelta = new Vector2(396f, 88f);
 
-            var presDot = UIStyleHelper.CreateDot("PresDot", presPill.transform, 8f, UIStyleHelper.AccentCyan);
-            presDot.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            presDot.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-            presDot.rectTransform.pivot = new Vector2(0f, 0.5f);
-            presDot.rectTransform.anchoredPosition = new Vector2(18f, 0f);
+            var syringeBox = UIStyleHelper.CreateRect("SyringeVisual", gaugeRoot);
+            syringeBox.anchorMin = new Vector2(0.5f, 1f);
+            syringeBox.anchorMax = new Vector2(0.5f, 1f);
+            syringeBox.pivot = new Vector2(0.5f, 1f);
+            syringeBox.anchoredPosition = new Vector2(0f, -2f);
+            syringeBox.sizeDelta = new Vector2(342f, 66f);
 
-            _preservationCounterText = UIStyleHelper.CreateText("PresCounter", presPill.transform, "中央调和区  0 张  ·  目标 ≥ 6 点", 17f, UIStyleHelper.AccentCyan, TextAlignmentOptions.Center, bold: false);
-            _preservationCounterText.rectTransform.anchorMin = Vector2.zero;
-            _preservationCounterText.rectTransform.anchorMax = Vector2.one;
-            _preservationCounterText.rectTransform.offsetMin = new Vector2(30f, 2f);
-            _preservationCounterText.rectTransform.offsetMax = new Vector2(-14f, -2f);
+            // 玻璃管内暗底（严格对齐实测玻璃管坐标 x=[0.303..0.807], y=[0.24..0.76]）
+            var chamberBg = UIStyleHelper.CreatePanel("ChamberBg", syringeBox, new Color(0.06f, 0.08f, 0.07f, 0.80f), addOutline: false);
+            chamberBg.rectTransform.anchorMin = new Vector2(0.304f, 0.25f);
+            chamberBg.rectTransform.anchorMax = new Vector2(0.806f, 0.75f);
+            chamberBg.rectTransform.offsetMin = Vector2.zero;
+            chamberBg.rectTransform.offsetMax = Vector2.zero;
+            chamberBg.raycastTarget = false;
 
-            // 1c. 右上轻量胶囊功能栏
+            // 动态发光防腐液位填充条
+            var fillRt = UIStyleHelper.CreateRect("SerumFill", syringeBox);
+            fillRt.anchorMin = new Vector2(0.306f, 0.27f);
+            fillRt.anchorMax = new Vector2(0.804f, 0.73f);
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            _serumFillImage = fillRt.gameObject.AddComponent<Image>();
+            _serumFillImage.sprite = ResourceLoader.LoadUISprite("ui_panel_rounded", new Vector4(28, 28, 28, 28));
+            _serumFillImage.type = Image.Type.Filled;
+            _serumFillImage.fillMethod = Image.FillMethod.Horizontal;
+            _serumFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            _serumFillImage.fillAmount = 0f;
+            _serumFillImage.color = new Color(0.50f, 0.78f, 0.44f, 0.88f);
+            _serumFillImage.raycastTarget = false;
+
+            // 顶层叠加手绘玻璃黄铜针筒外壳（透明玻璃高光与刻度线自然盖在液位上）
+            var syringeFrame = UIStyleHelper.CreateIcon("SyringeFrame", syringeBox, "ui_syringe_gauge", preserveAspect: false);
+            UIStyleHelper.StretchFull(syringeFrame.rectTransform);
+
+            // 针筒下方简洁复古文字铭牌
+            var presLblPill = UIStyleHelper.CreateBrassPill("PresCaption", gaugeRoot, 0.94f);
+            presLblPill.rectTransform.anchorMin = new Vector2(0.5f, 0f);
+            presLblPill.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            presLblPill.rectTransform.pivot = new Vector2(0.5f, 0f);
+            presLblPill.rectTransform.anchoredPosition = new Vector2(0f, 0f);
+            presLblPill.rectTransform.sizeDelta = new Vector2(288f, 26f);
+            presLblPill.raycastTarget = false;
+
+            _preservationCounterText = UIStyleHelper.CreateText("PresCounter", presLblPill.transform, "中央调和区  0 张  ·  目标 ≥ 6 点", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false);
+            UIStyleHelper.StretchFull(_preservationCounterText.rectTransform, 10f, 0f);
+
+            // 1c. 右上暗黄铜精简工具胶囊
             var toolRow = UIStyleHelper.CreateRect("TopTools", transform);
             toolRow.anchorMin = new Vector2(1f, 1f);
             toolRow.anchorMax = new Vector2(1f, 1f);
             toolRow.pivot = new Vector2(1f, 1f);
             toolRow.anchoredPosition = new Vector2(-22f, -18f);
-            toolRow.sizeDelta = new Vector2(380f, 40f);
+            toolRow.sizeDelta = new Vector2(392f, 40f);
 
             var thlg = toolRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             thlg.spacing = 8f;
@@ -132,47 +199,50 @@ namespace ColdHer.UI
             thlg.childControlWidth = false;
             thlg.childControlHeight = true;
 
-            var speedBtn = UIStyleHelper.CreatePillButton("SpeedBtn", toolRow, "速度 1x", 15f, new Color(1f, 1f, 1f, 0.92f), () => _director?.ToggleFastSpeedMode());
-            speedBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(82f, 38f);
+            var speedBtn = UIStyleHelper.CreatePillButton("SpeedBtn", toolRow, "速度 1x", 15f, Color.white, () => _director?.ToggleFastSpeedMode());
+            speedBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(84f, 38f);
             _speedBtnLabel = speedBtn.GetComponentInChildren<TMP_Text>();
 
-            var demoBtn = UIStyleHelper.CreatePillButton("DemoBtn", toolRow, "F2 透视", 15f, new Color(1f, 1f, 1f, 0.92f), () => _director?.ToggleDemoXrayMode());
+            var demoBtn = UIStyleHelper.CreatePillButton("DemoBtn", toolRow, "F2 透视", 15f, Color.white, () => _director?.ToggleDemoXrayMode());
             demoBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(96f, 38f);
             _demoBtnLabel = demoBtn.GetComponentInChildren<TMP_Text>();
             _demoBtnImage = demoBtn.GetComponent<Image>();
 
-            var rulesBtn = UIStyleHelper.CreatePillButton("RulesBtn", toolRow, "规则速查", 15f, new Color(1f, 1f, 1f, 0.92f), () =>
+            var rulesBtn = UIStyleHelper.CreatePillButton("RulesBtn", toolRow, "档案规则", 15f, Color.white, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
-                if (_quickRulesOverlay != null) _quickRulesOverlay.SetActive(!_quickRulesOverlay.activeSelf);
+                if (_quickRulesOverlay != null)
+                {
+                    bool next = !_quickRulesOverlay.activeSelf;
+                    _quickRulesOverlay.SetActive(next);
+                    if (next) _quickRulesJuice?.PlayPopIn(0.92f);
+                }
             });
-            rulesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(90f, 38f);
+            rulesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(94f, 38f);
 
-            var menuBtn = UIStyleHelper.CreatePillButton("MenuBtn", toolRow, "主菜单", 15f, UIStyleHelper.ButtonAccentWine, () => _director?.ReturnToMainMenu(), useGlassStyle: false);
-            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(78f, 38f);
+            var menuBtn = UIStyleHelper.CreatePillButton("MenuBtn", toolRow, "主菜单", 15f, UIStyleHelper.ButtonAccentWine, () => _director?.ReturnToMainMenu(), useBrassStyle: false);
+            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(80f, 38f);
 
-            // 2. 四位玩家状态悬浮铭牌（零重叠、无缺失字形方块）
+            // 2. 四席「圣莉莉旧校舍学生证」复古铭牌（零重叠、行动中自动微放大并亮起红蜡封章）
             Vector2[] seatPos =
             {
-                new Vector2(0.50f, 0.032f), // 0: 人类底部细胶囊
-                new Vector2(0.078f, 0.72f), // 1: 林浅左侧
-                new Vector2(0.50f, 0.878f), // 2: 苏砚上方（与顶栏留足安全间距）
-                new Vector2(0.922f, 0.72f)  // 3: 夏弥右侧
+                new Vector2(0.50f, 0.032f), // 0: 你（底部横向学生证条）
+                new Vector2(0.080f, 0.72f), // 1: 林浅（左）
+                new Vector2(0.50f, 0.858f), // 2: 苏砚（顶，位于防腐针筒下方留足间距）
+                new Vector2(0.920f, 0.72f)  // 3: 夏弥（右）
             };
             Vector2[] seatSizes =
             {
-                new Vector2(368f, 36f),
-                new Vector2(178f, 58f),
-                new Vector2(256f, 38f),
-                new Vector2(178f, 58f)
+                new Vector2(396f, 40f),
+                new Vector2(188f, 66f),
+                new Vector2(278f, 42f),
+                new Vector2(188f, 66f)
             };
 
             for (int p = 0; p < 4; p++)
             {
-                bool isHorizontalPill = (p == 0 || p == 2);
-                Image badge = isHorizontalPill
-                    ? UIStyleHelper.CreatePill($"SeatBadge_{p}", transform, 0.90f)
-                    : UIStyleHelper.CreateGlassPanel($"SeatBadge_{p}", transform, 0.90f);
+                bool isHorizontal = (p == 0 || p == 2);
+                var badge = UIStyleHelper.CreateStudentIdBadge($"SeatBadge_{p}", transform, 0.95f);
                 badge.raycastTarget = false;
 
                 var rt = badge.rectTransform;
@@ -181,85 +251,96 @@ namespace ColdHer.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = seatSizes[p];
                 _seatBadges[p] = badge;
+                _seatBadgeRects[p] = rt;
 
-                var dot = UIStyleHelper.CreateDot("ActiveDot", rt, isHorizontalPill ? 9f : 10f, IdleDotColor);
-                dot.rectTransform.anchorMin = isHorizontalPill ? new Vector2(0f, 0.5f) : new Vector2(0f, 0.72f);
-                dot.rectTransform.anchorMax = dot.rectTransform.anchorMin;
-                dot.rectTransform.pivot = new Vector2(0f, 0.5f);
-                dot.rectTransform.anchoredPosition = new Vector2(15f, 0f);
-                _seatActiveDots[p] = dot;
+                var activeSeal = UIStyleHelper.CreateIcon("ActiveWaxSeal", rt, "ui_wax_seal");
+                activeSeal.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                activeSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                activeSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                activeSeal.rectTransform.anchoredPosition = new Vector2(18f, 0f);
+                activeSeal.rectTransform.sizeDelta = isHorizontal ? new Vector2(24f, 24f) : new Vector2(26f, 26f);
+                _seatActiveSeals[p] = activeSeal;
 
-                _seatStatusTexts[p] = UIStyleHelper.CreateText("Txt", rt, "", isHorizontalPill ? 16f : 16f, UIStyleHelper.TextPrimary, isHorizontalPill ? TextAlignmentOptions.Center : TextAlignmentOptions.Center);
+                _seatStatusTexts[p] = UIStyleHelper.CreateText("Txt", rt, "", isHorizontal ? 16f : 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
                 _seatStatusTexts[p].rectTransform.anchorMin = Vector2.zero;
                 _seatStatusTexts[p].rectTransform.anchorMax = Vector2.one;
-                _seatStatusTexts[p].rectTransform.offsetMin = new Vector2(26f, 3f);
-                _seatStatusTexts[p].rectTransform.offsetMax = new Vector2(-12f, -3f);
+                _seatStatusTexts[p].rectTransform.offsetMin = new Vector2(34f, 4f);
+                _seatStatusTexts[p].rectTransform.offsetMax = new Vector2(-12f, -4f);
             }
 
-            // 3. 选中手牌后的悬浮行动坞（上移至 Y=0.425，与下方 4 张手牌完全零重叠！）
-            var actionPanel = UIStyleHelper.CreateGlassPanel("ActionChoiceBar", transform, 0.96f);
+            // 3. 选牌后的「三枚主题复古印章行动坞」（眼眸 / 药瓶 / 血手掌，悬停联动 3D 桌面区域光圈！）
+            var actionPanel = UIStyleHelper.CreateSmokedPanel("ActionChoiceBar", transform, 0.97f);
             var art = actionPanel.rectTransform;
-            art.anchorMin = new Vector2(0.5f, 0.425f);
-            art.anchorMax = new Vector2(0.5f, 0.425f);
+            art.anchorMin = new Vector2(0.5f, 0.445f);
+            art.anchorMax = new Vector2(0.5f, 0.445f);
             art.pivot = new Vector2(0.5f, 0.5f);
-            art.sizeDelta = new Vector2(616f, 108f);
+            art.sizeDelta = new Vector2(632f, 166f);
+            _actionBarJuice = art.gameObject.AddComponent<UIMotionJuice>();
+            _actionBarJuice.HoverScale = 1f;
 
-            _actionBarTitle = UIStyleHelper.CreateText("Title", art, "已选择手牌", 17f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            _actionBarTitle.rectTransform.anchorMin = new Vector2(0.03f, 0.66f);
-            _actionBarTitle.rectTransform.anchorMax = new Vector2(0.97f, 0.94f);
+            _actionBarTitle = UIStyleHelper.CreateText("Title", art, "请盖下行动印章", 18f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _actionBarTitle.rectTransform.anchorMin = new Vector2(0.04f, 0.76f);
+            _actionBarTitle.rectTransform.anchorMax = new Vector2(0.96f, 0.95f);
             _actionBarTitle.rectTransform.offsetMin = Vector2.zero;
             _actionBarTitle.rectTransform.offsetMax = Vector2.zero;
 
-            var btnRow = UIStyleHelper.CreateRect("Buttons", art);
-            btnRow.anchorMin = new Vector2(0.025f, 0.10f);
-            btnRow.anchorMax = new Vector2(0.975f, 0.63f);
+            var btnRow = UIStyleHelper.CreateRect("SealButtons", art);
+            btnRow.anchorMin = new Vector2(0.04f, 0.08f);
+            btnRow.anchorMax = new Vector2(0.96f, 0.74f);
             btnRow.offsetMin = Vector2.zero;
             btnRow.offsetMax = Vector2.zero;
             var ahlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            ahlg.spacing = 12f;
+            ahlg.spacing = 16f;
+            ahlg.childAlignment = TextAnchor.MiddleCenter;
             ahlg.childControlWidth = true;
             ahlg.childControlHeight = true;
 
-            _btnFaceUp = UIStyleHelper.CreateAccentActionButton(
-                "BtnFaceUp", btnRow, "正面打出", "发动角色技能",
-                UIStyleHelper.ButtonAccentBlue, UIStyleHelper.AccentCyan,
-                () => _director?.OnHumanChooseFaceUp());
+            _btnFaceUp = UIStyleHelper.CreateActionSealButton(
+                "BtnFaceUp", btnRow, "ui_stamp_eye", "正面打出", "发动角色技能",
+                UIStyleHelper.AccentCyan,
+                () => _director?.OnHumanChooseFaceUp(),
+                hovered => _director?.PreviewActionZoneHover(hovered ? 1 : 0),
+                restTiltDeg: -1.6f);
 
-            _btnPreservation = UIStyleHelper.CreateAccentActionButton(
-                "BtnPreservation", btnRow, "放入调和区", "扣置计入调和点数",
-                UIStyleHelper.ButtonAccentJade, UIStyleHelper.AccentEmerald,
-                () => _director?.OnHumanChoosePreservation());
+            _btnPreservation = UIStyleHelper.CreateActionSealButton(
+                "BtnPreservation", btnRow, "ui_stamp_vial", "注入调和区", "扣置计入调和点数",
+                UIStyleHelper.AccentEmerald,
+                () => _director?.OnHumanChoosePreservation(),
+                hovered => _director?.PreviewActionZoneHover(hovered ? 2 : 0),
+                restTiltDeg: 0f);
 
-            _btnDoubt = UIStyleHelper.CreateAccentActionButton(
-                "BtnDoubt", btnRow, "怀疑他人", "扣置到对手面前",
-                UIStyleHelper.ButtonAccentWine, UIStyleHelper.AccentCrimson,
-                () => _director?.OnHumanChooseDoubtMode());
+            _btnDoubt = UIStyleHelper.CreateActionSealButton(
+                "BtnDoubt", btnRow, "ui_stamp_doubt", "盖章怀疑", "扣置指控对手",
+                new Color(0.92f, 0.44f, 0.42f, 1f),
+                () => _director?.OnHumanChooseDoubtMode(),
+                hovered => _director?.PreviewActionZoneHover(hovered ? 3 : 0),
+                restTiltDeg: 1.6f);
 
             _actionBarRoot = actionPanel.gameObject;
             _actionBarRoot.SetActive(false);
 
-            // 4. 右侧高清实体卡面放大检视窗（大图直观展示复古手掌印与羊皮纸卡面，无需缩小重绘）
-            var insp = UIStyleHelper.CreateGlassPanel("CardInspectorPanel", transform, 0.95f);
+            // 4. 右侧高清实体卡面放大检视框（熏黑羊皮纸 + 暗铜铆钉）
+            var insp = UIStyleHelper.CreateSmokedPanel("CardInspectorPanel", transform, 0.96f);
             var irt = insp.rectTransform;
             irt.anchorMin = new Vector2(1f, 0.5f);
             irt.anchorMax = new Vector2(1f, 0.5f);
             irt.pivot = new Vector2(1f, 0.5f);
             irt.anchoredPosition = new Vector2(-18f, -18f);
-            irt.sizeDelta = new Vector2(392f, 650f);
+            irt.sizeDelta = new Vector2(394f, 654f);
             insp.raycastTarget = false;
 
-            var stripe = UIStyleHelper.CreateTintedPill("Stripe", irt, UIStyleHelper.AccentCyan);
+            var stripe = UIStyleHelper.CreateTintedPill("Stripe", irt, UIStyleHelper.AccentGold);
             stripe.rectTransform.anchorMin = new Vector2(0.24f, 1f);
             stripe.rectTransform.anchorMax = new Vector2(0.76f, 1f);
             stripe.rectTransform.pivot = new Vector2(0.5f, 1f);
-            stripe.rectTransform.anchoredPosition = new Vector2(0f, -7f);
+            stripe.rectTransform.anchoredPosition = new Vector2(0f, -8f);
             stripe.rectTransform.sizeDelta = new Vector2(0f, 3.5f);
             stripe.raycastTarget = false;
             _inspectorFactionStripe = stripe;
 
-            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 20f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
+            _inspectorTitle = UIStyleHelper.CreateText("Name", irt, "", 20f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             _inspectorTitle.rectTransform.anchorMin = new Vector2(0.05f, 0.915f);
-            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.95f, 0.975f);
+            _inspectorTitle.rectTransform.anchorMax = new Vector2(0.95f, 0.972f);
             _inspectorTitle.rectTransform.offsetMin = Vector2.zero;
             _inspectorTitle.rectTransform.offsetMax = Vector2.zero;
 
@@ -272,121 +353,127 @@ namespace ColdHer.UI
             _inspectorArt.preserveAspect = true;
             _inspectorArt.raycastTarget = false;
 
-            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 15f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center);
+            _inspectorMeta = UIStyleHelper.CreateText("Meta", irt, "", 14.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center);
             _inspectorMeta.rectTransform.anchorMin = new Vector2(0.05f, 0.020f);
             _inspectorMeta.rectTransform.anchorMax = new Vector2(0.95f, 0.080f);
             _inspectorMeta.rectTransform.offsetMin = Vector2.zero;
             _inspectorMeta.rectTransform.offsetMax = Vector2.zero;
 
-            // 未知暗牌提示文本（仅悬停未探明暗牌时显示）
-            _inspectorAbility = UIStyleHelper.CreateText("Ability", irt, "", 16f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
-            _inspectorAbility.rectTransform.anchorMin = new Vector2(0.08f, 0.14f);
-            _inspectorAbility.rectTransform.anchorMax = new Vector2(0.92f, 0.34f);
-            _inspectorAbility.rectTransform.offsetMin = Vector2.zero;
-            _inspectorAbility.rectTransform.offsetMax = Vector2.zero;
-            _inspectorAbility.gameObject.SetActive(false);
-
-            _inspectorVictory = null;
-
             _inspectorRoot = insp.gameObject;
             _inspectorRoot.SetActive(false);
 
-            // 5. 居中电影感丝带技能横幅（两端渐隐，零方框感）
-            var banner = UIStyleHelper.CreateScrim("SkillBanner", transform, "ui_banner_fade", Color.white, raycastTarget: false);
+            // 5. 居中哥特暗红卷轴丝带技能播报横幅
+            var banner = UIStyleHelper.CreateIcon("SkillBanner", transform, "ui_ribbon_scroll", preserveAspect: false, raycastTarget: false);
             var brt = banner.rectTransform;
-            brt.anchorMin = new Vector2(0.14f, 0.47f);
-            brt.anchorMax = new Vector2(0.86f, 0.56f);
-            brt.offsetMin = Vector2.zero;
-            brt.offsetMax = Vector2.zero;
-            _skillBannerText = UIStyleHelper.CreateText("BannerTxt", brt, "", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            UIStyleHelper.StretchFull(_skillBannerText.rectTransform, 32f, 8f);
+            brt.anchorMin = new Vector2(0.5f, 0.52f);
+            brt.anchorMax = new Vector2(0.5f, 0.52f);
+            brt.pivot = new Vector2(0.5f, 0.5f);
+            brt.sizeDelta = new Vector2(880f, 154f);
+            _skillBannerJuice = brt.gameObject.AddComponent<UIMotionJuice>();
+            _skillBannerJuice.HoverScale = 1f;
+
+            _skillBannerText = UIStyleHelper.CreateText("BannerTxt", brt, "", 26f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _skillBannerText.rectTransform.anchorMin = new Vector2(0.14f, 0.16f);
+            _skillBannerText.rectTransform.anchorMax = new Vector2(0.86f, 0.84f);
+            _skillBannerText.rectTransform.offsetMin = Vector2.zero;
+            _skillBannerText.rectTransform.offsetMax = Vector2.zero;
             _skillBannerRoot = banner.gameObject;
             _skillBannerRoot.SetActive(false);
 
-            // 6. 轻量悬浮引导胶囊（位于苏砚铭牌下方，互不遮挡）
-            var toast = UIStyleHelper.CreatePill("ToastBar", transform, 0.94f);
+            // 6. 轻量暗铜悬浮引导条（位于苏砚铭牌下方，互不打架）
+            var toast = UIStyleHelper.CreateBrassPill("ToastBar", transform, 0.95f);
             var trt = toast.rectTransform;
-            trt.anchorMin = new Vector2(0.5f, 0.812f);
-            trt.anchorMax = new Vector2(0.5f, 0.812f);
+            trt.anchorMin = new Vector2(0.5f, 0.790f);
+            trt.anchorMax = new Vector2(0.5f, 0.790f);
             trt.pivot = new Vector2(0.5f, 0.5f);
-            trt.sizeDelta = new Vector2(560f, 38f);
+            trt.sizeDelta = new Vector2(568f, 38f);
             toast.raycastTarget = false;
-            _toastText = UIStyleHelper.CreateText("ToastTxt", trt, "", 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
+            _toastText = UIStyleHelper.CreateText("ToastTxt", trt, "", 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
             UIStyleHelper.StretchFull(_toastText.rectTransform, 20f, 2f);
             _toastRoot = toast.gameObject;
             _toastRoot.SetActive(false);
 
-            // 7. 终局演出一键跳过胶囊按钮（不使用缺失 ▶ 字形）
-            var skipBtn = UIStyleHelper.CreatePillButton("SkipEndgameBtn", transform, "跳过翻牌动画 >>", 17f, new Color(0.32f, 0.25f, 0.14f, 0.94f), () => _director?.RequestSkipEndgameAnimation(), useGlassStyle: false);
+            // 7. 终局跳过按钮
+            var skipBtn = UIStyleHelper.CreatePillButton("SkipEndgameBtn", transform, "跳过揭示动画 >>", 17f, new Color(0.42f, 0.28f, 0.14f, 0.96f), () => _director?.RequestSkipEndgameAnimation(), useBrassStyle: false);
             var srt = skipBtn.GetComponent<RectTransform>();
             srt.anchorMin = new Vector2(1f, 0f);
             srt.anchorMax = new Vector2(1f, 0f);
             srt.pivot = new Vector2(1f, 0f);
             srt.anchoredPosition = new Vector2(-24f, 24f);
-            srt.sizeDelta = new Vector2(204f, 44f);
+            srt.sizeDelta = new Vector2(210f, 44f);
             _skipEndgameBtnRoot = skipBtn.gameObject;
             _skipEndgameBtnRoot.SetActive(false);
 
-            // 8. 一页式规则与优先度速查弹窗
+            // 8. 泛黄一页式规则档案夹
             BuildQuickRulesOverlay();
         }
 
         private void BuildQuickRulesOverlay()
         {
-            var bg = UIStyleHelper.CreatePanel("QuickRulesOverlay", transform, new Color(0.015f, 0.02f, 0.035f, 0.78f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("QuickRulesOverlay", transform, new Color(0.03f, 0.022f, 0.018f, 0.78f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
             _quickRulesOverlay = bg.gameObject;
 
-            var win = UIStyleHelper.CreateGlassPanel("RulesWindow", bg.transform, 0.97f).rectTransform;
+            var win = UIStyleHelper.CreateDossierPage("RulesWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(960f, 620f);
+            win.sizeDelta = new Vector2(960f, 634f);
+            _quickRulesJuice = win.gameObject.AddComponent<UIMotionJuice>();
+            _quickRulesJuice.HoverScale = 1f;
 
-            var title = UIStyleHelper.CreateText("Title", win, "《冰冷的她醒来之前》一页式规则速查（4 人局）", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            title.rectTransform.anchorMin = new Vector2(0.05f, 0.88f);
-            title.rectTransform.anchorMax = new Vector2(0.95f, 0.95f);
+            var seal = UIStyleHelper.CreateIcon("RulesSeal", win, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-24f, -18f);
+            seal.rectTransform.sizeDelta = new Vector2(68f, 68f);
+
+            var title = UIStyleHelper.CreateText("Title", win, "《冰冷的她醒来之前》调查守则与胜负优先链", 27f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            title.rectTransform.anchorMin = new Vector2(0.06f, 0.88f);
+            title.rectTransform.anchorMax = new Vector2(0.90f, 0.955f);
             title.rectTransform.offsetMin = Vector2.zero;
             title.rectTransform.offsetMax = Vector2.zero;
 
-            var div = UIStyleHelper.CreateGoldDivider("RulesDiv", win, 0.65f);
-            div.rectTransform.anchorMin = new Vector2(0.18f, 0.865f);
-            div.rectTransform.anchorMax = new Vector2(0.82f, 0.870f);
-            div.rectTransform.offsetMin = Vector2.zero;
-            div.rectTransform.offsetMax = Vector2.zero;
+            var ruleLine = UIStyleHelper.CreatePanel("RulesLine", win, new Color(0.58f, 0.14f, 0.13f, 0.52f), addOutline: false);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.865f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.869f);
+            ruleLine.rectTransform.offsetMin = Vector2.zero;
+            ruleLine.rectTransform.offsetMax = Vector2.zero;
+            ruleLine.raycastTarget = false;
 
             string rulesText =
-                "<b><color=#74C8DC>【核心目标】</color></b>\n" +
+                "<b><color=#94211D>【核心流程】</color></b>\n" +
                 "· 开局每人 4 张手牌，持有<b>【学生会长】</b>者先手；<b>最终留在手中的最后 1 张底牌</b>决定你的真实身份！\n" +
-                "· 每回合选择 1 张非【犯人】手牌三选一：<b>正面发动技能</b> / <b>扣置入调和区</b> / <b>扣置给他人当怀疑牌</b>。\n" +
-                "· 当全员手牌均仅剩 1 张时立刻终局结算。\n\n" +
-                "<b><color=#74C8DC>【终局双指标】</color></b>\n" +
-                "· <b>调和成功</b>：中央调和区卡牌点数之和 <b>≥ 6</b>（< 6 则为调和失败）。\n" +
+                "· 每回合选 1 张非【犯人】手牌盖下三枚行动印章之一：<b>正面发动技能</b> / <b>注入调和区</b> / <b>盖章怀疑他人</b>。\n" +
+                "· 当全员手牌均仅剩 1 张时立刻进入终局结案。\n\n" +
+                "<b><color=#24506B>【终局双指标】</color></b>\n" +
+                "· <b>调和成功</b>：中央调和区卡牌手掌点数之和 <b>≥ 6</b>（< 6 则为调和失败）。\n" +
                 "· <b>被监禁</b>：面前怀疑牌点数之和<b>唯一最高且 > 0</b> 的玩家被监禁（平票或全 ≤ 0 则无人被监禁）。\n\n" +
-                "<b><color=#DFC086>【胜负优先顺序（1 → 5，命中高优先级即停止）】</color></b>\n" +
+                "<b><color=#94211D>【胜负优先顺序（1 → 5，命中高优先级即停止）】</color></b>\n" +
                 "  <b>优先 1 · 外星人 (-1)</b>：自己被监禁即独胜。\n" +
                 "  <b>优先 2 · 感染者 (0)</b>：调和失败即独胜。\n" +
                 "  <b>优先 3 · 犯人 (0) & 共犯 (0)</b>：犯人未被监禁则犯人（及共犯）胜。\n" +
                 "  <b>优先 4 · 学生阵营 (1~3)</b>：调和成功则所有学生共同获胜。\n" +
                 "  <b>优先 5 · 归宅部 (0)</b>：上述 1~4 均无人获胜则独胜。\n\n" +
-                "<color=#9AA6BA>提示：悬停任意牌可右侧放大检视；查验过的暗牌自动标注「已知」；按 F2 可开启答辩演示透视视角。</color>";
+                "<color=#5C4B3B>提示：悬停任意牌可右侧放大检视；已查验暗牌自动标注「已知」；左下皮面手账本可随时翻阅行动日志。</color>";
 
-            var body = UIStyleHelper.CreateText("Body", win, rulesText, 19f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            body.rectTransform.anchorMin = new Vector2(0.06f, 0.16f);
-            body.rectTransform.anchorMax = new Vector2(0.94f, 0.84f);
+            var body = UIStyleHelper.CreateText("Body", win, rulesText, 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
+            body.rectTransform.anchorMin = new Vector2(0.06f, 0.155f);
+            body.rectTransform.anchorMax = new Vector2(0.94f, 0.845f);
             body.rectTransform.offsetMin = Vector2.zero;
             body.rectTransform.offsetMax = Vector2.zero;
 
-            var closeBtn = UIStyleHelper.CreatePillButton("CloseRulesBtn", win, "我知道了", 18f, new Color(1f, 1f, 1f, 0.95f), () =>
+            var closeBtn = UIStyleHelper.CreatePillButton("CloseRulesBtn", win, "合上守则档案", 18f, Color.white, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _quickRulesOverlay.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.045f);
-            crt.anchorMax = new Vector2(0.5f, 0.045f);
+            crt.anchorMin = new Vector2(0.5f, 0.042f);
+            crt.anchorMax = new Vector2(0.5f, 0.042f);
             crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(200f, 44f);
+            crt.sizeDelta = new Vector2(214f, 44f);
 
             _quickRulesOverlay.SetActive(false);
         }
@@ -396,45 +483,53 @@ namespace ColdHer.UI
             if (state == null) return;
             var currentSeat = state.Players[state.CurrentTurnPlayerId];
             bool isHumanTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == 0;
+            _activeTurnSeat = state.Phase == GamePhase.InProgress ? state.CurrentTurnPlayerId : -1;
 
             _turnStatusText.text = state.Phase == GamePhase.Endgame
-                ? "终局揭示阶段"
+                ? "终局结案揭示"
                 : $"第 {state.TurnCount + 1} 回合  ·  {currentSeat.SeatName} 行动";
-            if (_turnStatusDot != null)
+            if (_turnWaxSeal != null)
             {
-                _turnStatusDot.color = isHumanTurn ? UIStyleHelper.AccentCyan : UIStyleHelper.AccentGold;
+                _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
             }
 
-            _preservationCounterText.text = $"中央调和区  {state.PreservationZone.Count} 张  ·  目标 ≥ {state.PreservationThreshold} 点";
+            // 更新防腐玻璃针筒液位与提示文案（4人局通常 3~5 张左右达到调和阈值）
+            int presCount = state.PreservationZone.Count;
+            _targetSerumFill = presCount == 0 ? 0.04f : Mathf.Clamp01(0.14f + presCount * 0.19f);
+            _preservationCounterText.text = $"中央调和区  {presCount} 张  ·  目标 ≥ {state.PreservationThreshold} 点";
 
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
                 var seat = state.Players[p];
-                bool isTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == p;
+                bool isTurn = _activeTurnSeat == p;
 
-                if (_seatActiveDots[p] != null)
+                if (_seatActiveSeals[p] != null)
                 {
-                    _seatActiveDots[p].color = isTurn ? UIStyleHelper.AccentGold : IdleDotColor;
+                    _seatActiveSeals[p].color = isTurn ? Color.white : new Color(0.55f, 0.45f, 0.40f, 0.28f);
                 }
                 if (_seatBadges[p] != null)
                 {
                     _seatBadges[p].color = isTurn
-                        ? new Color(1f, 0.98f, 0.92f, 0.98f)
-                        : new Color(0.88f, 0.90f, 0.95f, 0.82f);
+                        ? new Color(1.10f, 1.04f, 0.94f, 0.99f)
+                        : new Color(0.92f, 0.90f, 0.87f, 0.86f);
                 }
 
-                string nameColor = isTurn ? "#DFC086" : "#F2EEE4";
+                string nameColor = isTurn ? "#E5C687" : "#F2E9D8";
+                string doubtStr = seat.DoubtCards.Count > 0
+                    ? $"<color=#E06C68>怀疑 {seat.DoubtCards.Count}</color>"
+                    : "怀疑 0";
+
                 if (p == 0)
                 {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>你</color></b>   <color=#9FA9BB>手牌 {seat.Hand.Count}  ·  正面 {seat.FaceUpCards.Count}  ·  怀疑 {seat.DoubtCards.Count}</color>";
+                    _seatStatusTexts[p].text = $"<b><color={nameColor}>你</color></b>   <color=#BEB29E>手牌 {seat.Hand.Count}  ·  正面 {seat.FaceUpCards.Count}  ·</color>  {doubtStr}";
                 }
                 else if (p == 2)
                 {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>   <color=#9FA9BB>手牌 {seat.Hand.Count} · 怀疑 {seat.DoubtCards.Count}</color>";
+                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>   <color=#BEB29E>手牌 {seat.Hand.Count} ·</color> {doubtStr}";
                 }
                 else
                 {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>\n<size=14><color=#9FA9BB>手牌 {seat.Hand.Count} · 怀疑 {seat.DoubtCards.Count}</color></size>";
+                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>\n<size=14><color=#BEB29E>手牌 {seat.Hand.Count} ·</color> {doubtStr}</size>";
                 }
             }
         }
@@ -453,7 +548,7 @@ namespace ColdHer.UI
             }
             if (_demoBtnImage != null)
             {
-                _demoBtnImage.color = active ? new Color(1f, 0.92f, 1f, 0.98f) : new Color(1f, 1f, 1f, 0.92f);
+                _demoBtnImage.color = active ? new Color(1.15f, 0.96f, 1.12f, 1f) : Color.white;
             }
         }
 
@@ -461,12 +556,13 @@ namespace ColdHer.UI
         {
             var spec = CardSpec.Get(cardType);
             _actionBarTitle.text = canPlay
-                ? $"已选中【{spec.DisplayName} · 点数 {spec.Value}】  请选择行动方式"
-                : "【犯人】不可被主动打出，只能通过技能交换或传递";
+                ? $"已选中【{spec.DisplayName} · 手掌 {spec.Value} 点】  请盖下行动印章"
+                : "【犯人】不可主动打出，仅能通过技能交换或传递";
             _btnFaceUp.interactable = canPlay;
             _btnPreservation.interactable = canPlay;
             _btnDoubt.interactable = canPlay;
             _actionBarRoot.SetActive(true);
+            _actionBarJuice?.PlayPopIn(0.88f);
         }
 
         public void HideActionChoiceBar()
@@ -480,10 +576,8 @@ namespace ColdHer.UI
             _inspectorRoot.SetActive(true);
             _inspectorArt.sprite = ResourceLoader.LoadCardSprite(cardType);
             _inspectorFactionStripe.color = CardDefinitionSO.GetDefaultFactionColor(spec.Faction);
-            _inspectorTitle.text = isFromMemory ? $"{spec.DisplayName}  ·  记忆中的暗牌" : $"{spec.DisplayName}";
+            _inspectorTitle.text = isFromMemory ? $"{spec.DisplayName}  ·  记忆中的暗牌" : spec.DisplayName;
             _inspectorMeta.text = $"手掌点数 {spec.Value}   ·   优先顺序 {spec.VictoryPriority}   ·   {spec.VictoryRule}";
-            if (_inspectorAbility != null) _inspectorAbility.gameObject.SetActive(false);
-            if (_inspectorVictory != null) _inspectorVictory.text = spec.VictoryRule;
         }
 
         public void ShowUnknownCardInspector(CardZone zone)
@@ -492,9 +586,9 @@ namespace ColdHer.UI
             _inspectorArt.sprite = ResourceLoader.LoadCardBackSprite();
             _inspectorFactionStripe.color = UIStyleHelper.AccentGold;
             _inspectorTitle.text = "未知暗牌";
-            _inspectorMeta.text = zone == CardZone.Preservation ? "中央调和区 · 查验后自动标注已知" : (zone == CardZone.Doubt ? "怀疑区 · 查验后自动标注已知" : "对手手牌 · 可用风纪委员查验");
-            if (_inspectorAbility != null) _inspectorAbility.gameObject.SetActive(false);
-            if (_inspectorVictory != null) _inspectorVictory.text = "查验后将自动标注「已知」";
+            _inspectorMeta.text = zone == CardZone.Preservation
+                ? "中央调和区 · 图书委员可查验"
+                : (zone == CardZone.Doubt ? "怀疑区 · 终局计入怀疑点数" : "对手手牌 · 风纪委员可查验");
         }
 
         public void HideCardInspector()
@@ -507,6 +601,7 @@ namespace ColdHer.UI
             _skillBannerText.text = message;
             _skillBannerRoot.SetActive(true);
             _skillBannerRoot.transform.SetAsLastSibling();
+            _skillBannerJuice?.PlayPopIn(0.84f);
         }
 
         public void HideSkillBanner()

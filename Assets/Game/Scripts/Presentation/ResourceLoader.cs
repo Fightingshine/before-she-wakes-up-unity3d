@@ -21,6 +21,8 @@ namespace ColdHer.Presentation
         private static GameConfigSO _cachedConfig;
         private static CardCatalogSO _cachedCatalog;
         private static TMP_FontAsset _cachedChineseFont;
+        private static TMP_FontAsset _cachedSerifFont;
+        private static TMP_FontAsset _cachedSerifFont;
 
         public static GameConfigSO LoadGameConfig()
         {
@@ -57,6 +59,32 @@ namespace ColdHer.Presentation
                 _cachedChineseFont = Resources.Load<TMP_FontAsset>("Fonts/ChineseTMPFont");
             }
             return _cachedChineseFont;
+        }
+
+        /// <summary>
+        /// 加载华文中宋（STZHONGS）展示型衬线字体，用于标题、印章、横幅、学生证与档案大标；
+        /// 若尚未装配则安全回退至常规中文字体。
+        /// </summary>
+        public static TMP_FontAsset LoadChineseSerifFont()
+        {
+            if (_cachedSerifFont == null)
+            {
+                _cachedSerifFont = Resources.Load<TMP_FontAsset>("Fonts/ChineseSerifTMPFont");
+            }
+            return _cachedSerifFont != null ? _cachedSerifFont : LoadChineseFont();
+        }
+
+        /// <summary>
+        /// 加载华文中宋（STZHONGS）展示型衬线字体，用于标题、印章、横幅、学生证与档案大标；
+        /// 若尚未装配则安全回退至常规中文字体。
+        /// </summary>
+        public static TMP_FontAsset LoadChineseSerifFont()
+        {
+            if (_cachedSerifFont == null)
+            {
+                _cachedSerifFont = Resources.Load<TMP_FontAsset>("Fonts/ChineseSerifTMPFont");
+            }
+            return _cachedSerifFont != null ? _cachedSerifFont : LoadChineseFont();
         }
 
         public static GameObject LoadCardViewPrefab()

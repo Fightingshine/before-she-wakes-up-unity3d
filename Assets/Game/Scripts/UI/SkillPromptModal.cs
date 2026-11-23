@@ -10,11 +10,12 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 统一承接全部 13 种角色技能的人机交互弹窗（现代圆角黑曜石毛玻璃风格，无生硬方框描边）。
+    /// 统一承接全部 13 种角色技能的人机交互弹窗（第二层泛黄牛皮纸「机密查验案卷」风格）。
     /// </summary>
     public class SkillPromptModal : MonoBehaviour
     {
         private GameObject _backdrop;
+        private UIMotionJuice _windowJuice;
         private TMP_Text _titleText;
         private TMP_Text _bodyText;
         private Transform _contentContainer;
@@ -28,37 +29,47 @@ namespace ColdHer.UI
 
         private void BuildModalUI()
         {
-            var bgImg = UIStyleHelper.CreatePanel("SkillModalBackdrop", transform, new Color(0.015f, 0.02f, 0.035f, 0.74f), addOutline: false);
+            var bgImg = UIStyleHelper.CreatePanel("SkillModalBackdrop", transform, new Color(0.03f, 0.022f, 0.018f, 0.76f), addOutline: false);
             UIStyleHelper.StretchFull(bgImg.rectTransform);
             _backdrop = bgImg.gameObject;
 
-            var card = UIStyleHelper.CreateGlassPanel("ModalWindow", _backdrop.transform, 0.97f).rectTransform;
+            var card = UIStyleHelper.CreateDossierPage("ModalWindow", _backdrop.transform, 0.99f).rectTransform;
             card.anchorMin = new Vector2(0.5f, 0.5f);
             card.anchorMax = new Vector2(0.5f, 0.5f);
             card.pivot = new Vector2(0.5f, 0.5f);
-            card.sizeDelta = new Vector2(1060f, 576f);
+            card.sizeDelta = new Vector2(1080f, 596f);
+            _windowJuice = card.gameObject.AddComponent<UIMotionJuice>();
+            _windowJuice.HoverScale = 1f;
 
-            _titleText = UIStyleHelper.CreateText("Title", card, "技能交互", 28f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true);
-            _titleText.rectTransform.anchorMin = new Vector2(0.04f, 0.87f);
-            _titleText.rectTransform.anchorMax = new Vector2(0.96f, 0.96f);
+            var seal = UIStyleHelper.CreateIcon("CaseSeal", card, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-24f, -18f);
+            seal.rectTransform.sizeDelta = new Vector2(70f, 70f);
+
+            _titleText = UIStyleHelper.CreateText("Title", card, "机密技能查验", 28f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _titleText.rectTransform.anchorMin = new Vector2(0.06f, 0.875f);
+            _titleText.rectTransform.anchorMax = new Vector2(0.90f, 0.955f);
             _titleText.rectTransform.offsetMin = Vector2.zero;
             _titleText.rectTransform.offsetMax = Vector2.zero;
 
-            var div = UIStyleHelper.CreateGoldDivider("ModalDiv", card, 0.65f);
-            div.rectTransform.anchorMin = new Vector2(0.20f, 0.855f);
-            div.rectTransform.anchorMax = new Vector2(0.80f, 0.860f);
-            div.rectTransform.offsetMin = Vector2.zero;
-            div.rectTransform.offsetMax = Vector2.zero;
+            var ruleLine = UIStyleHelper.CreatePanel("ModalRule", card, new Color(0.58f, 0.14f, 0.13f, 0.52f), addOutline: false);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.860f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.864f);
+            ruleLine.rectTransform.offsetMin = Vector2.zero;
+            ruleLine.rectTransform.offsetMax = Vector2.zero;
+            ruleLine.raycastTarget = false;
 
-            _bodyText = UIStyleHelper.CreateText("Body", card, "", 20f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
-            _bodyText.rectTransform.anchorMin = new Vector2(0.05f, 0.72f);
-            _bodyText.rectTransform.anchorMax = new Vector2(0.95f, 0.845f);
+            _bodyText = UIStyleHelper.CreateText("Body", card, "", 19.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center);
+            _bodyText.rectTransform.anchorMin = new Vector2(0.06f, 0.725f);
+            _bodyText.rectTransform.anchorMax = new Vector2(0.94f, 0.848f);
             _bodyText.rectTransform.offsetMin = Vector2.zero;
             _bodyText.rectTransform.offsetMax = Vector2.zero;
 
             var contentRt = UIStyleHelper.CreateRect("ContentRow", card);
             contentRt.anchorMin = new Vector2(0.04f, 0.18f);
-            contentRt.anchorMax = new Vector2(0.96f, 0.70f);
+            contentRt.anchorMax = new Vector2(0.96f, 0.71f);
             contentRt.offsetMin = Vector2.zero;
             contentRt.offsetMax = Vector2.zero;
 
@@ -91,20 +102,20 @@ namespace ColdHer.UI
 
         public void ShowSelectTarget(GameState state, string prompt, List<int> candidates, Action<int> onChosen)
         {
-            Prepare("选择目标玩家", prompt);
+            Prepare("指定调查对象", prompt);
 
             for (int i = 0; i < candidates.Count; i++)
             {
                 int pid = candidates[i];
                 var seat = state.Players[pid];
-                string label = $"{seat.SeatName}\n<size=16><color=#A4AEC0>手牌 {seat.Hand.Count} 张 · 怀疑 {seat.DoubtCards.Count} 张</color></size>";
+                string label = $"{seat.SeatName}\n<size=15><color=#D2C5AE>手牌 {seat.Hand.Count} 张 · 怀疑 {seat.DoubtCards.Count} 张</color></size>";
                 var btn = UIStyleHelper.CreateButton($"Target_{pid}", _contentContainer, label, 22f, UIStyleHelper.ButtonNormal, () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
                     Hide();
                     onChosen?.Invoke(pid);
                 });
-                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(256f, 136f);
+                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(258f, 136f);
             }
         }
 
@@ -127,7 +138,7 @@ namespace ColdHer.UI
                 CreateVisualCardButton(
                     card.Type,
                     showFront: true,
-                    subtitle: $"点数 {card.Value}",
+                    subtitle: $"手掌 {card.Value} 点",
                     onClick: () =>
                     {
                         AudioManager.EnsureInstance().PlayUiClick();
@@ -200,24 +211,24 @@ namespace ColdHer.UI
         public void ShowAlienBluffPrompt(string topStudentUserName, Action<bool> onChosen)
         {
             Prepare(
-                "【外星人】被动触发 · 是否伪装犯人？",
-                $"{topStudentUserName} 发动了【优等生】正在秘密查凶！\n你当前持有【外星人】（被监禁即可优先 1 获胜），是否假装【犯人】向对方秘密回应？");
+                "【外星人】秘密伪装抉择",
+                $"{topStudentUserName} 发动了【优等生】正在秘密查凶！\n你当前持有【外星人】（被监禁即可优先 1 获胜），是否伪装成【犯人】向对方秘密回应？");
 
-            var yesBtn = UIStyleHelper.CreateButton("BluffYes", _contentContainer, "伪装为犯人回应\n<size=16><color=#D5C6E8>吸引众人怀疑并将自己监禁</color></size>", 21f, UIStyleHelper.ButtonAccentViolet, () =>
+            var yesBtn = UIStyleHelper.CreateButton("BluffYes", _contentContainer, "伪装为犯人回应\n<size=15><color=#E8C9C6>吸引众人怀疑并将自己监禁</color></size>", 21f, UIStyleHelper.ButtonAccentWine, () =>
             {
                 AudioManager.EnsureInstance().PlayHeartbeat();
                 Hide();
                 onChosen?.Invoke(true);
             });
-            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(370f, 136f);
+            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(376f, 136f);
 
-            var noBtn = UIStyleHelper.CreateButton("BluffNo", _contentContainer, "保持沉默不回应\n<size=16><color=#A4AEC0>隐藏自己，不暴露外星人迹象</color></size>", 21f, UIStyleHelper.ButtonNormal, () =>
+            var noBtn = UIStyleHelper.CreateButton("BluffNo", _contentContainer, "保持沉默不回应\n<size=15><color=#D2C5AE>按兵不动，隐藏外星人身份</color></size>", 21f, UIStyleHelper.ButtonNormal, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 Hide();
                 onChosen?.Invoke(false);
             });
-            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(370f, 136f);
+            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(376f, 136f);
         }
 
         public void ShowPrivateReveal(PrivateRevealInfo info, Action onAcknowledged)
@@ -230,11 +241,11 @@ namespace ColdHer.UI
                 for (int i = 0; i < count; i++)
                 {
                     var card = info.RevealedCards[i];
-                    CreateVisualCardButton(card.Type, showFront: true, subtitle: $"点数 {card.Value} · P{card.VictoryPriority}", onClick: null);
+                    CreateVisualCardButton(card.Type, showFront: true, subtitle: $"手掌 {card.Value} · 优先 {card.VictoryPriority}", onClick: null);
                 }
             }
 
-            AddFooterButton("记住了，关闭查验", UIStyleHelper.ButtonAccentJade, () =>
+            AddFooterButton("记入档案，合上查验", UIStyleHelper.ButtonAccentJade, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 Hide();
@@ -250,16 +261,17 @@ namespace ColdHer.UI
             _bodyText.text = body;
             _backdrop.SetActive(true);
             _backdrop.transform.SetAsLastSibling();
+            _windowJuice?.PlayPopIn(0.90f);
         }
 
         private void CreateVisualCardButton(CardType cardType, bool showFront, string subtitle, UnityEngine.Events.UnityAction onClick)
         {
-            var cardPanel = UIStyleHelper.CreateRoundedPanel("ModalCard", _contentContainer, new Color(0.10f, 0.12f, 0.17f, 0.94f));
-            cardPanel.rectTransform.sizeDelta = new Vector2(158f, 266f);
+            var cardPanel = UIStyleHelper.CreateDossierSubcard("ModalCard", _contentContainer, new Color(1f, 0.99f, 0.96f, 0.96f));
+            cardPanel.rectTransform.sizeDelta = new Vector2(166f, 276f);
 
             var artRt = UIStyleHelper.CreateRect("Art", cardPanel.transform);
-            artRt.anchorMin = new Vector2(0.06f, 0.28f);
-            artRt.anchorMax = new Vector2(0.94f, 0.94f);
+            artRt.anchorMin = new Vector2(0.05f, 0.25f);
+            artRt.anchorMax = new Vector2(0.95f, 0.95f);
             artRt.offsetMin = Vector2.zero;
             artRt.offsetMax = Vector2.zero;
             var artImg = artRt.gameObject.AddComponent<Image>();
@@ -268,12 +280,12 @@ namespace ColdHer.UI
             artImg.raycastTarget = false;
 
             string caption = showFront
-                ? $"<b>{CardSpec.Get(cardType).DisplayName}</b>\n<size=14><color=#B2BCCB>{subtitle}</color></size>"
-                : $"<size=14><color=#B2BCCB>{subtitle}</color></size>";
+                ? $"<b>{CardSpec.Get(cardType).DisplayName}</b>\n<size=13.5><color=#5C4B3B>{subtitle}</color></size>"
+                : $"<size=13.5><color=#5C4B3B>{subtitle}</color></size>";
 
-            var txt = UIStyleHelper.CreateText("Caption", cardPanel.transform, caption, 16f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
+            var txt = UIStyleHelper.CreateText("Caption", cardPanel.transform, caption, 15.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, useSerif: true);
             txt.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
-            txt.rectTransform.anchorMax = new Vector2(0.96f, 0.27f);
+            txt.rectTransform.anchorMax = new Vector2(0.96f, 0.24f);
             txt.rectTransform.offsetMin = Vector2.zero;
             txt.rectTransform.offsetMax = Vector2.zero;
 
@@ -282,19 +294,23 @@ namespace ColdHer.UI
                 var btn = cardPanel.gameObject.AddComponent<Button>();
                 var colors = btn.colors;
                 colors.normalColor = Color.white;
-                colors.highlightedColor = new Color(1.24f, 1.22f, 1.18f, 1f);
-                colors.pressedColor = new Color(0.86f, 0.86f, 0.88f, 1f);
+                colors.highlightedColor = new Color(1.08f, 1.05f, 0.98f, 1f);
+                colors.pressedColor = new Color(0.88f, 0.85f, 0.80f, 1f);
                 colors.fadeDuration = 0.12f;
                 btn.colors = colors;
                 btn.targetGraphic = cardPanel;
                 btn.onClick.AddListener(onClick);
+
+                var juice = cardPanel.gameObject.AddComponent<UIMotionJuice>();
+                juice.HoverScale = 1.07f;
+                juice.PressScale = 0.95f;
             }
         }
 
         private void AddFooterButton(string label, Color color, UnityEngine.Events.UnityAction onClick)
         {
-            var btn = UIStyleHelper.CreatePillButton("FooterBtn", _footerContainer, label, 18f, color, onClick, useGlassStyle: false);
-            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(248f, 48f);
+            var btn = UIStyleHelper.CreatePillButton("FooterBtn", _footerContainer, label, 18f, color, onClick, useBrassStyle: false);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(256f, 48f);
         }
     }
 }

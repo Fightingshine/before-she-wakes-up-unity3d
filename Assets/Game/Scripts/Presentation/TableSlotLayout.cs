@@ -12,8 +12,8 @@ namespace ColdHer.Presentation
         [SerializeField] private MeshRenderer highlightRenderer;
 
         private Material _mat;
-        private static readonly Color IdleColor = new Color(0.85f, 0.25f, 0.28f, 0.45f);
-        private static readonly Color HoverColor = new Color(1.0f, 0.80f, 0.25f, 0.85f);
+        private static readonly Color IdleColor = new Color(0.76f, 0.18f, 0.18f, 0.34f);
+        private static readonly Color HoverColor = new Color(0.95f, 0.68f, 0.28f, 0.68f);
 
         public int TargetPlayerId => targetPlayerId;
 
@@ -34,8 +34,8 @@ namespace ColdHer.Presentation
             if (highlightRenderer == null) return;
             if (_mat == null)
             {
-                var shader = Shader.Find("Unlit/Color");
-                _mat = new Material(shader != null ? shader : Shader.Find("Standard"));
+                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+                _mat = new Material(shader);
                 highlightRenderer.sharedMaterial = _mat;
             }
             _mat.color = highlighted ? HoverColor : IdleColor;
@@ -64,6 +64,11 @@ namespace ColdHer.Presentation
         [Header("对手怀疑区 3D 标靶（左=1 / 上=2 / 右=3）")]
         [SerializeField] private DoubtZoneTarget[] opponentDoubtTargets = new DoubtZoneTarget[3];
 
+        private GameObject _faceUpPreviewPad;
+        private GameObject _preservationPreviewPad;
+        private Material _faceUpPreviewMat;
+        private Material _preservationPreviewMat;
+
         public void SetDoubtTargets(DoubtZoneTarget[] targets)
         {
             opponentDoubtTargets = targets;
@@ -79,6 +84,66 @@ namespace ColdHer.Presentation
                     opponentDoubtTargets[i].SetSelectable(selectable);
                 }
             }
+        }
+
+        /// <summary>
+        /// 悬停三枚行动印章时联动点亮 3D 桌面对应落牌区柔和引导光晕（0=清除, 1=正面技能区, 2=中央调和阵, 3=对手怀疑区）。
+        /// </summary>
+        public void SetActionPreviewZone(int mode)
+        {
+            EnsurePreviewPads();
+            if (_faceUpPreviewPad != null) _faceUpPreviewPad.SetActive(mode == 1);
+            if (_preservationPreviewPad != null) _preservationPreviewPad.SetActive(mode == 2);
+            SetAllDoubtTargetsSelectable(mode == 3);
+        }
+
+        private void EnsurePreviewPads()
+        {
+            if (_faceUpPreviewPad == null)
+            {
+                _faceUpPreviewPad = CreateGlowPad(
+                    "FaceUpZonePreviewGlow",
+                    new Vector3(0.58f, 0.008f, -0.36f),
+                    new Vector3(0.36f, 0.36f, 1f),
+                    new Color(0.42f, 0.78f, 0.86f, 0.30f),
+                    out _faceUpPreviewMat);
+            }
+
+            if (_preservationPreviewPad == null)
+            {
+                _preservationPreviewPad = CreateGlowPad(
+                    "PreservationZonePreviewGlow",
+                    new Vector3(0f, 0.007f, 0.06f),
+                    new Vector3(0.50f, 0.70f, 1f),
+                    new Color(0.44f, 0.80f, 0.48f, 0.28f),
+                    out _preservationPreviewMat);
+            }
+        }
+
+        private GameObject CreateGlowPad(string goName, Vector3 pos, Vector3 scale, Color color, out Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = goName;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(transform, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.localScale = scale;
+
+            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+            mat = new Material(shader);
+            mat.color = color;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.SetActive(false);
+            return go;
+        }
+
+        private void OnDestroy()
+        {
+            if (_faceUpPreviewMat != null) Destroy(_faceUpPreviewMat);
+            if (_preservationPreviewMat != null) Destroy(_preservationPreviewMat);
         }
 
         public Vector3 GetDeckSpawnPosition()
