@@ -245,10 +245,10 @@ namespace ColdHer.UI
             // 2. 四席「圣莉莉旧校舍学生证」复古铭牌（零重叠、行动中自动微放大并亮起红蜡封章）
             Vector2[] seatPos =
             {
-                new Vector2(0.50f, 0.032f), // 0: 你（底部横向学生证条）
-                new Vector2(0.080f, 0.72f), // 1: 林浅（左）
-                new Vector2(0.355f, 0.858f), // 2: 苏砚（顶左旁，彻底避开苏砚本人脸部与刘海！）
-                new Vector2(0.920f, 0.72f)  // 3: 夏弥（右）
+                new Vector2(0.50f, 0.032f),  // 0: 你（底部横向学生证条）
+                new Vector2(0.095f, 0.805f), // 1: 林浅（左上方，彻底避开平视视角林浅脸部）
+                new Vector2(0.355f, 0.858f), // 2: 苏砚（顶左旁，彻底避开苏砚本人脸部与刘海）
+                new Vector2(0.905f, 0.805f)  // 3: 夏弥（右上方，彻底避开平视视角夏弥脸部）
             };
             Vector2[] seatSizes =
             {
@@ -485,7 +485,7 @@ namespace ColdHer.UI
                 "  <b>优先 3 · 犯人 (0) & 共犯 (0)</b>：犯人未被监禁则犯人（及共犯）胜。\n" +
                 "  <b>优先 4 · 学生阵营 (1~3)</b>：调和成功则所有学生共同获胜。\n" +
                 "  <b>优先 5 · 归宅部 (0)</b>：上述 1~4 均无人获胜则独胜。\n\n" +
-                "<color=#5C4B3B>提示：悬停任意牌可右侧放大检视；已查验暗牌自动标注「已知」；左下皮面手账本可翻阅日志；按住 Tab 键可抬头环顾旧校舍档案室。</color>";
+                "<color=#5C4B3B>提示：悬停任意牌可右侧放大检视；已查验暗牌自动标注「已知」；左下皮面手账本可翻阅日志；按住 Tab 键可临时俯身鸟瞰全局牌桌。</color>";
 
             var body = UIStyleHelper.CreateText("Body", win, rulesText, 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
             body.rectTransform.anchorMin = new Vector2(0.06f, 0.155f);

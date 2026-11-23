@@ -19,19 +19,19 @@ namespace ColdHer.Presentation
         [SerializeField] private Transform peekCameraTransform;
 
         [Header("视角参数（Inspector 可调）")]
-        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 2.02f, -1.86f);
-        [SerializeField] private Vector3 normalCamEuler = new Vector3(45f, 0f, 0f);
-        [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 2.02f, -1.05f);
-        [SerializeField] private Vector3 endgameCamEuler = new Vector3(62f, 0f, 0f);
+        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.78f, -1.92f);
+        [SerializeField] private Vector3 normalCamEuler = new Vector3(18f, 0f, 0f);
+        [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.38f, -1.18f);
+        [SerializeField] private Vector3 endgameCamEuler = new Vector3(46f, 0f, 0f);
         [SerializeField] private float cameraLerpSpeed = 2.4f;
-        [SerializeField] private float subtleBreathAmp = 0.015f;
+        [SerializeField] private float subtleBreathAmp = 0.010f;
 
-        [Header("对局按住 Tab 抬头环顾旧校舍")]
+        [Header("对局按住 Tab 俯身鸟瞰全局牌桌")]
         [SerializeField] private bool enableTabPeek = false;
-        [SerializeField] private Vector3 peekWorldPos = new Vector3(0f, 1.04f, -1.66f);
-        [SerializeField] private float peekPitch = 16f;
-        [SerializeField] private float peekMaxYaw = 18f;
-        [SerializeField] private float peekBlendSpeed = 4.2f;
+        [SerializeField] private Vector3 peekWorldPos = new Vector3(0f, 1.82f, -1.52f);
+        [SerializeField] private float peekPitch = 48f;
+        [SerializeField] private float peekMaxYaw = 10f;
+        [SerializeField] private float peekBlendSpeed = 4.6f;
 
         private GameConfigSO _config;
         private bool _isEndgameFocus;

@@ -404,10 +404,10 @@ namespace ColdHer.Presentation
 
             switch (activeSeat)
             {
-                case 0: return new Vector3(0f, 0.42f, -1.15f);    // 玩家席方向
-                case 1: return new Vector3(-1.45f, 0.45f, 0.06f); // 林浅席
-                case 2: return new Vector3(0.02f, 0.45f, 1.05f);  // 苏砚席
-                case 3: return new Vector3(1.45f, 0.45f, 0.04f);  // 夏弥席
+                case 0: return new Vector3(0f, 0.72f, -1.85f);    // 玩家落座平视眼神直视交汇
+                case 1: return new Vector3(-1.58f, 0.42f, 0.20f); // 林浅席
+                case 2: return new Vector3(0.02f, 0.42f, 1.15f);  // 苏砚席
+                case 3: return new Vector3(1.58f, 0.42f, 0.20f);  // 夏弥席
                 default: return new Vector3(0f, 0.08f, 0.05f);
             }
         }

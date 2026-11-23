@@ -55,8 +55,8 @@ namespace ColdHer.UI
             if (backgroundCamera != null)
             {
                 float t = Time.time * 0.22f;
-                backgroundCamera.position = new Vector3(-0.34f + Mathf.Sin(t) * 0.10f, 0.92f + Mathf.Cos(t * 0.7f) * 0.025f, -1.78f);
-                backgroundCamera.LookAt(new Vector3(0.18f, 0.30f, 0.52f));
+                backgroundCamera.position = new Vector3(-0.36f + Mathf.Sin(t) * 0.09f, 0.74f + Mathf.Cos(t * 0.7f) * 0.02f, -1.84f);
+                backgroundCamera.LookAt(new Vector3(0.22f, 0.34f, 0.65f));
             }
         }
 

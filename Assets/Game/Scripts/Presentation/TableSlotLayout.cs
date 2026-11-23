@@ -11,10 +11,10 @@ namespace ColdHer.Presentation
     {
         [Header("桌面基准参数（Inspector 可微调）")]
         [SerializeField] private float tableSurfaceY = 0.014f;
-        [SerializeField] private float humanHandY = 0.23f;
-        [SerializeField] private float humanHandZ = -0.66f;
-        [SerializeField] private float humanHandSpacing = 0.235f;
-        [SerializeField] private float humanHandPitch = -50f;
+        [SerializeField] private float humanHandY = 0.17f;
+        [SerializeField] private float humanHandZ = -0.84f;
+        [SerializeField] private float humanHandSpacing = 0.22f;
+        [SerializeField] private float humanHandPitch = -64f;
         [SerializeField] private float cardStackThickness = 0.0155f;
 
         [Header("对手怀疑区 3D 标靶（左=1 / 上=2 / 右=3）")]

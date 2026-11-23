@@ -651,12 +651,12 @@ namespace ColdHer.Editor
             const float chairHeight = 0.95f;
             const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.364m
 
-            Vector2 chair1Pos = new Vector2(-1.68f, 0.06f);
+            Vector2 chair1Pos = new Vector2(-1.64f, 0.20f);
             Vector2 chair2Pos = new Vector2(0.02f, 1.22f);
-            Vector2 chair3Pos = new Vector2(1.68f, 0.04f);
+            Vector2 chair3Pos = new Vector2(1.64f, 0.20f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
-                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 84f,
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 96f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat2_SuYan", "WoodenChair_01",
@@ -664,10 +664,10 @@ namespace ColdHer.Editor
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat3_XiaMi", "WoodenChair_01",
-                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -82f,
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -96f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
-            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 84f, chair2Pos, 176f, chair3Pos, -82f);
+            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f);
 
             // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 古籍堆 + 远角旧课桌椅） ---
             PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
