@@ -593,7 +593,7 @@ namespace ColdHer.Presentation
             Vector3 rUp = transform.up;
             Vector3 rFwd = transform.forward;
 
-            // 2. 自动把骨盆精确落坐到木椅坐垫高度
+            // 2. 自动把骨盆精确落坐到木椅坐垫高度，并按肩部最低安全高度自适应微抬（解决长臂/长腿模型如林浅坐偏低导致手穿桌沿）
             if (_hasHips && _bones.TryGetValue(HumanBodyBones.Hips, out var hips))
             {
                 if (!_seatHeightAdjusted)
@@ -601,6 +601,16 @@ namespace ColdHer.Presentation
                     hips.localPosition = _hipsRestLocalPos;
                     float deltaY = (chairSeatSurfaceY + hipsToSeatPadding) - hips.position.y;
                     transform.position += new Vector3(0f, deltaY, 0f);
+
+                    if (_bones.TryGetValue(HumanBodyBones.LeftUpperArm, out var lShoulderRef) && lShoulderRef != null)
+                    {
+                        const float minShoulderAboveTableY = 0.255f;
+                        if (lShoulderRef.position.y < minShoulderAboveTableY)
+                        {
+                            transform.position += new Vector3(0f, minShoulderAboveTableY - lShoulderRef.position.y, 0f);
+                        }
+                    }
+
                     _seatHeightAdjusted = true;
                 }
             }
@@ -634,13 +644,13 @@ namespace ColdHer.Presentation
 
             PoseSkirtBonesCleanly(rRight, rFwd);
 
-            // 5. 左臂：封面/空手自然垂放膝前；对局持牌时将左手腕稳置于胸前低位，并用精确世界基向量对齐捏牌平面
+            // 5. 左臂：封面/空手自然垂放膝前；对局持牌时略微抬肘并内收，确保手腕与前臂完全悬浮于木桌边框之上
             float lShYaw = Mathf.Lerp(0f, 5f, _holdHandBlend);
-            float lUpDrop = Mathf.Lerp(75f, 66f, _holdHandBlend);
-            float lUpFwd = Mathf.Lerp(-12f, -26f, _holdHandBlend);
+            float lUpDrop = Mathf.Lerp(75f, 58f, _holdHandBlend);
+            float lUpFwd = Mathf.Lerp(-12f, -22f, _holdHandBlend);
             float lUpYaw = Mathf.Lerp(10f, 16f, _holdHandBlend);
-            float lLowBend = Mathf.Lerp(-32f, -54f, _holdHandBlend);
-            float lLowYaw = Mathf.Lerp(18f, 30f, _holdHandBlend);
+            float lLowBend = Mathf.Lerp(-32f, -64f, _holdHandBlend);
+            float lLowYaw = Mathf.Lerp(18f, 32f, _holdHandBlend);
 
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 6f);
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rUp, lShYaw);
@@ -649,6 +659,18 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, lUpYaw);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, lLowBend);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, lLowYaw);
+
+            // 自适应防穿桌护栏：若长臂角色（如林浅）左手腕仍低于桌面安全净空 (+0.08m)，自动微抬前臂脱离桌沿
+            if (_holdHandBlend > 0.001f && _bones.TryGetValue(HumanBodyBones.LeftHand, out var lHandCheck) && lHandCheck != null)
+            {
+                const float minHandAboveTableY = 0.085f;
+                if (lHandCheck.position.y < minHandAboveTableY)
+                {
+                    float liftDeg = Mathf.Clamp((minHandAboveTableY - lHandCheck.position.y) * 280f, 0f, 26f) * _holdHandBlend;
+                    RotateBoneWorld(HumanBodyBones.LeftUpperArm, rRight, -liftDeg * 0.45f);
+                    RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, -liftDeg * 0.85f);
+                }
+            }
 
             // 关键防穿模：持牌时直接构造与牌面严格平行的手掌世界朝向
             // VRM 左手基准：-X=指尖方向, +Y=手背(朝向玩家 +rFwd), -Y=掌心(朝向人物自己 -rFwd), +Z=拇指方向
