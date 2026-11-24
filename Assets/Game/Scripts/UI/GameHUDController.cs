@@ -435,20 +435,20 @@ namespace ColdHer.UI
             ruleLine.raycastTarget = false;
 
             string rulesText =
-                "<b><color=#94211D>【核心流程】</color></b>\n" +
-                "· 开局每人 4 张手牌，持有<b>【学生会长】</b>者先手；<b>最终留在手中的最后 1 张底牌</b>决定你的真实身份！\n" +
-                "· 每回合选 1 张非【犯人】手牌盖下三枚行动印章之一：<b>正面发动技能</b> / <b>注入调和区</b> / <b>盖章怀疑他人</b>。\n" +
-                "· 当全员手牌均仅剩 1 张时立刻进入终局结案。\n\n" +
-                "<b><color=#24506B>【终局双指标】</color></b>\n" +
-                "· <b>调和成功</b>：中央调和区卡牌手掌点数之和 <b>≥ 6</b>（< 6 则为调和失败）。\n" +
-                "· <b>被监禁</b>：面前怀疑牌点数之和<b>唯一最高且 > 0</b> 的玩家被监禁（平票或全 ≤ 0 则无人被监禁）。\n\n" +
-                "<b><color=#94211D>【胜负优先顺序（1 → 5，命中高优先级即停止）】</color></b>\n" +
+                "<b><color=#94211D>【官方 4 人局核心流程】</color></b>\n" +
+                "· 全 25 张牌中移出 1 张【图书委员】共 <b>24 张</b>，开局每人 <b>6 张手牌</b>，持有<b>【学生会长】</b>者先手；<b>最终留下的最后 1 张底牌</b>决定你的真实身份！\n" +
+                "· 每回合选 1 张非【犯人】手牌执行其一：<b>正面发动技能</b> / <b>扣入调和区</b> / <b>扣入他人怀疑区</b>。\n" +
+                "· <b>手牌锁定</b>：回合结束时仅剩 1 张底牌者暂时离场（不再轮到回合，且不受【班长】【大小姐】【新闻部】等移动手牌技能影响，但仍可被施加怀疑牌；仅剩 2 张时打出【感染者】不触发回收）。全员均剩 1 张时立刻结案。\n\n" +
+                "<b><color=#24506B>【终局双指标（公式：目标 = 12 - 人数）】</color></b>\n" +
+                "· <b>调和成功</b>：中央调和区卡牌手掌点数之和 <b>≥ 8</b>（< 8 则为调和失败）。\n" +
+                "· <b>被监禁</b>：每人面前怀疑牌点数之和低于 0 按 0 计；最高者被监禁，<b>局部平票则并列最高者一并监禁</b>，仅当 <b>4 人全部同分</b> 时无人被监禁。\n\n" +
+                "<b><color=#94211D>【胜负优先顺序（1 → 5，命中高优先级即停止，监禁者仍参与判定）】</color></b>\n" +
                 "  <b>优先 1 · 外星人 (-1)</b>：自己被监禁即独胜。\n" +
                 "  <b>优先 2 · 感染者 (0)</b>：调和失败即独胜。\n" +
                 "  <b>优先 3 · 犯人 (0) & 共犯 (0)</b>：犯人未被监禁则犯人（及共犯）胜。\n" +
                 "  <b>优先 4 · 学生阵营 (1~3)</b>：调和成功则所有学生共同获胜。\n" +
-                "  <b>优先 5 · 归宅部 (0)</b>：上述 1~4 均无人获胜则独胜。\n\n" +
-                "<color=#5C4B3B>提示：悬停任意牌可右侧放大检视；已查验暗牌自动标注「已知」；左下皮面手账本可翻阅日志；按住 Tab 键可临时俯身鸟瞰全局牌桌。</color>";
+                "  <b>优先 5 · 归宅部 (0)</b>：上述 1~4 均无人获胜则所有归宅部获胜。\n\n" +
+                "<color=#5C4B3B>提示：悬停卡牌可右侧放大检视；悬停同学可查阅人物档案；左下皮面手账本可翻阅日志；按住 Tab 键可俯身鸟瞰全局牌桌。</color>";
 
             var body = UIStyleHelper.CreateText("Body", win, rulesText, 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
             body.rectTransform.anchorMin = new Vector2(0.06f, 0.155f);
@@ -683,12 +683,13 @@ namespace ColdHer.UI
                 _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
             }
 
-            // 按全员剩余可打手牌数驱动「距她醒来」牌局进度条（开局 16 张→终局 4 张底牌，共 12 步）
+            // 按全员剩余可打手牌数驱动「距她醒来」牌局进度条（官方 4 人局 24 张→终局 4 张底牌，共 20 步）
             int totalHandCards = 0;
             for (int i = 0; i < GameState.PlayerCount; i++)
             {
                 totalHandCards += state.Players[i].Hand.Count;
             }
+            int maxSteps = Mathf.Max(1, state.TotalCardCount() - GameState.PlayerCount);
             int remainingSteps = Mathf.Max(0, totalHandCards - GameState.PlayerCount);
             int presCount = state.PreservationZone.Count;
 
@@ -699,7 +700,7 @@ namespace ColdHer.UI
             }
             else
             {
-                _targetSerumFill = Mathf.Clamp01((12f - remainingSteps) / 12f);
+                _targetSerumFill = Mathf.Clamp01((maxSteps - remainingSteps) / (float)maxSteps);
                 _preservationCounterText.text = $"距她醒来还剩 {remainingSteps} 步  ·  调和区 {presCount} 张 (目标 ≥ {state.PreservationThreshold} 点)";
             }
         }

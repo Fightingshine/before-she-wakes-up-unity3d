@@ -42,8 +42,8 @@ namespace ColdHer.Core
         public List<CardInstance> PreservationZone = new List<CardInstance>();
         public int CurrentTurnPlayerId;
         public int TurnCount;
-        public int PreservationThreshold = 6;
-        public int MaxTurnLimit = 40;
+        public int PreservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold;
+        public int MaxTurnLimit = 60;
         public int MatchSeed;
         // 空表示原有标准牌组。显式组成由开局配置提供，不从对局暗牌推断。
         public CardType[] ConfiguredDeckTypes;
@@ -51,7 +51,7 @@ namespace ColdHer.Core
         public List<string> ActionLogs = new List<string>();
         public List<PublicActionRecord> PublicActionHistory = new List<PublicActionRecord>();
 
-        public static GameState CreateEmpty(int preservationThreshold = 6, int maxTurnLimit = 40)
+        public static GameState CreateEmpty(int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold, int maxTurnLimit = 60)
         {
             var state = new GameState
             {

@@ -39,6 +39,9 @@ namespace ColdHer.Core
             VictoryRule = victoryRule;
         }
 
+        public const int OfficialFourPlayerDeckSize = 24;
+        public const int OfficialFourPlayerPreservationThreshold = 8;
+
         private static readonly Dictionary<CardType, CardSpec> SpecMap = new Dictionary<CardType, CardSpec>
         {
             {
@@ -52,15 +55,15 @@ namespace ColdHer.Core
             {
                 CardType.Monitor,
                 new CardSpec(
-                    CardType.Monitor, "班长", "monitor", 2, 1, Faction.Student, 4,
-                    "与一名玩家各选 1 张手牌互换",
-                    "选择 1 名其他玩家，双方各选 1 张自己的手牌，保持背面朝上转交给对方。",
+                    CardType.Monitor, "班长", "monitor", 2, 2, Faction.Student, 4,
+                    "与一名未锁定玩家各选 1 张手牌互换",
+                    "选择 1 名手牌 ≥ 2 张的其他玩家，双方各选 1 张手牌背面互换（若其余人均锁定底牌则落空）。",
                     "优先 4：调和成功即可获胜")
             },
             {
                 CardType.TopStudent,
                 new CardSpec(
-                    CardType.TopStudent, "优等生", "top_student", 2, 1, Faction.Student, 4,
+                    CardType.TopStudent, "优等生", "top_student", 2, 2, Faction.Student, 4,
                     "秘密查明犯人（外星人可伪装）",
                     "除你以外，持有【犯人】的玩家必须秘密回应；持有【外星人】的玩家也可选择伪装回应。",
                     "优先 4：调和成功即可获胜")
@@ -68,39 +71,39 @@ namespace ColdHer.Core
             {
                 CardType.YoungLady,
                 new CardSpec(
-                    CardType.YoungLady, "大小姐", "young_lady", 1, 1, Faction.Student, 4,
+                    CardType.YoungLady, "大小姐", "young_lady", 1, 3, Faction.Student, 4,
                     "随机抽他方 1 张手牌再还 1 张",
-                    "随机抽取 1 名其他玩家的 1 张手牌查看，然后选 1 张自己的手牌背面返还（可返还原牌）。",
+                    "选择 1 名手牌 ≥ 2 张的其他玩家，随机抽取 1 张手牌查看，再选 1 张手牌背面返还（可返还原牌）。",
                     "优先 4：调和成功即可获胜")
             },
             {
                 CardType.News,
                 new CardSpec(
-                    CardType.News, "新闻部", "news", 1, 2, Faction.Student, 4,
-                    "全体各选 1 张手牌传给左手边",
-                    "所有玩家各自选择 1 张手牌，同时保持背面朝上传递给自己左手边的玩家。",
+                    CardType.News, "新闻部", "news", 1, 3, Faction.Student, 4,
+                    "未锁定玩家各选 1 张牌传给左手边",
+                    "所有未锁定底牌的玩家各自选择 1 张手牌，同时背面传给左手边下一位未锁定玩家（跳过仅剩 1 张底牌者）。",
                     "优先 4：调和成功即可获胜")
             },
             {
                 CardType.Book,
                 new CardSpec(
                     CardType.Book, "图书委员", "book", 1, 2, Faction.Student, 4,
-                    "秘密查看调和区全部卡牌",
-                    "你可以秘密查看当前放在中央调和位置的所有扣置卡牌（不改变其摆放顺序）。",
+                    "秘密查看调和区全部卡牌（4人局移出1张）",
+                    "你可以秘密查看当前放在中央调和位置的所有扣置卡牌（不改变摆放顺序）。官方 4 人局从 3 张中移出 1 张，使用 2 张。",
                     "优先 4：调和成功即可获胜")
             },
             {
                 CardType.Discipline,
                 new CardSpec(
-                    CardType.Discipline, "风纪委员", "discipline", 1, 2, Faction.Student, 4,
+                    CardType.Discipline, "风纪委员", "discipline", 1, 3, Faction.Student, 4,
                     "秘密查看一名玩家的全部手牌",
-                    "选择 1 名其他玩家，秘密查看其当前持有的所有手牌。",
+                    "选择 1 名其他玩家，秘密查看其当前持有的所有手牌（可查看已锁定最后 1 张底牌的玩家）。",
                     "优先 4：调和成功即可获胜")
             },
             {
                 CardType.HealthCare,
                 new CardSpec(
-                    CardType.HealthCare, "保健委员", "health_care", 1, 1, Faction.Student, 4,
+                    CardType.HealthCare, "保健委员", "health_care", 1, 2, Faction.Student, 4,
                     "拾取他方 1 张正面非保健牌",
                     "选择 1 张其他玩家已正面打出的非【保健委员】卡牌，将其加入自己的手牌。",
                     "优先 4：调和成功即可获胜")
@@ -108,7 +111,7 @@ namespace ColdHer.Core
             {
                 CardType.HomeGoer,
                 new CardSpec(
-                    CardType.HomeGoer, "归宅部", "home_goer", 0, 1, Faction.HomeGoer, 5,
+                    CardType.HomeGoer, "归宅部", "home_goer", 0, 2, Faction.HomeGoer, 5,
                     "可将 1 张手牌与调和区 1 张盲换",
                     "你可以选择自己 1 张手牌（含犯人），与调和区 1 张扣置牌交换，也可放弃交换。",
                     "优先 5：没有任何更高优先者获胜即胜")
@@ -134,7 +137,7 @@ namespace ColdHer.Core
                 new CardSpec(
                     CardType.InfectedPerson, "感染者", "infected_person", 0, 1, Faction.Infected, 2,
                     "下回合开始仍在场可拿调和区 1 牌",
-                    "在你的下一回合开始时，若此牌仍正面留在你面前，可将调和区 1 张牌加入自己手牌。",
+                    "在你的下一回合开始时，若此牌仍正面留在你面前，可将调和区 1 张牌加入手牌（仅剩 2 张手牌时打出将因无下一回合而不触发）。",
                     "优先 2：调和失败即可获胜")
             },
             {
@@ -166,7 +169,7 @@ namespace ColdHer.Core
 
         private static IReadOnlyList<CardType> BuildStandardDeckTypes()
         {
-            var deck = new List<CardType>(16);
+            var deck = new List<CardType>(OfficialFourPlayerDeckSize);
             CardType[] order =
             {
                 CardType.President,

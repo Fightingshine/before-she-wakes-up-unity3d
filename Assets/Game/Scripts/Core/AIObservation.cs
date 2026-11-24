@@ -165,7 +165,7 @@ namespace ColdHer.Core
             IEnumerable<ObservedTopStudentCheck> topStudentChecks,
             IEnumerable<ObservedChoiceOption> candidates,
             bool allowSkip,
-            int maxTurnLimit = 40,
+            int maxTurnLimit = 60,
             IEnumerable<int> activeTopStudentResponders = null,
             IEnumerable<CardType> deckTypes = null)
         {

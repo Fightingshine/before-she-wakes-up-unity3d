@@ -41,6 +41,7 @@ namespace ColdHer.Presentation
 
         private Vector3 _basePosition;
         private Quaternion _baseRotation;
+        private float _baseScale = 1f;
         private bool _isInitialized;
         private bool _isHovered;
         private bool _isSelected;
@@ -62,6 +63,7 @@ namespace ColdHer.Presentation
             // 防止未调用 Initialize/SnapTo 的静态展示牌（如主菜单装饰牌）被 Update 拉回原点抽搐
             _basePosition = transform.position;
             _baseRotation = transform.rotation;
+            _baseScale = transform.localScale.x > 0.01f ? transform.localScale.x : 1f;
         }
 
         public void BindRuntimeReferences(
@@ -199,6 +201,7 @@ namespace ColdHer.Presentation
             }
             _basePosition = position;
             _baseRotation = rotation;
+            _baseScale = uniformScale;
             _isInitialized = true;
             IsFaceUp = faceUp;
             _isHovered = false;
@@ -228,6 +231,7 @@ namespace ColdHer.Presentation
             Vector3 endScale = Vector3.one * targetScale;
             _basePosition = targetPos;
             _baseRotation = targetRot;
+            _baseScale = targetScale;
             IsFaceUp = faceUp;
 
             if (duration <= 0.01f)
@@ -328,15 +332,25 @@ namespace ColdHer.Presentation
         {
             if (!_isInitialized || _moveRoutine != null) return;
 
-            // 平滑响应悬停或选中时的局部抬起手感（近景持牌适度上提不挡视野）
+            bool isHumanHand = CurrentZone == CardZone.Hand && OwnerPlayerId == 0;
+            // 平滑响应悬停或选中时的局部抬起与适度放大手感（近景持牌前探清晰易读，不遮挡牌桌视野）
             float lift = _isSelected ? _selectedLift : (_isHovered ? _hoverLift : 0f);
-            Vector3 desiredPos = _basePosition + (CurrentZone == CardZone.Hand && OwnerPlayerId == 0
-                ? new Vector3(0f, lift * 0.36f, -lift * 0.12f)
+            Vector3 desiredPos = _basePosition + (isHumanHand
+                ? new Vector3(0f, lift * 0.34f, -lift * 0.24f)
                 : new Vector3(0f, lift * 0.32f, 0f));
 
             if ((transform.position - desiredPos).sqrMagnitude > 0.00001f)
             {
                 transform.position = Vector3.Lerp(transform.position, desiredPos, Time.deltaTime * 14f);
+            }
+
+            float targetScale = isHumanHand
+                ? _baseScale * (_isSelected ? 1.10f : (_isHovered ? 1.07f : 1f))
+                : _baseScale;
+            Vector3 desiredScale = Vector3.one * targetScale;
+            if ((transform.localScale - desiredScale).sqrMagnitude > 0.00001f)
+            {
+                transform.localScale = Vector3.Lerp(transform.localScale, desiredScale, Time.deltaTime * 14f);
             }
         }
 

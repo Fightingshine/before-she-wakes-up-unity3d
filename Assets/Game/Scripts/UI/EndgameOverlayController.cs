@@ -133,9 +133,22 @@ namespace ColdHer.UI
             _personalBannerText.color = humanWon ? UIStyleHelper.AccentGold : new Color(0.96f, 0.72f, 0.68f, 1f);
             _headlineText.text = $"{result.Headline}   <size=17><color=#5C4B3B>{result.DetailReason}</color></size>";
 
-            string prisonStr = result.ImprisonedPlayerId >= 0
-                ? $"{state.Players[result.ImprisonedPlayerId].SeatName}（怀疑 {result.DoubtSums[result.ImprisonedPlayerId]} 点）"
-                : "无人被监禁";
+            string prisonStr;
+            if (result.ImprisonedPlayerIds != null && result.ImprisonedPlayerIds.Count > 0)
+            {
+                var names = new string[result.ImprisonedPlayerIds.Count];
+                for (int i = 0; i < result.ImprisonedPlayerIds.Count; i++)
+                {
+                    int pid = result.ImprisonedPlayerIds[i];
+                    names[i] = state.Players[pid].SeatName;
+                }
+                int maxDoubt = result.DoubtSums[result.ImprisonedPlayerIds[0]];
+                prisonStr = $"{string.Join("、", names)}（怀疑 {maxDoubt} 点）";
+            }
+            else
+            {
+                prisonStr = "无人被监禁";
+            }
             string presStatus = result.IsPreservationSuccess ? "<color=#6FD48B>调和成功</color>" : "<color=#E86E68>调和失败</color>";
             _metricsText.text = $"中央调和值  <b>{result.PreservationSum} / {result.PreservationThreshold}</b>（{presStatus}）    ·    监禁结果  <b>{prisonStr}</b>";
 
@@ -145,7 +158,7 @@ namespace ColdHer.UI
                 var cardType = result.FinalIdentities[p];
                 var spec = CardSpec.Get(cardType);
                 bool isWin = result.IsWinner(p);
-                bool isImprisoned = result.ImprisonedPlayerId == p;
+                bool isImprisoned = result.IsImprisoned(p);
 
                 Color tint = isWin
                     ? new Color(1.04f, 1.02f, 0.94f, 1f)

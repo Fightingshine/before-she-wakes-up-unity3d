@@ -11,14 +11,14 @@ namespace ColdHer.Presentation
     {
         [Header("桌面基准参数（Inspector 可微调）")]
         [SerializeField] private float tableSurfaceY = 0.014f;
-        [SerializeField] private float humanHandY = 0.205f;
-        [SerializeField] private float humanHandZ = -1.06f;
-        [SerializeField] private float humanHandSpacing = 0.156f;
-        [SerializeField] private float humanHandPitch = -68f;
-        [SerializeField] private float cardStackThickness = 0.0155f;
+        [SerializeField] private float humanHandY = 0.272f;
+        [SerializeField] private float humanHandZ = -1.14f;
+        [SerializeField] private float humanHandSpacing = 0.194f;
+        [SerializeField] private float humanHandPitch = -64f;
+        [SerializeField] private float cardStackThickness = 0.0056f;
 
-        [Header("分区自适应卡牌缩放（杜绝牌过大糊脸与遮挡调和阵）")]
-        [SerializeField] private float playerHandCardScale = 0.72f;
+        [Header("分区自适应卡牌缩放（玩家手牌放大易读、对手持牌精巧、桌面整齐贴合）")]
+        [SerializeField] private float playerHandCardScale = 0.90f;
         [SerializeField] private float opponentHandCardScale = 0.56f;
         [SerializeField] private float tabletopCardScale = 0.78f;
 
@@ -32,9 +32,9 @@ namespace ColdHer.Presentation
 
         private static readonly Vector3[] DefaultDoubtZonePositions =
         {
-            new Vector3(-0.68f, 0.010f, 0.30f), // 座位 1：林浅怀疑区（紧贴左侧林浅手牌前方）
-            new Vector3( 0.28f, 0.010f, 0.45f), // 座位 2：苏砚怀疑区（紧贴顶部苏砚手牌右下方，距夏弥留足 18cm 净空）
-            new Vector3( 0.72f, 0.010f, 0.28f)  // 座位 3：夏弥怀疑区（紧贴右侧夏弥手牌前方）
+            new Vector3(-0.72f, 0.010f, 0.34f), // 座位 1：林浅怀疑区（左中上，与夏弥严格对称）
+            new Vector3( 0.34f, 0.010f, 0.46f), // 座位 2：苏砚怀疑区（顶右，与正面区严格对称）
+            new Vector3( 0.72f, 0.010f, 0.34f)  // 座位 3：夏弥怀疑区（右中上，与林浅严格对称）
         };
 
         private static readonly Vector3[] DefaultDoubtZoneScales =
@@ -46,17 +46,17 @@ namespace ColdHer.Presentation
 
         private void Awake()
         {
-            // 防止旧场景序列化残留的参数覆盖新版精致比例与手持位置
-            if (cardStackThickness < 0.0155f) cardStackThickness = 0.0155f;
+            // 自动升级旧场景序列化残留参数：收紧贴桌叠牌厚度、放大玩家近景手牌便于直读技能文字
             if (tableSurfaceY < 0.014f) tableSurfaceY = 0.014f;
-            if (humanHandSpacing > 0.17f || humanHandY > 0.23f)
+            if (cardStackThickness > 0.008f || cardStackThickness < 0.003f) cardStackThickness = 0.0056f;
+            if (playerHandCardScale < 0.85f || humanHandY < 0.25f)
             {
-                humanHandY = 0.205f;
-                humanHandZ = -1.06f;
-                humanHandSpacing = 0.156f;
-                humanHandPitch = -68f;
+                playerHandCardScale = 0.90f;
+                humanHandY = 0.272f;
+                humanHandZ = -1.14f;
+                humanHandSpacing = 0.194f;
+                humanHandPitch = -64f;
             }
-            if (playerHandCardScale <= 0.1f) playerHandCardScale = 0.72f;
             if (opponentHandCardScale <= 0.1f) opponentHandCardScale = 0.56f;
             if (tabletopCardScale <= 0.1f) tabletopCardScale = 0.78f;
 
@@ -243,12 +243,19 @@ namespace ColdHer.Presentation
 
             if (seatId == 0)
             {
-                // 玩家手牌：自然立持于身前下方视野（离开桌面，像亲手握牌的弧形扇面）
-                float x = centerOffset * humanHandSpacing;
-                float arcZ = humanHandZ + Mathf.Abs(centerOffset) * 0.018f - idx * 0.003f;
-                float y = humanHandY - Mathf.Abs(centerOffset) * 0.012f;
-                float yaw = centerOffset * 4.0f;
-                float roll = -centerOffset * 3.2f;
+                // 玩家手牌：放大近景清晰扇面，按当前手牌张数（1~7张）自适应间距，保证 6 张开局零重叠且技能文字一眼看清
+                float adaptiveSpacing = count <= 4
+                    ? humanHandSpacing
+                    : count == 5
+                        ? 0.192f
+                        : count == 6
+                            ? 0.186f
+                            : Mathf.Clamp(0.98f / Mathf.Max(1, count - 1), 0.125f, 0.186f);
+                float x = centerOffset * adaptiveSpacing;
+                float arcZ = humanHandZ + Mathf.Abs(centerOffset) * 0.010f - idx * 0.0025f;
+                float y = humanHandY - Mathf.Abs(centerOffset) * 0.0055f;
+                float yaw = centerOffset * 2.4f;
+                float roll = -centerOffset * 1.8f;
                 pos = new Vector3(x, y, arcZ);
                 rot = Quaternion.Euler(humanHandPitch, yaw, roll);
                 return;
@@ -257,20 +264,20 @@ namespace ColdHer.Presentation
             // 终局翻开三位 AI 最后一张底牌（faceUp == true）时，顺势摊平放回桌面展示真实身份
             if (faceUp)
             {
-                float yFlat = tableSurfaceY + 0.012f + idx * cardStackThickness;
+                float yFlat = tableSurfaceY + 0.008f + idx * cardStackThickness;
                 if (seatId == 1)
                 {
-                    pos = new Vector3(-0.96f, yFlat, 0.16f + centerOffset * 0.20f);
+                    pos = new Vector3(-0.96f, yFlat, 0.16f + centerOffset * 0.18f);
                     rot = Quaternion.Euler(0f, 90f, 0f);
                     return;
                 }
                 if (seatId == 2)
                 {
-                    pos = new Vector3(centerOffset * 0.20f, yFlat, 0.66f);
+                    pos = new Vector3(centerOffset * 0.18f, yFlat, 0.68f);
                     rot = Quaternion.Euler(0f, 0f, 0f);
                     return;
                 }
-                pos = new Vector3(0.96f, yFlat, 0.16f - centerOffset * 0.20f);
+                pos = new Vector3(0.96f, yFlat, 0.16f - centerOffset * 0.18f);
                 rot = Quaternion.Euler(0f, -90f, 0f);
                 return;
             }
@@ -289,71 +296,91 @@ namespace ColdHer.Presentation
             Vector3 seatRight = seatFacing * Vector3.right;
             Vector3 seatForward = seatFacing * Vector3.forward;
 
-            // 精巧薄扇错开（匹配 0.56x 卡面与手指捏合夹缝：间距 4.8cm、单张厚度错开 4.5mm 既防闪烁又完整纳入拇指与食中指之间）
+            // 自适应收拢薄扇（兼容官方 6 张开局手牌：总扇宽严格控制在 15.5cm 内，稳稳捏在指缝间不外溢）
+            float oppSpacing = count <= 4 ? 0.044f : Mathf.Clamp(0.155f / Mathf.Max(1, count - 1), 0.024f, 0.044f);
+            float oppRollStep = count <= 4 ? 5.2f : Mathf.Clamp(18f / Mathf.Max(1, count - 1), 2.8f, 5.2f);
             pos = anchor
-                + seatRight * (centerOffset * 0.048f)
-                - seatForward * (idx * 0.0045f)
-                + Vector3.down * (Mathf.Abs(centerOffset) * 0.007f);
+                + seatRight * (centerOffset * oppSpacing)
+                - seatForward * (idx * 0.0038f)
+                + Vector3.down * (Mathf.Abs(centerOffset) * 0.0055f);
 
             // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上，倾角与手背平面严格平行 (-74°)
-            float fanRoll = -centerOffset * 5.8f;
+            float fanRoll = -centerOffset * oppRollStep;
             rot = seatFacing * Quaternion.Euler(-74f, 0f, fanRoll);
         }
 
         private void GetFaceUpTransform(int seatId, int idx, int count, out Vector3 pos, out Quaternion rot)
         {
             float offset = idx - (count - 1) * 0.5f;
-            float y = tableSurfaceY + 0.004f + seatId * 0.0015f + idx * cardStackThickness;
+            float y = tableSurfaceY + 0.004f + idx * cardStackThickness;
 
             switch (seatId)
             {
                 case 0:
-                    pos = new Vector3(0.66f + offset * 0.15f, y, -0.52f);
+                {
+                    // 玩家正面技能区（右下，齐整单排错叠，不越过中线与桌沿）
+                    float step = count <= 1 ? 0f : Mathf.Min(0.115f, 0.42f / (count - 1));
+                    pos = new Vector3(0.66f + offset * step, y, -0.52f);
                     rot = Quaternion.Euler(0f, 0f, 0f);
                     return;
+                }
                 case 1:
-                    // 林浅正面区（左中下，与上方怀疑区 z=+0.30 留出 18cm 清晰间距）
-                    pos = new Vector3(-0.68f, y, -0.14f + offset * 0.13f);
+                {
+                    // 林浅正面区（左中下，与左中上怀疑区 z=+0.34 严格分层对齐）
+                    float step = count <= 1 ? 0f : Mathf.Min(0.092f, 0.30f / (count - 1));
+                    pos = new Vector3(-0.72f, y, -0.14f + offset * step);
                     rot = Quaternion.Euler(0f, 90f, 0f);
                     return;
+                }
                 case 2:
-                    // 苏砚正面区（顶左，与顶右怀疑区关于苏砚手牌严格对称）
-                    pos = new Vector3(-0.28f + offset * 0.11f, y, 0.45f);
+                {
+                    // 苏砚正面区（顶左，与顶右怀疑区 x=+0.34 严格对称）
+                    float step = count <= 1 ? 0f : Mathf.Min(0.095f, 0.32f / (count - 1));
+                    pos = new Vector3(-0.34f + offset * step, y, 0.46f);
                     rot = Quaternion.Euler(0f, 0f, 0f);
                     return;
+                }
                 default:
-                    // 夏弥正面区（右中下，与上方怀疑区 z=+0.28 留出清晰间距）
-                    pos = new Vector3(0.72f, y, -0.14f + offset * 0.13f);
+                {
+                    // 夏弥正面区（右中下，与林浅正面区左右镜像对称）
+                    float step = count <= 1 ? 0f : Mathf.Min(0.092f, 0.30f / (count - 1));
+                    pos = new Vector3(0.72f, y, -0.14f - offset * step);
                     rot = Quaternion.Euler(0f, -90f, 0f);
                     return;
+                }
             }
         }
 
         private void GetDoubtTransform(int seatId, int idx, int count, bool faceUp, out Vector3 pos, out Quaternion rot)
         {
             float offset = idx - (count - 1) * 0.5f;
-            float y = tableSurfaceY + 0.008f + seatId * 0.0015f + idx * cardStackThickness;
+            float y = tableSurfaceY + 0.004f + idx * cardStackThickness;
             float zFlip = faceUp ? 0f : 180f;
+
+            // 暗置时紧凑齐整叠放易数张数；终局翻开时适度舒展便于看清每张怀疑点数
+            float maxStep = faceUp ? 0.110f : 0.056f;
+            float maxSpan = faceUp ? 0.34f : 0.22f;
+            float step = count <= 1 ? 0f : Mathf.Min(maxStep, maxSpan / (count - 1));
 
             switch (seatId)
             {
                 case 0:
-                    pos = new Vector3(-0.66f + offset * 0.12f, y, -0.52f);
+                    pos = new Vector3(-0.66f + offset * step, y, -0.52f);
                     rot = Quaternion.Euler(0f, 0f, zFlip);
                     return;
                 case 1:
-                    // 林浅怀疑区（紧贴左侧林浅手牌前方，与林浅正面区完全不重合）
-                    pos = new Vector3(-0.68f, y, 0.30f + offset * 0.10f);
+                    // 林浅怀疑区（左中上，贴桌齐整竖列）
+                    pos = new Vector3(-0.72f, y, 0.34f + offset * step);
                     rot = Quaternion.Euler(0f, 90f, zFlip);
                     return;
                 case 2:
-                    // 苏砚怀疑区（紧贴顶部苏砚手牌右下方，与右侧夏弥怀疑区留足 18cm 净空）
-                    pos = new Vector3(0.28f + offset * 0.10f, y, 0.45f);
+                    // 苏砚怀疑区（顶右，贴桌齐整横列）
+                    pos = new Vector3(0.34f + offset * step, y, 0.46f);
                     rot = Quaternion.Euler(0f, 0f, zFlip);
                     return;
                 default:
-                    // 夏弥怀疑区（紧贴右侧夏弥手牌前方）
-                    pos = new Vector3(0.72f, y, 0.28f + offset * 0.10f);
+                    // 夏弥怀疑区（右中上，与林浅左右严格对称）
+                    pos = new Vector3(0.72f, y, 0.34f - offset * step);
                     rot = Quaternion.Euler(0f, -90f, zFlip);
                     return;
             }
@@ -361,12 +388,20 @@ namespace ColdHer.Presentation
 
         private void GetPreservationTransform(int idx, int count, bool faceUp, out Vector3 pos, out Quaternion rot)
         {
-            int col = idx % 4;
-            int row = idx / 4;
-            int colsInRow = Mathf.Min(4, count - row * 4);
-            float x = (col - (colsInRow - 1) * 0.5f) * 0.13f;
-            float z = 0.10f - row * 0.18f;
-            float y = tableSurfaceY + 0.010f + idx * cardStackThickness;
+            // 中央调和区严格遵循官方“按摆放顺序清晰可见”规则：
+            // 1~8 张排成笔直居中、紧密贴桌的单一横排鱼鳞列；超过 8 张自动均分为上下两行对称齐整队列，杜绝孤零零突出一张
+            int rows = count <= 8 ? 1 : 2;
+            int firstRowCount = rows == 1 ? count : (count + 1) / 2;
+            int row = idx < firstRowCount ? 0 : 1;
+            int col = row == 0 ? idx : idx - firstRowCount;
+            int colsInRow = row == 0 ? firstRowCount : count - firstRowCount;
+
+            float maxStep = faceUp ? 0.105f : 0.072f;
+            float maxRowSpan = faceUp ? 0.56f : 0.46f;
+            float stepX = colsInRow <= 1 ? 0f : Mathf.Min(maxStep, maxRowSpan / (colsInRow - 1));
+            float x = (col - (colsInRow - 1) * 0.5f) * stepX;
+            float z = rows == 1 ? 0.05f : (row == 0 ? 0.15f : -0.10f);
+            float y = tableSurfaceY + 0.004f + idx * cardStackThickness;
             pos = new Vector3(x, y, z);
             rot = Quaternion.Euler(0f, 0f, faceUp ? 0f : 180f);
         }

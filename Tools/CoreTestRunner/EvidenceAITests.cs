@@ -112,17 +112,18 @@ namespace CoreTestRunner
             {
                 new[] { CardType.Alien, CardType.President }, new[] { CardType.Book },
                 new[] { CardType.News }, new[] { CardType.Discipline }
-            }, preservation: new[] { CardType.Prisoner, CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News },
+            }, preservation: new[] { CardType.Prisoner, CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News },
                 doubts: new[] { new[] { CardType.HealthCare }, null, null, null },
                 faceUps: new[] { null, new[] { CardType.Book, CardType.Discipline, CardType.Accomplice, CardType.InfectedPerson, CardType.HomeGoer }, null, null });
             engine.State.MaxTurnLimit = 1;
+            FillOfficialDeckWithPublicCards(engine.State);
             engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
             foreach (var seat in engine.State.Players)
             {
                 engine.Knowledge.ObserveAll(0, seat.Hand);
                 engine.Knowledge.ObserveAll(0, seat.DoubtCards);
             }
-            Assert.AreEqual(16, engine.State.TotalCardCount());
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine.State.TotalCardCount());
             var observation = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
             var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
             var chosen = AIOutcomeSearch.ChooseTurnAction(observation, profile, 19);
@@ -161,13 +162,14 @@ namespace CoreTestRunner
         {
             var (engine, _) = CreateCustomEngine(new[]
             {
-                new[] { CardType.President, CardType.Book }, new[] { CardType.Prisoner },
+                new[] { CardType.Book, CardType.Discipline }, new[] { CardType.Prisoner },
                 new[] { CardType.Discipline }, new[] { CardType.News }
-            }, preservation: new[] { CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News },
+            }, preservation: new[] { CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News },
                 doubts: new[] { null, null, new[] { CardType.HealthCare }, null },
                 faceUps: new[] { null, new[] { CardType.Book, CardType.Discipline, CardType.Accomplice, CardType.InfectedPerson, CardType.HomeGoer, CardType.Alien }, null, null });
             engine.State.MaxTurnLimit = 1;
-            Assert.AreEqual(16, engine.State.TotalCardCount());
+            FillOfficialDeckWithPublicCards(engine.State);
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine.State.TotalCardCount());
             engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
             foreach (var seat in engine.State.Players)
             {
@@ -178,9 +180,8 @@ namespace CoreTestRunner
             var choice = AIOutcomeSearch.ChooseTurnAction(obs, null, 19);
             Assert.IsTrue(choice != null);
             Assert.AreEqual(PlayActionType.Doubt, choice.ActionType);
-            Assert.AreEqual(1, choice.TargetPlayerId, "只在有证据时把犯人推到唯一最高分");
-            Assert.AreEqual(CardType.President, obs.OwnHand.Single(card => card.SelectionToken == choice.CardToken).Type.Value,
-                "一分只会打成平票，应选择三分");
+            Assert.AreEqual(1, choice.TargetPlayerId, "局部并列最高同样能监禁已确认的犯人");
+            Assert.AreEqual(1, obs.OwnHand.Single(card => card.SelectionToken == choice.CardToken).Value.Value);
         }
 
         private static void AI_ActionDoesNotDependOnCharacterProfile()
@@ -268,6 +269,7 @@ namespace CoreTestRunner
                 new[] { CardType.Prisoner, CardType.Discipline }, new[] { CardType.News, CardType.HomeGoer }
             }, startTurnPlayerId: 1, preservation: new[] { CardType.TopStudent, CardType.YoungLady, CardType.News },
                 faceUps: new[] { new[] { CardType.Book, CardType.Discipline, CardType.HealthCare, CardType.Accomplice, CardType.InfectedPerson }, null, null, null });
+            FillOfficialDeckWithPublicCards(engine.State);
             engine.State.TurnCount = 1;
             engine.Knowledge.RecordTopStudentCheck(0, 0, 0, new[] { 1, 2 });
             agents[1].OnTurnAction = (state, _) => new TurnActionChoice
@@ -344,6 +346,24 @@ namespace CoreTestRunner
             };
             engine.StepSingleTurn();
             Assert.AreEqual(1, requests);
+        }
+
+        private static void FillOfficialDeckWithPublicCards(GameState state)
+        {
+            var present = state.Players.SelectMany(seat => seat.Hand.Concat(seat.FaceUpCards).Concat(seat.DoubtCards))
+                .Concat(state.PreservationZone).ToList();
+            var remaining = CardSpec.StandardDeckTypes.ToList();
+            foreach (var card in present)
+                Assert.IsTrue(remaining.Remove(card.Type), "测试局面中的重复牌必须符合官方牌组");
+            int nextId = present.Count == 0 ? 1 : present.Max(card => card.InstanceId) + 1;
+            foreach (var type in remaining)
+            {
+                var card = CardInstance.Create(nextId++, type);
+                card.OwnerPlayerId = 3;
+                card.Zone = CardZone.FaceUp;
+                card.IsFaceUp = true;
+                state.Players[3].FaceUpCards.Add(card);
+            }
         }
     }
 }

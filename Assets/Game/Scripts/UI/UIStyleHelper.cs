@@ -49,6 +49,8 @@ namespace ColdHer.UI
         private static readonly Vector4 BorderDossier = new Vector4(48f, 48f, 48f, 48f);
         private static readonly Vector4 BorderSubcard = new Vector4(24f, 24f, 24f, 24f);
         private static readonly Vector4 BorderTornNote = new Vector4(36f, 24f, 36f, 24f);
+        private static readonly Vector4 BorderComicBubble = new Vector4(56f, 42f, 56f, 42f);
+        private static readonly Vector4 BorderComicNameTag = new Vector4(24f, 14f, 24f, 14f);
         private static readonly Vector4 BorderPaperTag = new Vector4(86f, 22f, 92f, 22f);
         private static readonly Vector4 BorderPanel = new Vector4(28f, 28f, 28f, 28f);
         private static readonly Vector4 BorderPill = new Vector4(34f, 16f, 34f, 16f);
@@ -119,6 +121,22 @@ namespace ColdHer.UI
         public static Image CreateTornNote(string name, Transform parent, float alpha = 0.97f)
         {
             return CreateSlicedSpritePanel(name, parent, "ui_torn_note", BorderTornNote, 1.45f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.89f, 0.85f, 0.75f, alpha));
+        }
+
+        /// <summary>
+        /// 日式悬疑漫画风格对话框主体（粗墨描边 + 暖象牙漫画纸底 + 底部细微网点 + 硬边漫画投影，1:1 九宫格无拉伸）。
+        /// </summary>
+        public static Image CreateComicBubbleBody(string name, Transform parent, float alpha = 0.99f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_comic_bubble_body", BorderComicBubble, 1.0f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.98f, 0.96f, 0.92f, alpha));
+        }
+
+        /// <summary>
+        /// 漫画对话框左上/右上角角色铭牌标签（深墨底 + 浅纸外框 + 复古暗金内细线）。
+        /// </summary>
+        public static Image CreateComicNameTag(string name, Transform parent, float alpha = 0.99f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_comic_name_tag", BorderComicNameTag, 1.0f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.11f, 0.085f, 0.075f, alpha));
         }
 
         // ==================== 通用图标 / 装饰 / 渐变暗幕 ====================

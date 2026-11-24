@@ -205,7 +205,7 @@ namespace ColdHer.UI
             seal.rectTransform.anchoredPosition = new Vector2(-28f, -18f);
             seal.rectTransform.sizeDelta = new Vector2(76f, 76f);
 
-            var title = UIStyleHelper.CreateText("Title", win, "圣莉莉旧校舍 · 角色调查档案（13 角色 / 16 张牌 · 1 → 5 优先顺序）", 28f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            var title = UIStyleHelper.CreateText("Title", win, "圣莉莉旧校舍 · 角色调查档案（13 角色 / 24 张牌 · 官方 4 人局 · 调和目标 ≥ 8）", 26f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
             title.rectTransform.anchorMin = new Vector2(0.06f, 0.91f);
             title.rectTransform.anchorMax = new Vector2(0.92f, 0.97f);
             title.rectTransform.offsetMin = Vector2.zero;

@@ -42,8 +42,8 @@ namespace ColdHer.Core
         public void StartNewMatch(
             IPlayerAgent[] agents,
             int seed = -1,
-            int preservationThreshold = 6,
-            int maxTurnLimit = 40,
+            int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold,
+            int maxTurnLimit = 60,
             bool autoRunFirstTurn = true)
         {
             if (agents == null || agents.Length != GameState.PlayerCount)
@@ -65,7 +65,7 @@ namespace ColdHer.Core
             State.Phase = GamePhase.InProgress;
             Knowledge = new PlayerKnowledgeTracker();
 
-            // 洗牌并发放 4 人各 4 张
+            // 洗牌并发放官方 4 人局 24 张标准牌堆（每人 6 张）
             var deck = CardSpec.CreateStandardDeck();
             Shuffle(deck);
 
@@ -403,6 +403,20 @@ namespace ColdHer.Core
             int actorId = State.CurrentTurnPlayerId;
             var seat = State.Players[actorId];
 
+            // 官方手牌锁定规则：仅剩最后 1 张底牌的玩家已暂时离场，不再轮到回合（也不触发感染者回合初技能）
+            if (seat.Hand.Count <= 1)
+            {
+                string skipMsg = $"{seat.SeatName} 仅剩 1 张底牌（手牌已锁定），自动跳过本回合。";
+                State.AddLog(skipMsg);
+                EmitEvent(new GameEvent
+                {
+                    EventType = GameEventType.TurnSkipped,
+                    ActorPlayerId = actorId,
+                    Message = skipMsg
+                }, FinishTurn);
+                return;
+            }
+
             EmitEvent(new GameEvent
             {
                 EventType = GameEventType.TurnStarted,
@@ -727,7 +741,22 @@ namespace ColdHer.Core
 
         private void ResolveMonitor(int actorId, CardInstance playedCard)
         {
-            var others = GetOtherPlayerIds(actorId);
+            var others = GetUnlockedOtherPlayerIds(actorId);
+            if (others.Count == 0)
+            {
+                string fizzleMsg = $"{State.Players[actorId].SeatName} 发动【班长】，但其余玩家均已锁定最后 1 张底牌，技能落空。";
+                State.AddLog(fizzleMsg);
+                EmitEvent(new GameEvent
+                {
+                    EventType = GameEventType.SkillFizzled,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    CardType = CardType.Monitor,
+                    Message = fizzleMsg
+                }, FinishTurn);
+                return;
+            }
+
             EmitEvent(new GameEvent
             {
                 EventType = GameEventType.SkillAnnounced,
@@ -968,7 +997,22 @@ namespace ColdHer.Core
 
         private void ResolveYoungLady(int actorId, CardInstance playedCard)
         {
-            var others = GetOtherPlayerIds(actorId);
+            var others = GetUnlockedOtherPlayerIds(actorId);
+            if (others.Count == 0)
+            {
+                string fizzleMsg = $"{State.Players[actorId].SeatName} 发动【大小姐】，但其余玩家均已锁定最后 1 张底牌，技能落空。";
+                State.AddLog(fizzleMsg);
+                EmitEvent(new GameEvent
+                {
+                    EventType = GameEventType.SkillFizzled,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    CardType = CardType.YoungLady,
+                    Message = fizzleMsg
+                }, FinishTurn);
+                return;
+            }
+
             EmitEvent(new GameEvent
             {
                 EventType = GameEventType.SkillAnnounced,
@@ -1073,59 +1117,99 @@ namespace ColdHer.Core
 
         private void ResolveNews(int actorId, CardInstance playedCard)
         {
+            // 官方规则：跳过已离场锁定（仅剩 1 张底牌）的其他玩家，将手牌传给左手边下一位未锁定玩家
+            var participants = new List<int>(GameState.PlayerCount);
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                if (State.Players[p].Hand.Count == 0) continue;
+                if (p == actorId || State.Players[p].Hand.Count > 1)
+                {
+                    participants.Add(p);
+                }
+            }
+
+            if (participants.Count < 2)
+            {
+                string fizzleMsg = $"{State.Players[actorId].SeatName} 发动【新闻部】，但其余玩家均已锁定最后 1 张底牌，技能落空。";
+                State.AddLog(fizzleMsg);
+                EmitEvent(new GameEvent
+                {
+                    EventType = GameEventType.SkillFizzled,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    CardType = CardType.News,
+                    Message = fizzleMsg
+                }, FinishTurn);
+                return;
+            }
+
+            string announceMsg = participants.Count == GameState.PlayerCount
+                ? $"{State.Players[actorId].SeatName} 发动【新闻部】：全员同时选 1 张手牌传给左手边玩家！"
+                : $"{State.Players[actorId].SeatName} 发动【新闻部】：未锁定底牌的玩家各选 1 张手牌传给左手边下一位未锁定玩家！";
+
             EmitEvent(new GameEvent
             {
                 EventType = GameEventType.SkillAnnounced,
                 ActorPlayerId = actorId,
                 CardInstanceId = playedCard.InstanceId,
                 CardType = CardType.News,
-                Message = $"{State.Players[actorId].SeatName} 发动【新闻部】：全员同时选 1 张手牌传给左手边玩家！"
+                Message = announceMsg
             }, () =>
             {
-                var chosenCardIds = new int[GameState.PlayerCount];
-                CollectNewsChoiceRecursive(actorId, playedCard, 0, chosenCardIds);
+                var chosenCardIds = new int[participants.Count];
+                CollectNewsChoiceRecursive(actorId, playedCard, participants, 0, chosenCardIds);
             });
         }
 
-        private void CollectNewsChoiceRecursive(int actorId, CardInstance playedCard, int seatIndex, int[] chosenCardIds)
+        private void CollectNewsChoiceRecursive(int actorId, CardInstance playedCard, List<int> participants, int stepIndex, int[] chosenCardIds)
         {
-            if (seatIndex >= GameState.PlayerCount)
+            if (stepIndex >= participants.Count)
             {
-                // 全部选完，同时传递至 (p + 1) % 4
-                var cardsToPass = new CardInstance[GameState.PlayerCount];
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                // 全部选完，同时按未锁定顺时针环传递
+                var cardsToPass = new CardInstance[participants.Count];
+                for (int i = 0; i < participants.Count; i++)
                 {
-                    var card = State.Players[p].FindHandCard(chosenCardIds[p]) ?? State.Players[p].Hand[0];
-                    cardsToPass[p] = card;
-                    State.Players[p].Hand.Remove(card);
+                    int seatId = participants[i];
+                    var card = State.Players[seatId].FindHandCard(chosenCardIds[i]) ?? State.Players[seatId].Hand[0];
+                    cardsToPass[i] = card;
+                    State.Players[seatId].Hand.Remove(card);
                 }
 
-                var payload = new List<int>(GameState.PlayerCount);
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                var payload = new List<int>(participants.Count);
+                for (int i = 0; i < participants.Count; i++)
                 {
-                    int receiver = (p + 1) % GameState.PlayerCount;
-                    var card = cardsToPass[p];
+                    int sender = participants[i];
+                    int receiver = participants[(i + 1) % participants.Count];
+                    var card = cardsToPass[i];
                     card.OwnerPlayerId = receiver;
                     State.Players[receiver].Hand.Add(card);
                     payload.Add(card.InstanceId);
 
                     Knowledge.ObserveCard(receiver, card);
-                    Knowledge.ObserveCard(p, card);
-                    Knowledge.ForgetCardForAllExcept(card.InstanceId, p, receiver);
-                    Knowledge.RecordHiddenHandDeparture(p, card.Type, receiver);
+                    Knowledge.ObserveCard(sender, card);
+                    Knowledge.ForgetCardForAllExcept(card.InstanceId, sender, receiver);
+                    Knowledge.RecordHiddenHandDeparture(sender, card.Type, receiver);
                 }
 
-                for (int p = 0; p < GameState.PlayerCount; p++)
-                    Knowledge.InvalidateHandMemoriesForOthers(p, State.Players[p].Hand, (p + 1) % GameState.PlayerCount);
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                for (int i = 0; i < participants.Count; i++)
                 {
-                    // 先让所有旁观者的旧位置失效，再写入本次明确看到的传牌。
-                    int nextSeat = (p + 1) % GameState.PlayerCount;
-                    Knowledge.ObserveCard(p, cardsToPass[p]);
-                    Knowledge.ObserveCard(nextSeat, cardsToPass[p]);
+                    int sender = participants[i];
+                    int receiver = participants[(i + 1) % participants.Count];
+                    Knowledge.InvalidateHandMemoriesForOthers(sender, State.Players[sender].Hand, receiver);
                 }
 
-                string passMsg = "【新闻部】全员已完成向左手边传递手牌！";
+                for (int i = 0; i < participants.Count; i++)
+                {
+                    int sender = participants[i];
+                    int nextSeat = participants[(i + 1) % participants.Count];
+                    // 所有旁观者的旧位置失效后，再写入双方亲自经手的牌。
+                    Knowledge.ObserveCard(sender, cardsToPass[i]);
+                    Knowledge.ObserveCard(nextSeat, cardsToPass[i]);
+                }
+
+                string passMsg = participants.Count == GameState.PlayerCount
+                    ? "【新闻部】全员已完成向左手边传递手牌！"
+                    : "【新闻部】未锁定玩家已完成向左手边传递手牌（已跳过仅剩 1 张底牌的玩家）！";
                 State.AddLog(passMsg);
 
                 EmitEvent(new GameEvent
@@ -1138,29 +1222,30 @@ namespace ColdHer.Core
                 return;
             }
 
-            int leftNeighbor = (seatIndex + 1) % GameState.PlayerCount;
-            var handIds = GetHandIds(seatIndex);
+            int currentSeat = participants[stepIndex];
+            int leftNeighbor = participants[(stepIndex + 1) % participants.Count];
+            var handIds = GetHandIds(currentSeat);
             string prompt = $"【新闻部】请选择 1 张手牌传给左手边的 {State.Players[leftNeighbor].SeatName}：";
             var checkpoint = new RulesDecisionCheckpoint
             {
                 Kind = "NewsCollectChoice",
                 DecisionKind = PendingDecisionKind.HandCard,
                 ContinuationKind = RuleContinuationKind.NewsCollectChoice,
-                ActorPlayerId = seatIndex,
+                ActorPlayerId = currentSeat,
                 SourcePlayerId = actorId,
                 CardInstanceId = playedCard.InstanceId,
-                StepIndex = seatIndex,
+                StepIndex = stepIndex,
                 Prompt = prompt,
                 CandidateCardInstanceIds = new List<int>(handIds),
-                SelectedCardInstanceIds = chosenCardIds.Take(seatIndex).ToList()
+                SelectedCardInstanceIds = chosenCardIds.Take(stepIndex).ToList()
             };
             RequestPendingDecision<int>(checkpoint,
-                onChosen => _agents[seatIndex].RequestSelectHandCard(State, Knowledge, prompt, handIds,
+                onChosen => _agents[currentSeat].RequestSelectHandCard(State, Knowledge, prompt, handIds,
                     allowSkip: false, onChosen),
                 chosenId =>
                 {
-                    chosenCardIds[seatIndex] = handIds.Contains(chosenId) ? chosenId : handIds[0];
-                    CollectNewsChoiceRecursive(actorId, playedCard, seatIndex + 1, chosenCardIds);
+                    chosenCardIds[stepIndex] = handIds.Contains(chosenId) ? chosenId : handIds[0];
+                    CollectNewsChoiceRecursive(actorId, playedCard, participants, stepIndex + 1, chosenCardIds);
                 });
         }
 
@@ -1718,6 +1803,16 @@ namespace ColdHer.Core
             for (int i = 0; i < GameState.PlayerCount; i++)
             {
                 if (i != excludeId) list.Add(i);
+            }
+            return list;
+        }
+
+        private List<int> GetUnlockedOtherPlayerIds(int excludeId)
+        {
+            var list = new List<int>(3);
+            for (int i = 0; i < GameState.PlayerCount; i++)
+            {
+                if (i != excludeId && State.Players[i].Hand.Count > 1) list.Add(i);
             }
             return list;
         }
