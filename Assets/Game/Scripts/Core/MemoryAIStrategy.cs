@@ -87,9 +87,10 @@ namespace ColdHer.Core
             {
                 var card = candidates[i];
                 double keepPenalty = EvaluateKeepPenalty(card, observation.OwnHand, goal);
-                Consider(ref best, ref bestScore, card, PlayActionType.FaceUpSkill, -1,
-                    EvaluateSkill(observation, card, goal) - keepPenalty,
-                    PickLine(_profile.SkillLines, "先确认一下局面再决定。", decisionRandom), "观察已公开的局势后发动技能。");
+                if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
+                    Consider(ref best, ref bestScore, card, PlayActionType.FaceUpSkill, -1,
+                        EvaluateSkill(observation, card, goal) - keepPenalty,
+                        PickLine(_profile.SkillLines, "先确认一下局面再决定。", decisionRandom), "观察已公开的局势后发动技能。");
 
                 Consider(ref best, ref bestScore, card, PlayActionType.Preservation, -1,
                     EvaluatePreservation(observation, card, goal, estimatedUnknownValue) - keepPenalty,
@@ -292,18 +293,15 @@ namespace ColdHer.Core
                 return priority > 0 ? 4.6 + priority * 3.5 : 0.8;
             }
 
-            bool hasUnlockedTarget = observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.HandCount > 1);
             switch (card.Type.GetValueOrDefault())
             {
-                case CardType.President:
-                case CardType.Alien: return -3.0;
-                case CardType.Book: return observation.PreservationCards.Count > 0 ? 2.5 : -2.0;
-                case CardType.Monitor: return hasUnlockedTarget ? 2.8 + (goal == Faction.Criminal ? 0.8 : 0) : -2;
-                case CardType.YoungLady: return hasUnlockedTarget ? 2.2 : -2;
-                case CardType.News: return hasUnlockedTarget ? 2.0 : -2;
-                case CardType.HealthCare: return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.FaceUpCards.Count > 0) ? 2.6 : -2.0;
-                case CardType.HomeGoer: return observation.PreservationCards.Count > 0 ? 2.8 : -1.5;
-                case CardType.Accomplice: return observation.Players.Any(player => player.DoubtCount > 0) ? 3.2 : -2.0;
+                case CardType.Book: return 2.5;
+                case CardType.Monitor: return 2.8 + (goal == Faction.Criminal ? 0.8 : 0);
+                case CardType.YoungLady: return 2.2;
+                case CardType.News: return 2.0;
+                case CardType.HealthCare: return 2.6;
+                case CardType.HomeGoer: return 2.8;
+                case CardType.Accomplice: return 3.2;
                 case CardType.InfectedPerson: return 1.8;
                 default: return 0;
             }

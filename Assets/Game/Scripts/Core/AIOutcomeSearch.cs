@@ -614,13 +614,14 @@ namespace ColdHer.Core
             var candidates = new List<CandidateScore>();
             foreach (var card in cards)
             {
-                candidates.Add(new CandidateScore
-                {
-                    Card = card,
-                    ActionType = PlayActionType.FaceUpSkill,
-                    TargetPlayerId = -1,
-                    InformationBonus = 0.35 * AIStrategyRules.InvestigationPriority(observation, card)
-                });
+                if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
+                    candidates.Add(new CandidateScore
+                    {
+                        Card = card,
+                        ActionType = PlayActionType.FaceUpSkill,
+                        TargetPlayerId = -1,
+                        InformationBonus = 0.35 * AIStrategyRules.InvestigationPriority(observation, card)
+                    });
                 candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1 });
                 foreach (var player in observation.Players)
                     if (AIStrategyRules.DoubtEvidence(observation, player) > 0)

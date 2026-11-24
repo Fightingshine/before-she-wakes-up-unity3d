@@ -72,6 +72,45 @@ namespace ColdHer.Core
         internal static bool IsInvestigationCard(CardType? type) =>
             type == CardType.TopStudent || type == CardType.Discipline;
 
+        internal static bool CanUseFaceUpSkill(PlayerObservation observation, CardType type)
+        {
+            // 这里只排除从当前观察就能确定无效的正面行动；不改变规则允许的动作。
+            switch (type)
+            {
+                case CardType.President:
+                case CardType.Alien:
+                case CardType.Prisoner:
+                    return false;
+                case CardType.Monitor:
+                case CardType.YoungLady:
+                case CardType.News:
+                    return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.HandCount > 1);
+                case CardType.TopStudent:
+                    return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.HandCount > 0)
+                        && observation.DeckTypes.Any(card => card == CardType.Prisoner || card == CardType.Alien);
+                case CardType.Book:
+                    return observation.PreservationCards.Any(card => !card.Type.HasValue);
+                case CardType.Discipline:
+                    return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId
+                        && player.KnownCards.Count(card => card.Zone == CardZone.Hand && card.Type.HasValue) < player.HandCount);
+                case CardType.HealthCare:
+                    return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId
+                        && player.FaceUpCards.Any(card => card.Type.HasValue && card.Type != CardType.HealthCare));
+                case CardType.HomeGoer:
+                    return observation.PreservationCards.Count > 0;
+                case CardType.Accomplice:
+                    return observation.Players.Count > 1 && observation.Players.Any(player => player.DoubtCount > 0);
+                case CardType.InfectedPerson:
+                    // 只剩一张底牌后不再有回合；现在为空的调和区也可能在下回合前补牌。
+                    return observation.OwnHand.Count > 2
+                        && observation.TurnCount + observation.Players.Count < observation.MaxTurnLimit
+                        && (observation.PreservationCards.Count > 0 || observation.Players.Any(player =>
+                            player.PlayerId != observation.ViewerPlayerId && player.HandCount > 1));
+                default:
+                    return false;
+            }
+        }
+
         internal static bool IsLockedNonResponder(PlayerObservation observation, ObservedPlayer player) =>
             player.HandCount == 1 && observation.TopStudentChecks.Any(check => check.UserPlayerId == observation.ViewerPlayerId
                 && check.LockedNonResponderPlayerIds.Contains(player.PlayerId));

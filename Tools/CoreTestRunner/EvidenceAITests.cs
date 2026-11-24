@@ -106,13 +106,87 @@ namespace CoreTestRunner
             return choice;
         }
 
+        private static void AI_SearchOmitsEffectlessFaceUpCandidates()
+        {
+            var effectless = new[] { CardType.President, CardType.Alien, CardType.Monitor, CardType.YoungLady,
+                CardType.News, CardType.Book, CardType.HomeGoer, CardType.HealthCare, CardType.Accomplice, CardType.InfectedPerson };
+            foreach (var type in effectless)
+            {
+                var (engine, _) = CreateCustomEngine(new[]
+                {
+                    new[] { type, CardType.Prisoner }, new[] { CardType.Book },
+                    new[] { CardType.Discipline }, new[] { CardType.News }
+                });
+                FillOfficialDeckWithPublicCards(engine.State, recipient: 0);
+                var obs = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
+                AIOutcomeSearch.ResetDiagnostics();
+                var action = AIOutcomeSearch.ChooseTurnAction(obs, null, 19, sampleCount: 1);
+                Assert.IsTrue(action != null, type.ToString());
+                Assert.AreEqual(PlayActionType.Preservation, action.ActionType, type + "：仍可合法扣入调和");
+                Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().SimulatedMatchCount,
+                    type + "：无效的正面行动不应进入推演");
+            }
+        }
+
+        private static void AI_FallbackDoesNotRevealEffectlessAlien()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Alien, CardType.Book }, new[] { CardType.Prisoner },
+                new[] { CardType.Discipline }, new[] { CardType.News }
+            }, preservation: new[] { CardType.President, CardType.Monitor, CardType.TopStudent, CardType.YoungLady });
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
+            var action = EvidenceFallbackTurn(engine, 0);
+            Assert.AreEqual(PlayActionType.Preservation, action.ActionType, "即使扣置会降调和，也不能正面打无效果的外星人");
+        }
+
+        private static void AI_SearchKeepsInfectionWhenEffectCanTrigger()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.InfectedPerson, CardType.President, CardType.Prisoner }, new[] { CardType.Book },
+                new[] { CardType.Discipline }, new[] { CardType.News }
+            }, preservation: new[] { CardType.Monitor });
+            FillOfficialDeckWithPublicCards(engine.State, recipient: 3);
+            var obs = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
+            AIOutcomeSearch.ResetDiagnostics();
+            var action = AIOutcomeSearch.ChooseTurnAction(obs, null, 19, sampleCount: 1);
+            Assert.IsTrue(action != null);
+            Assert.AreEqual(3, AIOutcomeSearch.GetDiagnostics().SimulatedMatchCount,
+                "感染者有下一回合及可取的调和牌时，应保留其正面候选；学生会长只考虑扣置");
+        }
+
+        private static void AI_CanStillUsePresidentAsDoubt()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book }, new[] { CardType.Prisoner },
+                new[] { CardType.Alien }, new[] { CardType.Discipline }
+            }, preservation: new[] { CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.TopStudent },
+                doubts: new[] { null, null, new[] { CardType.YoungLady, CardType.News }, null });
+            FillOfficialDeckWithPublicCards(engine.State);
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
+            foreach (var seat in engine.State.Players)
+            {
+                engine.Knowledge.ObserveAll(0, seat.Hand);
+                engine.Knowledge.ObserveAll(0, seat.DoubtCards);
+            }
+            var obs = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
+            var action = AIOutcomeSearch.ChooseTurnAction(obs, null, 19);
+            Assert.IsTrue(action != null);
+            Assert.AreEqual(PlayActionType.Doubt, action.ActionType);
+            Assert.AreEqual(1, action.TargetPlayerId);
+            Assert.AreEqual<CardType?>(CardType.President, obs.OwnHand.Single(card => card.SelectionToken == action.CardToken).Type,
+                "会长正面无技能，但反面三分仍能把犯人推过外星人");
+        }
+
         private static void AI_SearchPrefersStudentWinOverAlienWin()
         {
             var (engine, agents) = CreateCustomEngine(new[]
             {
                 new[] { CardType.Alien, CardType.President }, new[] { CardType.Book },
                 new[] { CardType.News }, new[] { CardType.Discipline }
-            }, preservation: new[] { CardType.Prisoner, CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News },
+            }, preservation: new[] { CardType.Prisoner, CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.News, CardType.News },
                 doubts: new[] { new[] { CardType.HealthCare }, null, null, null },
                 faceUps: new[] { null, new[] { CardType.Book, CardType.Discipline, CardType.Accomplice, CardType.InfectedPerson, CardType.HomeGoer }, null, null });
             engine.State.MaxTurnLimit = 1;
@@ -130,6 +204,7 @@ namespace CoreTestRunner
             Assert.IsTrue(chosen != null);
             var played = observation.OwnHand.Single(card => card.SelectionToken == chosen.CardToken);
             Assert.AreEqual(CardType.Alien, played.Type.Value, "学生胜和外星人胜都可达时，应优先保留学生牌");
+            Assert.AreEqual(PlayActionType.Preservation, chosen.ActionType, "调和有余量，可扣掉外星人而不破坏达标");
             agents[0].OnTurnAction = (state, _) => new TurnActionChoice
             {
                 CardInstanceId = state.Players[0].Hand.Single(card => card.Type == played.Type).InstanceId,
@@ -348,7 +423,7 @@ namespace CoreTestRunner
             Assert.AreEqual(1, requests);
         }
 
-        private static void FillOfficialDeckWithPublicCards(GameState state)
+        private static void FillOfficialDeckWithPublicCards(GameState state, int recipient = 3)
         {
             var present = state.Players.SelectMany(seat => seat.Hand.Concat(seat.FaceUpCards).Concat(seat.DoubtCards))
                 .Concat(state.PreservationZone).ToList();
@@ -359,10 +434,10 @@ namespace CoreTestRunner
             foreach (var type in remaining)
             {
                 var card = CardInstance.Create(nextId++, type);
-                card.OwnerPlayerId = 3;
+                card.OwnerPlayerId = recipient;
                 card.Zone = CardZone.FaceUp;
                 card.IsFaceUp = true;
-                state.Players[3].FaceUpCards.Add(card);
+                state.Players[recipient].FaceUpCards.Add(card);
             }
         }
 
