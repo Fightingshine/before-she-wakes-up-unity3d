@@ -1,19 +1,25 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using ColdHer.Core;
 using ColdHer.Lan;
+using ColdHer.UI;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace ColdHer.Presentation
 {
-    /// <summary>仅用于开发构建的双实例冒烟入口，正常运行没有自动操作。</summary>
+    /// <summary>仅用于开发构建的多人冒烟入口，正常运行没有自动操作。</summary>
     internal sealed class LanDevelopmentSmoke : MonoBehaviour
     {
         private string _tag, _role, _output;
+        private string _nickname;
+        private int _expectedHumans;
+        private readonly Dictionary<string, int> _previousPoints = new Dictionary<string, int>();
         private LanRoomConnection _session;
         private string _endingRound;
         private string _capturedRound;
@@ -31,12 +37,25 @@ namespace ColdHer.Presentation
             int flag = Array.IndexOf(args, "--coldher-lan-smoke");
             if (flag < 0 || flag + 3 >= args.Length) return;
             if (args[flag + 1] != "host" && args[flag + 1] != "guest") return;
+            int count = 2;
+            int countFlag = Array.IndexOf(args, "--coldher-lan-smoke-count");
+            if (countFlag >= 0 && (countFlag + 1 >= args.Length || !int.TryParse(args[countFlag + 1], out count)
+                || count < 2 || count > GameState.PlayerCount))
+            {
+                Debug.LogError("LAN_SMOKE_FAIL 真人席位参数须为 2～4");
+                Application.Quit(1);
+                return;
+            }
+            int nickFlag = Array.IndexOf(args, "--coldher-lan-smoke-nickname");
             var go = new GameObject("联机开发验收");
             DontDestroyOnLoad(go);
             var t = go.AddComponent<LanDevelopmentSmoke>();
             t._role = args[flag + 1];
             t._tag = args[flag + 2];
             t._output = args[flag + 3];
+            t._expectedHumans = count;
+            t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
+                : t._role == "host" ? "验收房主" : "验收客机";
             t._deadline = Time.realtimeSinceStartup + 175f;
         }
 
@@ -48,23 +67,36 @@ namespace ColdHer.Presentation
             string scene = SceneManager.GetActiveScene().name;
             if (_session == null)
             {
-                _session = LanRoomConnection.GetOrCreate();
+                var entry = FindObjectsOfType<Button>().SingleOrDefault(button => button.name == "BtnLanRooms");
+                if (entry == null) return;
+                entry.onClick.Invoke();
+                var panel = FindObjectOfType<LanRoomPanel>();
+                _session = LanRoomConnection.Existing;
+                if (panel == null || _session == null) { Finish(false, "主菜单联机入口未打开"); return; }
                 Directory.CreateDirectory(_output);
-                if (_role == "host") _session.CreateRoom(_tag, "验收房主", LanRoomPlayMode.Free, 10);
-                else _session.OpenBrowser();
+                SetInput(panel, "昵称", _nickname);
+                if (_role == "host")
+                {
+                    SetInput(panel, "房间名", _tag);
+                    if (!ClickButton(panel, "创建房间")) Finish(false, "没有可用的创建房间按钮");
+                }
                 return;
             }
             if (!_session.HasRoom)
             {
                 if (_rounds >= 2 && _role == "guest" && _session.Status.Contains("房主已离线"))
                 {
-                    if (scene == "MainMenuScene" && FindObjectOfType<ColdHer.UI.LanRoomPanel>() != null)
+                    if (scene == "MainMenuScene" && FindObjectOfType<LanRoomPanel>() != null)
                         Finish(_targetChecks == 2, "双局结束，客机已返回列表，三维选人检查：" + _targetChecks);
                     return;
                 }
                 if (_role == "host") { Finish(false, _session.Status); return; }
-                var found = _session.Rooms.FirstOrDefault(room => room.Announcement.RoomName == _tag);
-                if (found != null && !_session.IsJoining) _session.JoinRoom(found, "验收客机");
+                if (_session.IsJoining) return;
+                var panel = FindObjectOfType<LanRoomPanel>();
+                var join = panel == null ? null : panel.GetComponentsInChildren<Button>().FirstOrDefault(button =>
+                    button.name == "加入" && button.interactable && button.transform.parent.GetComponentsInChildren<TMP_Text>()
+                        .Any(label => label.name == "Label" && label.text.StartsWith(_tag + " · ", StringComparison.Ordinal)));
+                if (join != null) join.onClick.Invoke();
                 return;
             }
             if (_pendingTarget >= 0)
@@ -83,34 +115,36 @@ namespace ColdHer.Presentation
                 && _endingRound != _session.CurrentView.RoundId)
             {
                 var view = _session.CurrentView;
-                if (view.Seats.Select(seat => seat.AvatarId).Distinct().Count() != 4)
-                { Finish(false, "四个座位角色不唯一"); return; }
+                if (!VerifyRound(view)) return;
                 var points = string.Join(",", _session.Lobby.People.OrderBy(p => p.Nickname)
                     .Select(player => player.Nickname + "=" + player.Points));
                 Debug.Log($"LAN_SMOKE_ROUND {_role} {_rounds + 1} {view.RoundId} {string.Join(",", view.Seats.Select(seat => seat.AvatarId))} {view.Endgame.Outcome} {points}");
+                Debug.Log($"LAN_SMOKE_ROSTER local={_session.LocalSeat} humans={_expectedHumans} ai={GameState.PlayerCount - _expectedHumans}");
                 _rounds++;
                 _endingRound = view.RoundId;
-                _session.ReturnToLobby();
+                if (!ClickButton(FindObjectOfType<EndgameOverlayController>(), "ReplayBtn"))
+                { Finish(false, "结算页没有可用的返回房间按钮"); return; }
                 _nextAction = Time.realtimeSinceStartup + (_rounds == 2 && _role == "host" ? 5f : 2f);
                 return;
             }
             if (_rounds >= 2 && _role == "host" && scene == "MainMenuScene")
             {
-                _session.LeaveRoom();
+                if (!ClickButton(FindObjectOfType<LanRoomPanel>(), "离开房间"))
+                { Finish(false, "房间没有可用的离开按钮"); return; }
                 Finish(true, "双局通过，已关闭房间");
                 return;
             }
-            if (scene == "MainMenuScene" && _role == "host" && _session.Lobby.HumanCount == 2
+            if (scene == "MainMenuScene" && _role == "host" && _session.Lobby.HumanCount == _expectedHumans
                 && _session.Lobby.Phase == (int)LanRoomPhase.Waiting)
             {
-                _session.StartRound();
+                ClickButton(FindObjectOfType<LanRoomPanel>(), "开始下一局");
                 return;
             }
             if (scene != "TabletopScene" || _session.CurrentDecision == null) return;
             var decision = _session.CurrentDecision;
             if (_capturedRound != decision.RoundId && _session.CurrentView != null)
             {
-                var hud = FindObjectOfType<ColdHer.UI.GameHUDController>();
+                var hud = FindObjectOfType<GameHUDController>();
                 if (hud == null || hud.transform.Find("TopTools/SpeedBtn").gameObject.activeSelf
                     || hud.transform.Find("TopTools/DemoBtn").gameObject.activeSelf
                     || hud.transform.Find("LanStatusPanel") != null)
@@ -131,6 +165,44 @@ namespace ColdHer.Presentation
                 ?? decision.Options.FirstOrDefault(candidate => candidate.ActionType == (int)PlayActionType.FaceUpSkill)
                 ?? decision.Options.FirstOrDefault();
             if (option == null || !_session.SubmitChoice(option.OptionId)) Finish(false, "合法选择未提交");
+        }
+
+        private static bool ClickButton(Component panel, string name)
+        {
+            var button = panel == null ? null : panel.GetComponentsInChildren<Button>()
+                .SingleOrDefault(candidate => candidate.name == name && candidate.interactable);
+            if (button == null) return false;
+            button.onClick.Invoke();
+            return true;
+        }
+
+        private static void SetInput(Component panel, string name, string value)
+        {
+            panel.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == name).text = value;
+        }
+
+        private bool VerifyRound(LanSeatView view)
+        {
+            if (view.ViewerSeat != _session.LocalSeat || view.Seats.Length != GameState.PlayerCount
+                || view.Seats.Select(seat => seat.AvatarId).Distinct().Count() != GameState.PlayerCount
+                || view.Seats.Count(seat => seat.IsAiControlled) != GameState.PlayerCount - _expectedHumans)
+            { Finish(false, "终局座位、角色或 AI 补位不一致"); return false; }
+
+            var participants = _session.Lobby.People;
+            if (participants.Length != _expectedHumans || participants.Any(player => !player.Online || player.Seat < 0
+                || player.Seat >= view.Seats.Length || view.Seats[player.Seat].IsAiControlled))
+            { Finish(false, "榜单含非真人或座位与牌桌不一致"); return false; }
+
+            int award = view.Endgame.Outcome == EndgameOutcomeType.StudentWin ? 2 : 1;
+            foreach (var player in participants)
+            {
+                _previousPoints.TryGetValue(player.Id, out int previous);
+                int expected = previous + (view.Endgame.WinnerSeats.Contains(player.Seat) ? award : 0);
+                if (player.Points != expected)
+                { Finish(false, "跨局积分与真人赢家名单不一致"); return false; }
+                _previousPoints[player.Id] = player.Points;
+            }
+            return true;
         }
 
         private void ProbeDoubtTarget(LanDecision decision)
