@@ -3,11 +3,16 @@ param(
     [Parameter(Mandatory)] [string] $PlayerPath,
     [ValidateSet(2, 3, 4)] [int[]] $HumanCounts = @(2, 3, 4),
     [switch] $Score,
-    [switch] $ReplaceDisconnected
+    [switch] $ReplaceDisconnected,
+    [switch] $Timeout
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Score -and $ReplaceDisconnected) { throw '掉线换人场景只使用自由模式。' }
+if (($Score -and ($ReplaceDisconnected -or $Timeout)) -or ($ReplaceDisconnected -and $Timeout)) { throw '一次只运行一个专项场景。' }
+if ($Timeout) {
+    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '一分钟超时场景固定为两名真人。' }
+    $HumanCounts = @(2)
+}
 if ($ReplaceDisconnected) {
     if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 3)) { throw '掉线换人场景固定为三名真人起局。' }
     $HumanCounts = @(3)
@@ -23,6 +28,7 @@ function Start-SmokePlayer([string] $role, [string] $nickname, [string] $runDire
     $arguments = '--coldher-lan-smoke {0} {1} "{2}" --coldher-lan-smoke-count {3} --coldher-lan-smoke-nickname {4} --coldher-lan-id {5} -logFile "{6}" -screen-fullscreen 0 -screen-width 1280 -screen-height 800' -f $role,$roomTag,$pictures,$count,$nickname,([guid]::NewGuid()),$log
     if ($Score) { $arguments += ' --coldher-lan-smoke-score' }
     if ($ReplaceDisconnected) { $arguments += ' --coldher-lan-smoke-replace' }
+    if ($Timeout) { $arguments += ' --coldher-lan-smoke-timeout' }
     $process = Start-Process -FilePath $player -ArgumentList $arguments -WindowStyle Hidden -PassThru
     [pscustomobject]@{ Process = $process; Log = $log; Nickname = $nickname }
 }
@@ -70,6 +76,7 @@ foreach ($count in $HumanCounts) {
         $reference = $null
         $takeover = $null
         $championLine = $null
+        $timeoutLine = $null
         $seats = @()
         $ai = 4 - $count
         foreach ($entry in $players) {
@@ -107,6 +114,13 @@ foreach ($count in $HumanCounts) {
                 if ($null -eq $championLine) { $championLine = $champions[0] }
                 elseif ($championLine -ne $champions[0]) { throw '各端最终冠军榜不一致。' }
             }
+            if ($Timeout -and $entry.Nickname -eq 'contestant-1') {
+                $waits = @($lines | Where-Object { $_ -match '^LAN_SMOKE_TIMEOUT_WAIT ' })
+                $plays = @($lines | Where-Object { $_ -match '^LAN_SMOKE_TIMEOUT_PLAY ' })
+                $recoveries = @($lines | Where-Object { $_ -match '^LAN_SMOKE_TIMEOUT_RECOVERED ' })
+                if ($waits.Count -ne 1 -or $plays.Count -ne 1 -or $recoveries.Count -ne 1) { throw '缺少一次超时代选与下一回合真人操作的证据。' }
+                $timeoutLine = $plays[0]
+            }
             $local = @($rosters | ForEach-Object { [int]($_ -replace '^LAN_SMOKE_ROSTER local=(\d) .*', '$1') } | Select-Object -Unique)
             if ($local.Count -ne 1) { throw "两局之间本机逻辑座位变化，查看 $($entry.Log)。" }
             $seats += $local[0]
@@ -121,6 +135,7 @@ foreach ($count in $HumanCounts) {
         $reference | Write-Output
         if ($Score) { $championLine | Write-Output }
         if ($ReplaceDisconnected) { $takeover | Write-Output; Write-Output '新客机以零分身份加入第二局。' }
+        if ($Timeout) { $timeoutLine | Write-Output; Write-Output '超时代选后真人下一回合正常提交，两局均完成。' }
     } finally {
         foreach ($entry in $players) {
             $proc = $entry.Process
