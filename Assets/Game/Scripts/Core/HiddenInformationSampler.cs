@@ -51,6 +51,14 @@ namespace ColdHer.Core
 
     public static class HiddenInformationSampler
     {
+        private sealed class SampleSlot
+        {
+            public CardType? Type;
+            public int PlayerId;
+            public int SlotIndex;
+            public bool IsDoubt;
+        }
+
         public static SamplingResult Sample(PlayerObservation observation, Random random, int sampleCount)
         {
             if (observation == null) return SamplingResult.Failed("观察视图为空。");
@@ -64,44 +72,186 @@ namespace ColdHer.Core
             for (int i = 0; i < sampleCount; i++)
             {
                 var available = new List<CardType>(remaining);
-                available.AddRange(unlocatedTypes);
-                var players = new List<SampledPlayerState>();
-                for (int playerId = 0; playerId < observation.Players.Count; playerId++)
+                if (!BuildSlots(observation, out var players, out var slots, out var preservationSlots, out error))
+                    return SamplingResult.Failed(error);
+
+                var requiredTypes = new List<CardType>();
+                foreach (var type in unlocatedTypes)
                 {
-                    var player = observation.Players[playerId];
-                    int knownHandCount = playerId == observation.ViewerPlayerId ? observation.OwnHand.Count : player.KnownCards.Count(card => card.Zone == CardZone.Hand);
-                    int unknownHandCount = Math.Max(0, player.HandCount - knownHandCount);
-                    var hand = new List<CardType>();
-                    if (playerId == observation.ViewerPlayerId)
-                    {
-                        for (int h = 0; h < observation.OwnHand.Count; h++)
-                            hand.Add(observation.OwnHand[h].Type.Value);
-                    }
-                    else
-                    {
-                        var knownHand = player.KnownCards.Where(card => card.Zone == CardZone.Hand).Select(card => card.Type.Value).ToList();
-                        hand.AddRange(knownHand);
-                        if (!TakeRandom(available, random, unknownHandCount, hand)) return SamplingResult.Failed("未知手牌容量与牌组约束冲突。");
-                    }
-                    var doubt = new List<CardType>();
-                    int doubtSlots = player.DoubtCount;
-                    var knownDoubt = player.KnownCards.Where(card => card.Zone == CardZone.Doubt).Select(card => card.Type.Value).ToList();
-                    doubt.AddRange(knownDoubt);
-                    if (!TakeRandom(available, random, doubtSlots - knownDoubt.Count, doubt, forbidPrisoner: true))
-                        return SamplingResult.Failed("怀疑区容量或犯人禁置约束冲突。");
-                    players.Add(new SampledPlayerState(playerId, hand, doubt));
+                    int index = available.IndexOf(type);
+                    if (index < 0) return SamplingResult.Failed("未定位记忆与标准牌组份数冲突。");
+                    available.RemoveAt(index);
+                    requiredTypes.Add(type);
                 }
 
-                var preservation = new List<CardType>();
-                int preservationSlots = observation.PreservationCards.Count;
-                var knownPreservation = observation.PreservationCards.Where(card => card.Type.HasValue).Select(card => card.Type.Value).ToList();
-                preservation.AddRange(knownPreservation);
-                if (!TakeRandom(available, random, preservationSlots - knownPreservation.Count, preservation))
-                    return SamplingResult.Failed("调和区容量与已知牌约束冲突。");
-                if (available.Count != 0) return SamplingResult.Failed("采样槽位总数与牌组总数不一致。");
-                worlds.Add(new SampledWorld(players, preservation));
+                foreach (var type in requiredTypes)
+                {
+                    if (!slots.Any(slot => !slot.Type.HasValue && slot.PlayerId != observation.ViewerPlayerId
+                        && (!slot.IsDoubt || type != CardType.Prisoner)))
+                        return SamplingResult.Failed("未定位记忆无法放入符合规则的隐藏槽位。");
+                }
+
+                requiredTypes = requiredTypes
+                    .OrderBy(type => slots.Count(slot => !slot.Type.HasValue && slot.PlayerId != observation.ViewerPlayerId
+                        && (!slot.IsDoubt || type != CardType.Prisoner)))
+                    .ToList();
+                if (!TryAssignUnlocatedTypes(requiredTypes, 0, slots, available, random, observation.ViewerPlayerId))
+                    return SamplingResult.Failed("未定位记忆、怀疑区禁牌和剩余牌数无法同时满足。");
+
+                var sampledPlayers = new List<SampledPlayerState>(players.Count);
+                foreach (var player in players)
+                    sampledPlayers.Add(new SampledPlayerState(player.PlayerId,
+                        player.Hand.Select(slot => slot.Type.Value), player.Doubt.Select(slot => slot.Type.Value)));
+                worlds.Add(new SampledWorld(sampledPlayers,
+                    preservationSlots.OrderBy(slot => slot.SlotIndex).Select(slot => slot.Type.Value)));
             }
             return SamplingResult.Success(worlds);
+        }
+
+        private static bool BuildSlots(PlayerObservation observation, out List<SampledPlayerSlots> players,
+            out List<SampleSlot> allSlots, out List<SampleSlot> preservationSlots, out string error)
+        {
+            players = new List<SampledPlayerSlots>();
+            allSlots = new List<SampleSlot>();
+            preservationSlots = new List<SampleSlot>();
+            error = null;
+            foreach (var observedPlayer in observation.Players)
+            {
+                var player = new SampledPlayerSlots(observedPlayer.PlayerId);
+                players.Add(player);
+                for (int i = 0; i < observedPlayer.HandCount; i++)
+                {
+                    var slot = new SampleSlot { PlayerId = observedPlayer.PlayerId, SlotIndex = i };
+                    player.Hand.Add(slot);
+                    allSlots.Add(slot);
+                }
+                for (int i = 0; i < observedPlayer.DoubtCount; i++)
+                {
+                    var slot = new SampleSlot { PlayerId = observedPlayer.PlayerId, SlotIndex = i, IsDoubt = true };
+                    player.Doubt.Add(slot);
+                    allSlots.Add(slot);
+                }
+            }
+            for (int i = 0; i < observation.PreservationCards.Count; i++)
+            {
+                var card = observation.PreservationCards[i];
+                var slot = new SampleSlot { PlayerId = -1, SlotIndex = i, Type = card.Type };
+                preservationSlots.Add(slot);
+                allSlots.Add(slot);
+            }
+            foreach (var ownCard in observation.OwnHand)
+            {
+                var slot = players.FirstOrDefault(player => player.PlayerId == observation.ViewerPlayerId)?.Hand
+                    .FirstOrDefault(item => item.SlotIndex == ownCard.SlotIndex);
+                if (slot == null || !ownCard.Type.HasValue || slot.Type.HasValue)
+                {
+                    error = "自己的手牌槽位观察无效。";
+                    return false;
+                }
+                slot.Type = ownCard.Type.Value;
+            }
+            foreach (var observedPlayer in observation.Players)
+            {
+                foreach (var known in observedPlayer.KnownCards)
+                {
+                    if (known.Zone != CardZone.Hand && known.Zone != CardZone.Doubt) continue;
+                    var player = players.FirstOrDefault(item => item.PlayerId == known.OwnerPlayerId);
+                    var zone = known.Zone == CardZone.Hand ? player?.Hand : player?.Doubt;
+                    var slot = zone?.FirstOrDefault(item => item.SlotIndex == known.SlotIndex);
+                    if (slot == null || !known.Type.HasValue || slot.Type.HasValue)
+                    {
+                        error = "已知暗牌槽位观察无效。";
+                        return false;
+                    }
+                    slot.Type = known.Type.Value;
+                }
+                foreach (var faceUp in observedPlayer.FaceUpCards)
+                    if (!faceUp.Type.HasValue) { error = "正面牌必须已知。"; return false; }
+            }
+            foreach (var known in observation.PreservationCards)
+            {
+                if (!known.Type.HasValue || known.SlotIndex < 0 || known.SlotIndex >= preservationSlots.Count) continue;
+                var slot = preservationSlots[known.SlotIndex];
+                if (slot.Type.HasValue && slot.Type.Value != known.Type.Value)
+                {
+                    error = "调和区公开槽位信息冲突。";
+                    return false;
+                }
+                slot.Type = known.Type.Value;
+            }
+            error = null;
+            return true;
+        }
+
+        private static bool TryAssignUnlocatedTypes(IReadOnlyList<CardType> requiredTypes, int index,
+            List<SampleSlot> slots, List<CardType> available, Random random, int viewerPlayerId)
+        {
+            if (index == requiredTypes.Count)
+            {
+                var remaining = new List<CardType>(available);
+                var unknownDoubts = slots.Where(slot => slot.IsDoubt && !slot.Type.HasValue).ToList();
+                foreach (var slot in unknownDoubts)
+                {
+                    var eligible = remaining.Where(type => type != CardType.Prisoner).ToList();
+                    if (eligible.Count == 0)
+                    {
+                        foreach (var assigned in unknownDoubts) assigned.Type = null;
+                        return false;
+                    }
+                    var type = eligible[random.Next(eligible.Count)];
+                    remaining.Remove(type);
+                    slot.Type = type;
+                }
+
+                var unknownSlots = slots.Where(slot => !slot.Type.HasValue).ToList();
+                foreach (var slot in unknownSlots)
+                {
+                    if (remaining.Count == 0)
+                    {
+                        foreach (var assigned in unknownDoubts) assigned.Type = null;
+                        foreach (var assigned in unknownSlots) assigned.Type = null;
+                        return false;
+                    }
+                    var type = remaining[random.Next(remaining.Count)];
+                    remaining.Remove(type);
+                    slot.Type = type;
+                }
+                if (remaining.Count == 0) return true;
+                foreach (var assigned in unknownDoubts) assigned.Type = null;
+                foreach (var assigned in unknownSlots) assigned.Type = null;
+                return false;
+            }
+
+            var candidates = slots.Where(slot => !slot.Type.HasValue && slot.PlayerId != viewerPlayerId
+                && (!slot.IsDoubt || requiredTypes[index] != CardType.Prisoner)).ToList();
+            Shuffle(candidates, random);
+            foreach (var slot in candidates)
+            {
+                slot.Type = requiredTypes[index];
+                if (TryAssignUnlocatedTypes(requiredTypes, index + 1, slots, available, random, viewerPlayerId))
+                    return true;
+                slot.Type = null;
+            }
+            return false;
+        }
+
+        private static void Shuffle<T>(IList<T> items, Random random)
+        {
+            for (int i = items.Count - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1);
+                var item = items[i];
+                items[i] = items[j];
+                items[j] = item;
+            }
+        }
+
+        private sealed class SampledPlayerSlots
+        {
+            public int PlayerId;
+            public List<SampleSlot> Hand = new List<SampleSlot>();
+            public List<SampleSlot> Doubt = new List<SampleSlot>();
+            public SampledPlayerSlots(int playerId) { PlayerId = playerId; }
         }
 
         private static List<CardType> BuildRemainingDeck(PlayerObservation observation, out string error)
@@ -147,18 +297,5 @@ namespace ColdHer.Core
             return result;
         }
 
-        private static bool TakeRandom(List<CardType> available, Random random, int count, List<CardType> destination, bool forbidPrisoner = false)
-        {
-            if (count < 0) return false;
-            for (int i = 0; i < count; i++)
-            {
-                var candidates = available.Where(type => !forbidPrisoner || type != CardType.Prisoner).ToList();
-                if (candidates.Count == 0) return false;
-                var type = candidates[random.Next(candidates.Count)];
-                available.Remove(type);
-                destination.Add(type);
-            }
-            return true;
-        }
     }
 }

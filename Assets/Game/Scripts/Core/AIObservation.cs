@@ -21,14 +21,22 @@ namespace ColdHer.Core
         public int SlotIndex { get; }
         public CardZone Zone { get; }
         public bool IsFaceUp => Zone == CardZone.FaceUp;
+        public bool HasTriggeredInfection { get; }
 
         public ObservedCard(int selectionToken, CardType? type, int ownerPlayerId, int slotIndex, CardZone zone)
+            : this(selectionToken, type, ownerPlayerId, slotIndex, zone, false)
+        {
+        }
+
+        public ObservedCard(int selectionToken, CardType? type, int ownerPlayerId, int slotIndex, CardZone zone,
+            bool hasTriggeredInfection)
         {
             SelectionToken = selectionToken;
             Type = type;
             OwnerPlayerId = ownerPlayerId;
             SlotIndex = slotIndex;
             Zone = zone;
+            HasTriggeredInfection = zone == CardZone.FaceUp && hasTriggeredInfection;
         }
     }
 
@@ -38,6 +46,7 @@ namespace ColdHer.Core
         public int PlayerId { get; }
         public int HandCount { get; }
         public int DoubtCount { get; }
+        public AIPersonality Personality { get; }
         public IReadOnlyList<ObservedCard> FaceUpCards { get; }
         public IReadOnlyList<ObservedCard> KnownCards { get; }
         public IReadOnlyList<CardType> UnlocatedKnownTypes { get; }
@@ -49,12 +58,14 @@ namespace ColdHer.Core
         }
 
         public ObservedPlayer(int playerId, int handCount, int doubtCount,
-            IEnumerable<ObservedCard> faceUpCards, IEnumerable<ObservedCard> knownCards, string seatName, IEnumerable<CardType> unlocatedKnownTypes = null)
+            IEnumerable<ObservedCard> faceUpCards, IEnumerable<ObservedCard> knownCards, string seatName,
+            IEnumerable<CardType> unlocatedKnownTypes = null, AIPersonality personality = AIPersonality.Human)
         {
             SeatName = seatName ?? string.Empty;
             PlayerId = playerId;
             HandCount = handCount;
             DoubtCount = doubtCount;
+            Personality = personality;
             FaceUpCards = CopyReadOnly(faceUpCards);
             KnownCards = CopyReadOnly(knownCards);
             UnlocatedKnownTypes = CopyReadOnly(unlocatedKnownTypes);
@@ -129,6 +140,7 @@ namespace ColdHer.Core
         public int CurrentTurnPlayerId { get; }
         public int TurnCount { get; }
         public int PreservationThreshold { get; }
+        public int MaxTurnLimit { get; }
         public AIDecisionStage DecisionStage { get; }
         public IReadOnlyList<ObservedCard> OwnHand { get; }
         public IReadOnlyList<ObservedPlayer> Players { get; }
@@ -150,12 +162,14 @@ namespace ColdHer.Core
             IEnumerable<ObservedPublicAction> publicHistory,
             IEnumerable<ObservedTopStudentCheck> topStudentChecks,
             IEnumerable<ObservedChoiceOption> candidates,
-            bool allowSkip)
+            bool allowSkip,
+            int maxTurnLimit = 40)
         {
             ViewerPlayerId = viewerPlayerId;
             CurrentTurnPlayerId = currentTurnPlayerId;
             TurnCount = turnCount;
             PreservationThreshold = preservationThreshold;
+            MaxTurnLimit = maxTurnLimit;
             DecisionStage = decisionStage;
             OwnHand = CopyReadOnly(ownHand);
             Players = CopyReadOnly(players);

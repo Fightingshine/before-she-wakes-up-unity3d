@@ -128,8 +128,17 @@ namespace ColdHer.Core
         {
             PlayerId = playerId;
             Profile = profile ?? AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
-            int actualSeed = seed >= 0 ? seed : (Environment.TickCount ^ (playerId * 997 + 31));
+            int actualSeed = seed >= 0 ? seed : Guid.NewGuid().GetHashCode();
             _policy = policy ?? new MemoryAIStrategy(Profile, actualSeed);
+        }
+
+        public AIPlannerState CapturePlannerState()
+            => _policy is MemoryAIStrategy strategy ? strategy.ExportPlannerState(PlayerId) : null;
+
+        public void RestorePlannerState(AIPlannerState state)
+        {
+            if (state == null || state.PlayerId != PlayerId) return;
+            if (_policy is MemoryAIStrategy strategy) strategy.RestorePlannerState(state);
         }
 
         public void RequestTurnAction(GameState state, PlayerKnowledgeTracker knowledge, Action<TurnActionChoice> onChosen)

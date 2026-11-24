@@ -90,6 +90,13 @@ namespace ColdHer.Core
             _unlocatedCards[viewerId].Remove(card.InstanceId);
         }
 
+        public void ObserveUnlocatedCard(int viewerId, CardInstance card)
+        {
+            if (viewerId < 0 || viewerId >= GameState.PlayerCount || card == null) return;
+            _knownCards[viewerId][card.InstanceId] = card.Type;
+            _unlocatedCards[viewerId].Add(card.InstanceId);
+        }
+
         public void ObserveAll(int viewerId, IList<CardInstance> cards)
         {
             if (viewerId < 0 || viewerId >= GameState.PlayerCount || cards == null) return;

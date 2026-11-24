@@ -136,7 +136,8 @@ namespace ColdHer.Core
                 var seat = state.Players[playerId];
                 var faceUp = new List<ObservedCard>();
                 for (int i = 0; i < seat.FaceUpCards.Count; i++)
-                    faceUp.Add(new ObservedCard(-1, seat.FaceUpCards[i].Type, playerId, i, CardZone.FaceUp));
+                    faceUp.Add(new ObservedCard(-1, seat.FaceUpCards[i].Type, playerId, i, CardZone.FaceUp,
+                        seat.FaceUpCards[i].HasTriggeredInfection));
 
                 var known = new List<ObservedCard>();
                 if (playerId != viewerPlayerId)
@@ -146,12 +147,18 @@ namespace ColdHer.Core
                     AddKnownCard(knowledge, viewerPlayerId, seat.DoubtCards[i], playerId, i, CardZone.Doubt, known);
 
                 var unlocated = playerId == viewerPlayerId ? knowledge.GetUnlocatedKnownCardTypes(viewerPlayerId) : Array.Empty<CardType>();
-                players.Add(new ObservedPlayer(playerId, seat.Hand.Count, seat.DoubtCards.Count, faceUp, known, seat.SeatName, unlocated));
+                players.Add(new ObservedPlayer(playerId, seat.Hand.Count, seat.DoubtCards.Count, faceUp, known,
+                    seat.SeatName, unlocated, seat.Personality));
             }
 
             var preservation = new List<ObservedCard>();
             for (int i = 0; i < state.PreservationZone.Count; i++)
-                AddKnownCard(knowledge, viewerPlayerId, state.PreservationZone[i], -1, i, CardZone.Preservation, preservation);
+            {
+                var card = state.PreservationZone[i];
+                CardType? knownType = knowledge.TryGetLocatedKnownType(viewerPlayerId, card.InstanceId, out var type)
+                    ? type : (CardType?)null;
+                preservation.Add(new ObservedCard(-1, knownType, -1, i, CardZone.Preservation));
+            }
 
             var history = new List<ObservedPublicAction>();
             if (state.PublicActionHistory != null)
@@ -188,7 +195,8 @@ namespace ColdHer.Core
             }
 
             var observation = new PlayerObservation(viewerPlayerId, state.CurrentTurnPlayerId, state.TurnCount,
-                state.PreservationThreshold, stage, ownHand, players, preservation, history, checks, choices, allowSkip);
+                state.PreservationThreshold, stage, ownHand, players, preservation, history, checks, choices,
+                allowSkip, state.MaxTurnLimit);
             return new PlayerObservationContext(observation, tokenMap);
         }
 

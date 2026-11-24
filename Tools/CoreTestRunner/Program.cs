@@ -71,7 +71,7 @@ namespace CoreTestRunner
         }}
     internal static class Program
     {
-        private static int Main()
+        private static int Main(string[] args)
         {
             var tests = new List<(string Name, Action Test)>
             {
@@ -96,32 +96,72 @@ namespace CoreTestRunner
                 ("Rules_StartGame_Deals4EachAndPresidentStarts", Rules_StartGame_Deals4EachAndPresidentStarts),
                 ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
                 ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
+                ("Simulation_MonitorCheckpointsEachStageAndCompletesOnce", Simulation_MonitorCheckpointsEachStageAndCompletesOnce),
+                ("Simulation_InvalidSkillResponseFallsBackWithoutDeadlock", Simulation_InvalidSkillResponseFallsBackWithoutDeadlock),
                 ("Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff", Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff),
+                ("Simulation_TopStudentAlienResponseAndRevealResumeOnce", Simulation_TopStudentAlienResponseAndRevealResumeOnce),
                 ("Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard", Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard),
+                ("Simulation_YoungLadyCheckpointPreservesDrawnCard", Simulation_YoungLadyCheckpointPreservesDrawnCard),
                 ("Rules_News_PassesOneCardClockwiseForAll4Players", Rules_News_PassesOneCardClockwiseForAll4Players),
+                ("Simulation_NewsPicksRemainHiddenUntilAllSeatsChoose", Simulation_NewsPicksRemainHiddenUntilAllSeatsChoose),
                 ("Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge", Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge),
+                ("Simulation_BookAndDisciplinePrivateAcksResumeOnce", Simulation_BookAndDisciplinePrivateAcksResumeOnce),
                 ("Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge", Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge),
                 ("Rules_HealthCare_TakesOtherPlayersNonHealthCareFaceUpCard", Rules_HealthCare_TakesOtherPlayersNonHealthCareFaceUpCard),
+                ("Simulation_HealthCarePickResumesOnce", Simulation_HealthCarePickResumesOnce),
                 ("Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger", Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger),
                 ("Rules_HomeGoer_SwapsHandWithPreservationSlotAndAllowsPrisoner", Rules_HomeGoer_SwapsHandWithPreservationSlotAndAllowsPrisoner),
+                ("Simulation_HomeGoerResumesBetweenZoneAndHand", Simulation_HomeGoerResumesBetweenZoneAndHand),
                 ("Rules_Accomplice_TransfersDoubtCardBetweenPlayers", Rules_Accomplice_TransfersDoubtCardBetweenPlayers),
+                ("Simulation_AccompliceResumesBetweenSourceAndDestination", Simulation_AccompliceResumesBetweenSourceAndDestination),
                 ("Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand", Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand),
+                ("Simulation_InfectionPickCheckpointResumesOnce", Simulation_InfectionPickCheckpointResumesOnce),
                 ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
                 ("Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity", Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity),
+                ("RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData", RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData),
+                ("Simulation_TurnActionCheckpointResumesExactlyOnce", Simulation_TurnActionCheckpointResumesExactlyOnce),
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
                 ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
                 ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
+                ("AI_Benchmark_MixedStrategiesRotateSeats", AI_Benchmark_MixedStrategiesRotateSeats),
                 ("AIObservation_PolicyContractContainsNoAuthorityStateTypes", AIObservation_PolicyContractContainsNoAuthorityStateTypes),
                 ("AI_MemoryAgentPassesOnlyObservationToPolicy", AI_MemoryAgentPassesOnlyObservationToPolicy),
+                ("AIOutcomeSearch_ReturnsReproducibleLegalAction", AIOutcomeSearch_ReturnsReproducibleLegalAction),
+                ("AIOutcomeSearch_SelectsSkillTargetFromLegalObservation", AIOutcomeSearch_SelectsSkillTargetFromLegalObservation),
+                ("AIOutcomeSearch_SelectsDisciplineTargetFromLegalObservation", AIOutcomeSearch_SelectsDisciplineTargetFromLegalObservation),
+                ("AIOutcomeSearch_ReplaysMonitorTargetForHandChoice", AIOutcomeSearch_ReplaysMonitorTargetForHandChoice),
+                ("AIOutcomeSearch_ReplaysYoungLadyTargetAndDrawForReturnChoice", AIOutcomeSearch_ReplaysYoungLadyTargetAndDrawForReturnChoice),
+                ("AIOutcomeSearch_SelectsNewsHandCardFromLegalObservation", AIOutcomeSearch_SelectsNewsHandCardFromLegalObservation),
+                ("AIOutcomeSearch_SelectsHealthCareZoneCardFromLegalObservation", AIOutcomeSearch_SelectsHealthCareZoneCardFromLegalObservation),
+                ("AIOutcomeSearch_SelectsHomeGoerZoneOrSkipFromLegalObservation", AIOutcomeSearch_SelectsHomeGoerZoneOrSkipFromLegalObservation),
+                ("AIOutcomeSearch_SelectsAccompliceSourceAndDestinationFromLegalObservation", AIOutcomeSearch_SelectsAccompliceSourceAndDestinationFromLegalObservation),
+                ("AIOutcomeSearch_SelectsInfectionPickOrSkipFromLegalObservation", AIOutcomeSearch_SelectsInfectionPickOrSkipFromLegalObservation),
+                ("AIOutcomeSearch_SelectsAlienBluffFromLegalObservation", AIOutcomeSearch_SelectsAlienBluffFromLegalObservation),
+                ("AIOutcomeSearch_IgnoresUnobservedTruth", AIOutcomeSearch_IgnoresUnobservedTruth),
+                ("AIOutcomeSearch_PreservesKnownWinningIdentity", AIOutcomeSearch_PreservesKnownWinningIdentity),
                 ("AIObservation_ObservedPlayerCopiesAndProtectsCollections", AIObservation_ObservedPlayerCopiesAndProtectsCollections),
                 ("Observation_FactoryHidesUnknownCardsAndInternalIds", Observation_FactoryHidesUnknownCardsAndInternalIds),
                 ("Sampler_RespectsDeckMultiplicityKnownTypesAndZoneCapacity", Sampler_RespectsDeckMultiplicityKnownTypesAndZoneCapacity),
+                ("Sampler_RespectsUnlocatedKnownTypeMultiplicity", Sampler_RespectsUnlocatedKnownTypeMultiplicity),
+                ("Sampler_UnlocatedPrisonerStaysOutOfDoubtZone", Sampler_UnlocatedPrisonerStaysOutOfDoubtZone),
                 ("Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth", Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth),
                 ("Sampler_DoesNotUseOtherPlayersPrivateMemoryValues", Sampler_DoesNotUseOtherPlayersPrivateMemoryValues),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
                 ("Snapshot_CloneSupportsLegacyNullPublicHistory", Snapshot_CloneSupportsLegacyNullPublicHistory),
-                ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
+                ("Snapshot_AIPlannerStateRoundTrips", Snapshot_AIPlannerStateRoundTrips),
+                ("StressTest_1000FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_1000FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
+
+            if (args != null && args.Length > 0)
+            {
+                var requested = new HashSet<string>(args, StringComparer.OrdinalIgnoreCase);
+                tests = tests.Where(test => requested.Contains(test.Name)).ToList();
+                if (tests.Count == 0)
+                {
+                    Console.Error.WriteLine("No tests matched the requested names.");
+                    return 2;
+                }
+            }
 
             int passed = 0;
             int failed = 0;
@@ -504,6 +544,18 @@ namespace CoreTestRunner
             public Func<GameState, List<int>, bool, int> OnSelectHandCard;
             public Func<GameState, ZonePickContext, bool, int> OnSelectZoneCard;
             public Func<GameState, int, bool> OnAlienBluff;
+            public bool HoldTurnAction;
+            public Action<TurnActionChoice> PendingTurnCallback;
+            public bool HoldTargetSelection;
+            public Action<int> PendingTargetCallback;
+            public bool HoldHandSelection;
+            public Action<int> PendingHandCallback;
+            public bool HoldZoneSelection;
+            public Action<int> PendingZoneCallback;
+            public bool HoldAlienBluff;
+            public Action<bool> PendingAlienBluffCallback;
+            public bool HoldPrivateAcknowledgement;
+            public Action PendingPrivateAcknowledgement;
             public List<PrivateRevealInfo> ReceivedPrivates = new List<PrivateRevealInfo>();
 
             public ScriptedAgent(int playerId)
@@ -513,6 +565,11 @@ namespace CoreTestRunner
 
             public void RequestTurnAction(GameState state, PlayerKnowledgeTracker knowledge, Action<TurnActionChoice> onChosen)
             {
+                if (HoldTurnAction)
+                {
+                    PendingTurnCallback = onChosen;
+                    return;
+                }
                 if (OnTurnAction != null)
                 {
                     onChosen(OnTurnAction(state, knowledge));
@@ -531,27 +588,52 @@ namespace CoreTestRunner
 
             public void RequestSelectTargetPlayer(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidatePlayerIds, Action<int> onChosen)
             {
+                if (HoldTargetSelection)
+                {
+                    PendingTargetCallback = onChosen;
+                    return;
+                }
                 onChosen(OnSelectTarget != null ? OnSelectTarget(state, candidatePlayerIds) : candidatePlayerIds[0]);
             }
 
             public void RequestSelectHandCard(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidateCardIds, bool allowSkip, Action<int> onChosen)
             {
+                if (HoldHandSelection)
+                {
+                    PendingHandCallback = onChosen;
+                    return;
+                }
                 onChosen(OnSelectHandCard != null ? OnSelectHandCard(state, candidateCardIds, allowSkip) : candidateCardIds[0]);
             }
 
             public void RequestSelectZoneCard(GameState state, PlayerKnowledgeTracker knowledge, ZonePickContext context, bool allowSkip, Action<int> onChosen)
             {
+                if (HoldZoneSelection)
+                {
+                    PendingZoneCallback = onChosen;
+                    return;
+                }
                 onChosen(OnSelectZoneCard != null ? OnSelectZoneCard(state, context, allowSkip) : context.Options[0].CardInstanceId);
             }
 
             public void RequestAlienBluff(GameState state, PlayerKnowledgeTracker knowledge, int topStudentUserId, Action<bool> onChosen)
             {
+                if (HoldAlienBluff)
+                {
+                    PendingAlienBluffCallback = onChosen;
+                    return;
+                }
                 onChosen(OnAlienBluff != null && OnAlienBluff(state, topStudentUserId));
             }
 
             public void NotifyPrivateInfo(PrivateRevealInfo info, Action onAcknowledged)
             {
                 ReceivedPrivates.Add(info);
+                if (HoldPrivateAcknowledgement)
+                {
+                    PendingPrivateAcknowledgement = onAcknowledged;
+                    return;
+                }
                 onAcknowledged();
             }
         }
@@ -692,6 +774,152 @@ namespace CoreTestRunner
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(1, president.InstanceId, out var t1) && t1 == CardType.President);
         }
 
+        private static void Simulation_MonitorCheckpointsEachStageAndCompletesOnce()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Monitor, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            int actorCardId = engine.State.Players[0].Hand.Single(card => card.Type == CardType.Prisoner).InstanceId;
+            int targetCardId = engine.State.Players[1].Hand.Single(card => card.Type == CardType.President).InstanceId;
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.Monitor).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].OnSelectTarget = (_, candidates) => candidates.Single(id => id == 1);
+            agents[0].OnSelectHandCard = (_, candidates, _) => candidates.Single(id => id == actorCardId);
+            agents[1].OnSelectHandCard = (_, candidates, _) => candidates.Single(id => id == targetCardId);
+            agents[0].HoldTargetSelection = true;
+            agents[0].HoldHandSelection = true;
+            agents[1].HoldHandSelection = true;
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("MonitorTarget", engine.PendingDecision?.Kind);
+            Assert.IsTrue(InvokeResumePendingDecision(engine, 1));
+            Assert.AreEqual("MonitorActorHand", engine.PendingDecision?.Kind);
+            Assert.AreEqual(1, engine.PendingDecision.TargetPlayerId);
+            Assert.IsTrue(InvokeResumePendingDecision(engine, actorCardId));
+            Assert.AreEqual("MonitorTargetHand", engine.PendingDecision?.Kind);
+            Assert.AreEqual(1, engine.PendingDecision.TargetPlayerId);
+            Assert.AreEqual(actorCardId, engine.PendingDecision.CardInstanceId);
+            Assert.IsTrue(InvokeResumePendingDecision(engine, targetCardId));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, targetCardId));
+
+            Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.President));
+            Assert.IsTrue(engine.State.Players[1].HasHandCardType(CardType.Prisoner));
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
+
+        private static void Simulation_InvalidSkillResponseFallsBackWithoutDeadlock()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Monitor, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            var actorCard = engine.State.Players[0].Hand.Single(card => card.Type == CardType.Prisoner);
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.Monitor).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].OnSelectTarget = (_, _) => 99;
+            agents[0].OnSelectHandCard = (_, candidates, _) => candidates[0];
+            agents[1].OnSelectHandCard = (_, candidates, _) => candidates[0];
+
+            engine.StepSingleTurn();
+
+            Assert.IsTrue(engine.PendingDecision == null, "An invalid agent target must fall back to a legal target");
+            Assert.AreEqual(1, engine.State.TurnCount);
+            Assert.AreEqual(1, engine.State.Players[0].Hand.Count(card => card.InstanceId == actorCard.InstanceId)
+                + engine.State.Players[1].Hand.Count(card => card.InstanceId == actorCard.InstanceId));
+        }
+
+        private static void Simulation_YoungLadyCheckpointPreservesDrawnCard()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.YoungLady, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            var drawnEvents = 0;
+            var returnedEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.YoungLadyDrawn) drawnEvents++;
+                if (gameEvent.EventType == GameEventType.YoungLadyReturned) returnedEvents++;
+            };
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.YoungLady).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].OnSelectTarget = (_, candidates) => candidates.Single(id => id == 1);
+            agents[0].OnSelectHandCard = (_, candidates, _) => candidates[0];
+            agents[0].HoldHandSelection = true;
+
+            engine.StepSingleTurn();
+            var checkpoint = engine.PendingDecision;
+            Assert.AreEqual("YoungLadyReturnHand", checkpoint?.Kind);
+            Assert.AreEqual(1, checkpoint.TargetPlayerId);
+            Assert.IsTrue(checkpoint.CardInstanceId >= 0, "The random drawn card must be stored before asking for the return choice");
+            Assert.AreEqual(1, drawnEvents);
+            Assert.AreEqual(0, returnedEvents);
+            var returnCardId = checkpoint.CandidateCardInstanceIds[0];
+            Assert.IsTrue(InvokeResumePendingDecision(engine, returnCardId));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, returnCardId));
+            Assert.AreEqual(1, drawnEvents);
+            Assert.AreEqual(1, returnedEvents);
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
+
+        private static bool InvokeResumePendingDecision(GameRulesEngine engine, object choice)
+        {
+            var method = typeof(GameRulesEngine).GetMethod("ResumePendingDecision");
+            Assert.IsTrue(method != null, "GameRulesEngine must resume non-turn decisions through checkpoints");
+            return (bool)method.Invoke(engine, new[] { choice });
+        }
+
+        private static void Simulation_InfectionPickCheckpointResumesOnce()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Discipline, CardType.HealthCare },
+                new[] { CardType.HomeGoer, CardType.Accomplice }
+            }, faceUps: new[]
+            {
+                new[] { CardType.InfectedPerson }, Array.Empty<CardType>(),
+                Array.Empty<CardType>(), Array.Empty<CardType>()
+            }, preservation: new[] { CardType.News, CardType.Book });
+            var infected = engine.State.Players[0].FaceUpCards.Single();
+            int pickedId = engine.State.PreservationZone[0].InstanceId;
+            var infectionEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.InfectionTriggered) infectionEvents++;
+            };
+            agents[0].HoldZoneSelection = true;
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("InfectionPick", engine.PendingDecision?.Kind);
+            Assert.IsTrue(infected.HasTriggeredInfection, "The delayed trigger must be marked before a choice can be resumed");
+            Assert.IsTrue(InvokeResumePendingDecision(engine, pickedId));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, pickedId));
+            Assert.AreEqual(1, infectionEvents);
+            Assert.IsTrue(engine.State.Players[0].Hand.Any(card => card.InstanceId == pickedId));
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
+
         private static void Rules_TopStudent_RevealsPrisonerAndOptionalAlienBluff()
         {
             // Case 1: Alien chooses to bluff -> 2 responders (player 1 Prisoner, player 3 Alien)
@@ -725,6 +953,49 @@ namespace CoreTestRunner
 
             engine2.StepSingleTurn();
             Assert.CollectionEquals(new[] { 1 }, agents2[0].ReceivedPrivates[0].ResponderPlayerIds);
+        }
+
+        private static void Simulation_TopStudentAlienResponseAndRevealResumeOnce()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Book },
+                new[] { CardType.Prisoner, CardType.News },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            var resolvedEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.TopStudentResolved) resolvedEvents++;
+            };
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.TopStudent).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[3].HoldAlienBluff = true;
+            agents[0].HoldPrivateAcknowledgement = true;
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("TopStudentAlienBluff", engine.PendingDecision?.Kind);
+            Assert.IsTrue(engine.PendingDecision.SelectedPlayerIds.Contains(1));
+            Assert.IsTrue(InvokeResumePendingDecision(engine, true));
+            Assert.AreEqual("TopStudentRevealToUser", engine.PendingDecision?.Kind);
+            Assert.AreEqual(1, agents[0].ReceivedPrivates.Count);
+            Assert.CollectionEquals(new[] { 1, 3 }, agents[0].ReceivedPrivates[0].ResponderPlayerIds);
+            Assert.IsTrue(engine.Knowledge.DidPlayerRespondToTopStudent(0, 3));
+            Assert.IsFalse(engine.Knowledge.DidPlayerRespondToTopStudent(1, 3),
+                "The response must remain private to the TopStudent user");
+            Assert.AreEqual(0, resolvedEvents);
+
+            Assert.IsTrue(InvokeResumePendingDecision(engine, true));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, true));
+            agents[3].PendingAlienBluffCallback(false);
+            agents[0].PendingPrivateAcknowledgement();
+            Assert.AreEqual(1, agents[0].ReceivedPrivates.Count);
+            Assert.AreEqual(1, resolvedEvents);
+            Assert.AreEqual(1, engine.State.TurnCount);
         }
 
         private static void Rules_YoungLady_DrawsRandomCardAndReturnsChosenCard()
@@ -780,6 +1051,52 @@ namespace CoreTestRunner
             Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.Alien));
         }
 
+        private static void Simulation_NewsPicksRemainHiddenUntilAllSeatsChoose()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.News, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.Alien, CardType.HomeGoer }
+            });
+            int[] passedIds = engine.State.Players
+                .Select((seat, playerId) => seat.Hand[playerId == 0 ? 1 : 0].InstanceId).ToArray();
+            int newsPassedEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.NewsPassed) newsPassedEvents++;
+            };
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.News).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+                agents[playerId].HoldHandSelection = true;
+
+            engine.StepSingleTurn();
+            int[] countsBeforePass = engine.State.Players.Select(seat => seat.Hand.Count).ToArray();
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            {
+                Assert.AreEqual("NewsCollectChoice", engine.PendingDecision?.Kind);
+                Assert.AreEqual(playerId, engine.PendingDecision.StepIndex);
+                Assert.IsTrue(engine.PendingDecision.SelectedCardInstanceIds.SequenceEqual(passedIds.Take(playerId)));
+                Assert.AreEqual(0, newsPassedEvents);
+                for (int seat = 0; seat < GameState.PlayerCount; seat++)
+                    Assert.AreEqual(countsBeforePass[seat], engine.State.Players[seat].Hand.Count,
+                        "No hand may change until all four concealed picks are collected");
+                Assert.IsTrue(InvokeResumePendingDecision(engine, passedIds[playerId]));
+            }
+
+            Assert.IsFalse(InvokeResumePendingDecision(engine, passedIds[3]));
+            Assert.AreEqual(1, newsPassedEvents);
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+                Assert.IsTrue(engine.State.Players[(playerId + 1) % GameState.PlayerCount].Hand
+                    .Any(card => card.InstanceId == passedIds[playerId]));
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
+
         private static void Rules_Book_RevealsPreservationCardsAndUpdatesKnowledge()
         {
             var (engine, agents) = CreateCustomEngine(
@@ -803,6 +1120,73 @@ namespace CoreTestRunner
                 Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, pc.InstanceId, out var kt));
                 Assert.AreEqual(pc.Type, kt);
             }
+        }
+
+        private static void Simulation_BookAndDisciplinePrivateAcksResumeOnce()
+        {
+            var (bookEngine, bookAgents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Book, CardType.President },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Discipline, CardType.Alien },
+                new[] { CardType.HomeGoer, CardType.Prisoner }
+            }, preservation: new[] { CardType.TopStudent, CardType.YoungLady });
+            bookAgents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.Book).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            bookAgents[0].HoldPrivateAcknowledgement = true;
+            int bookPeeks = 0;
+            bookEngine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.PrivatePeek && gameEvent.CardType == CardType.Book) bookPeeks++;
+            };
+
+            bookEngine.StepSingleTurn();
+            Assert.AreEqual("BookPrivateAcknowledgement", bookEngine.PendingDecision?.Kind);
+            Assert.AreEqual(1, bookAgents[0].ReceivedPrivates.Count);
+            Assert.AreEqual(1, bookPeeks);
+            Assert.IsTrue(InvokeResumePendingDecision(bookEngine, true));
+            Assert.IsFalse(InvokeResumePendingDecision(bookEngine, true));
+            bookAgents[0].PendingPrivateAcknowledgement();
+            Assert.AreEqual(1, bookPeeks);
+            Assert.AreEqual(1, bookEngine.State.TurnCount);
+
+            var (disciplineEngine, disciplineAgents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Discipline, CardType.President },
+                new[] { CardType.Prisoner, CardType.Alien },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.HomeGoer, CardType.Book }
+            });
+            var targetCards = disciplineEngine.State.Players[1].Hand.ToArray();
+            disciplineAgents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.Discipline).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            disciplineAgents[0].OnSelectTarget = (_, candidates) => candidates.Single(id => id == 1);
+            disciplineAgents[0].HoldTargetSelection = true;
+            disciplineAgents[0].HoldPrivateAcknowledgement = true;
+            int disciplinePeeks = 0;
+            disciplineEngine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.PrivatePeek && gameEvent.CardType == CardType.Discipline) disciplinePeeks++;
+            };
+
+            disciplineEngine.StepSingleTurn();
+            Assert.AreEqual("DisciplineTarget", disciplineEngine.PendingDecision?.Kind);
+            Assert.IsTrue(InvokeResumePendingDecision(disciplineEngine, 1));
+            Assert.AreEqual("DisciplinePrivateAcknowledgement", disciplineEngine.PendingDecision?.Kind);
+            Assert.AreEqual(1, disciplineAgents[0].ReceivedPrivates.Count);
+            Assert.AreEqual(1, disciplinePeeks);
+            foreach (var card in targetCards)
+                Assert.IsTrue(disciplineEngine.Knowledge.TryGetKnownType(0, card.InstanceId, out _));
+            Assert.IsTrue(InvokeResumePendingDecision(disciplineEngine, true));
+            Assert.IsFalse(InvokeResumePendingDecision(disciplineEngine, true));
+            Assert.AreEqual(1, disciplinePeeks);
+            Assert.AreEqual(1, disciplineEngine.State.TurnCount);
         }
 
         private static void Rules_Discipline_RevealsTargetHandAndUpdatesKnowledge()
@@ -859,6 +1243,43 @@ namespace CoreTestRunner
             engine.StepSingleTurn();
             Assert.AreEqual(0, engine.State.Players[1].FaceUpCards.Count);
             Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.TopStudent));
+        }
+
+        private static void Simulation_HealthCarePickResumesOnce()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.HealthCare, CardType.President },
+                new[] { CardType.Monitor },
+                new[] { CardType.News },
+                new[] { CardType.HomeGoer }
+            }, faceUps: new[]
+            {
+                new[] { CardType.Book }, new[] { CardType.TopStudent },
+                Array.Empty<CardType>(), Array.Empty<CardType>()
+            });
+            int targetId = engine.State.Players[1].FaceUpCards.Single().InstanceId;
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.HealthCare).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].HoldZoneSelection = true;
+            int transferEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.CardTransferred && gameEvent.CardInstanceId == targetId) transferEvents++;
+            };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("HealthCarePick", engine.PendingDecision?.Kind);
+            Assert.IsTrue(engine.PendingDecision.ZoneContext.Options.Any(option => option.CardInstanceId == targetId));
+            Assert.IsTrue(InvokeResumePendingDecision(engine, targetId));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, targetId));
+            agents[0].PendingZoneCallback(targetId);
+            Assert.AreEqual(1, transferEvents);
+            Assert.IsTrue(engine.State.Players[0].Hand.Any(card => card.InstanceId == targetId));
+            Assert.AreEqual(1, engine.State.TurnCount);
         }
 
         private static void Rules_HealthCare_StealingInfectedCancelsOwnersDelayedTrigger()
@@ -924,6 +1345,44 @@ namespace CoreTestRunner
             Assert.AreEqual(CardType.Prisoner, engine.State.PreservationZone[0].Type);
         }
 
+        private static void Simulation_HomeGoerResumesBetweenZoneAndHand()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.HomeGoer, CardType.Prisoner },
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Alien, CardType.Discipline }
+            }, preservation: new[] { CardType.TopStudent });
+            int preservationId = engine.State.PreservationZone[0].InstanceId;
+            int prisonerId = engine.State.Players[0].Hand.Single(card => card.Type == CardType.Prisoner).InstanceId;
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.HomeGoer).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].HoldZoneSelection = true;
+            agents[0].HoldHandSelection = true;
+            int swaps = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.CardsSwapped) swaps++;
+            };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("HomeGoerZone", engine.PendingDecision?.Kind);
+            Assert.IsTrue(InvokeResumePendingDecision(engine, preservationId));
+            Assert.AreEqual("HomeGoerHand", engine.PendingDecision?.Kind);
+            Assert.AreEqual(preservationId, engine.PendingDecision.CardInstanceId);
+            Assert.IsTrue(engine.PendingDecision.CandidateCardInstanceIds.Contains(prisonerId));
+            Assert.IsTrue(InvokeResumePendingDecision(engine, prisonerId));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, prisonerId));
+            Assert.AreEqual(1, swaps);
+            Assert.AreEqual(CardType.TopStudent, engine.State.Players[0].Hand.Single().Type);
+            Assert.AreEqual(CardType.Prisoner, engine.State.PreservationZone.Single().Type);
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
+
         private static void Rules_Accomplice_TransfersDoubtCardBetweenPlayers()
         {
             var (engine, agents) = CreateCustomEngine(
@@ -957,6 +1416,47 @@ namespace CoreTestRunner
             Assert.AreEqual(0, engine.State.Players[1].DoubtCards.Count);
             Assert.AreEqual(1, engine.State.Players[2].DoubtCards.Count);
             Assert.AreEqual(doubtCard.InstanceId, engine.State.Players[2].DoubtCards[0].InstanceId);
+        }
+
+        private static void Simulation_AccompliceResumesBetweenSourceAndDestination()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Accomplice, CardType.President },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Discipline, CardType.Alien },
+                new[] { CardType.HomeGoer, CardType.Prisoner }
+            }, doubts: new[]
+            {
+                Array.Empty<CardType>(), new[] { CardType.TopStudent },
+                Array.Empty<CardType>(), Array.Empty<CardType>()
+            });
+            int doubtId = engine.State.Players[1].DoubtCards[0].InstanceId;
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.Accomplice).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            agents[0].HoldZoneSelection = true;
+            agents[0].HoldTargetSelection = true;
+            int transferEvents = 0;
+            engine.OnGameEvent += gameEvent =>
+            {
+                if (gameEvent.EventType == GameEventType.CardTransferred && gameEvent.CardInstanceId == doubtId) transferEvents++;
+            };
+
+            engine.StepSingleTurn();
+            Assert.AreEqual("AccompliceZone", engine.PendingDecision?.Kind);
+            Assert.IsTrue(InvokeResumePendingDecision(engine, doubtId));
+            Assert.AreEqual("AccompliceTarget", engine.PendingDecision?.Kind);
+            Assert.AreEqual(1, engine.PendingDecision.SourcePlayerId);
+            Assert.IsFalse(engine.PendingDecision.CandidatePlayerIds.Contains(1));
+            Assert.IsTrue(InvokeResumePendingDecision(engine, 2));
+            Assert.IsFalse(InvokeResumePendingDecision(engine, 2));
+            Assert.AreEqual(1, transferEvents);
+            Assert.AreEqual(0, engine.State.Players[1].DoubtCards.Count);
+            Assert.AreEqual(doubtId, engine.State.Players[2].DoubtCards.Single().InstanceId);
+            Assert.AreEqual(1, engine.State.TurnCount);
         }
 
         private static void Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand()
@@ -1059,6 +1559,55 @@ namespace CoreTestRunner
             Assert.IsFalse(choice.ReasoningHint.Contains("犯人"));
             Assert.IsFalse(choice.ReasoningHint.Contains(engine.State.Players[2].SeatName));
         }
+        private static void RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData()
+        {
+            var type = Type.GetType("ColdHer.Core.RulesDecisionCheckpoint, CoreTestRunner");
+            Assert.IsTrue(type != null, "RulesDecisionCheckpoint must exist");
+            var checkpoint = Activator.CreateInstance(type);
+            type.GetField("Kind").SetValue(checkpoint, "TurnAction");
+            var candidates = new List<int> { 1, 2 };
+            type.GetField("CandidateCardInstanceIds").SetValue(checkpoint, candidates);
+            var clone = type.GetMethod("Clone").Invoke(checkpoint, null);
+            candidates.Add(3);
+            var cloneCandidates = (System.Collections.IList)type.GetField("CandidateCardInstanceIds").GetValue(clone);
+            Assert.AreEqual(2, cloneCandidates.Count);
+            Assert.AreEqual("TurnAction", type.GetField("Kind").GetValue(clone));
+        }
+
+        private static void Simulation_TurnActionCheckpointResumesExactlyOnce()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Prisoner },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Discipline, CardType.HealthCare },
+                new[] { CardType.HomeGoer, CardType.Accomplice }
+            });
+            agents[0].HoldTurnAction = true;
+            engine.StepSingleTurn();
+            var checkpoint = engine.PendingDecision;
+            Assert.IsTrue(checkpoint != null, "A pending turn action must be captured before the agent responds");
+            checkpoint.CandidateCardInstanceIds.Clear();
+            var cardId = engine.State.Players[0].Hand[0].InstanceId;
+            var prisonerId = engine.State.Players[0].Hand[1].InstanceId;
+            Assert.IsFalse(engine.ResumePendingTurnAction(new TurnActionChoice
+            {
+                CardInstanceId = prisonerId,
+                ActionType = PlayActionType.Preservation
+            }));
+            Assert.IsTrue(engine.PendingDecision?.CandidateCardInstanceIds.Contains(cardId) == true,
+                "An invalid choice must leave the original checkpoint intact");
+            var choice = new TurnActionChoice { CardInstanceId = cardId, ActionType = PlayActionType.Preservation };
+            Assert.IsTrue(engine.ResumePendingTurnAction(choice));
+            Assert.IsFalse(engine.ResumePendingTurnAction(choice));
+
+            agents[1].HoldTurnAction = true;
+            engine.StepSingleTurn();
+            agents[0].PendingTurnCallback(choice);
+            Assert.AreEqual(1, engine.PendingDecision.ActorPlayerId);
+            Assert.AreEqual(1, engine.State.PreservationZone.Count);
+            Assert.AreEqual(1, engine.State.TurnCount);
+        }
         private static void AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue()
         {
             var steady = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
@@ -1120,6 +1669,21 @@ namespace CoreTestRunner
             Assert.AreEqual(16, result.CardCountPerMatch);
             Assert.IsTrue(result.MaxTurns <= 40, "All baseline matches must stay within the turn limit");
             Assert.IsTrue(result.OutcomeCounts.Count > 0, "Baseline must report at least one terminal outcome");
+        }
+
+        private static void AI_Benchmark_MixedStrategiesRotateSeats()
+        {
+            var result = AIBenchmark.RunMixedComparison(seedStart: 501, pairedSeedCount: 500);
+            Assert.AreEqual(1000, result.MatchCount);
+            Assert.AreEqual(1000, result.OutcomeCounts.Values.Sum());
+            Assert.AreEqual(16, result.CardCountPerMatch);
+            Assert.AreEqual(result.NewStrategyWinnerEntries + result.LegacyStrategyWinnerEntries,
+                result.WinnerListCounts.Sum(), "Every terminal winner must belong to exactly one benchmark group");
+            Assert.IsTrue(result.NewStrategyWinnerEntries <= 2000 && result.LegacyStrategyWinnerEntries <= 2000,
+                "Each strategy controls two seats per match and can appear at most twice in a winner list");
+            Assert.AreEqual(result.NewStrategyWinnerEntries, result.NewStrategyWinnerSeats.Sum());
+            Assert.AreEqual(result.LegacyStrategyWinnerEntries, result.LegacyStrategyWinnerSeats.Sum());
+            Assert.IsTrue(result.MaxTurns <= 40);
         }
 
         private static void AIObservation_PolicyContractContainsNoAuthorityStateTypes()
@@ -1246,6 +1810,27 @@ namespace CoreTestRunner
             }
         }
 
+        private static void Sampler_UnlocatedPrisonerStaysOutOfDoubtZone()
+        {
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
+            var ownerHand = state.Players[3].Hand;
+            var prisoner = ownerHand.Single(card => card.Type == CardType.Prisoner);
+            var homeGoer = ownerHand.Single(card => card.Type == CardType.HomeGoer);
+            knowledge.ObserveCard(0, prisoner);
+            knowledge.ObserveCard(0, homeGoer);
+            knowledge.ForgetCardForAllExcept(prisoner.InstanceId);
+            knowledge.ForgetCardForAllExcept(homeGoer.InstanceId);
+
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var result = HiddenInformationSampler.Sample(observation, new Random(911), 80);
+            Assert.IsTrue(result.Succeeded, result.Failure?.Reason);
+            foreach (var world in result.Worlds)
+            {
+                Assert.IsTrue(world.Players.SelectMany(player => player.Hand).Contains(CardType.Prisoner));
+                Assert.IsFalse(world.Players.SelectMany(player => player.Doubt).Contains(CardType.Prisoner));
+            }
+        }
+
         private static void Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth()
         {
             var samplerType = Type.GetType("ColdHer.Core.HiddenInformationSampler, CoreTestRunner");
@@ -1256,6 +1841,27 @@ namespace CoreTestRunner
             var result = sampleMethod.Invoke(null, new object[] { observation, new Random(3), 10 });
             Assert.IsFalse((bool)result.GetType().GetProperty("Succeeded").GetValue(result));
             Assert.IsTrue(result.GetType().GetProperty("Failure").GetValue(result) != null);
+        }
+
+        private static void Sampler_RespectsUnlocatedKnownTypeMultiplicity()
+        {
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
+            var formerlyKnown = state.Players[1].Hand[0];
+            knowledge.ForgetCardForAllExcept(formerlyKnown.InstanceId);
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var viewer = observation.Players.Single(player => player.PlayerId == observation.ViewerPlayerId);
+            Assert.IsTrue(viewer.UnlocatedKnownTypes.Contains(formerlyKnown.Type));
+
+            var result = HiddenInformationSampler.Sample(observation, new Random(73), 40);
+            Assert.IsTrue(result.Succeeded, result.Failure?.Reason);
+            foreach (var world in result.Worlds)
+            {
+                var types = world.Players.SelectMany(player => player.Hand.Concat(player.Doubt))
+                    .Concat(world.Preservation).ToList();
+                foreach (var type in viewer.UnlocatedKnownTypes)
+                    Assert.IsTrue(types.Count(candidate => candidate == type) >= 1,
+                        "A sampled world must preserve every unlocated known card type");
+            }
         }
 
         private static void Sampler_DoesNotUseOtherPlayersPrivateMemoryValues()
@@ -1271,6 +1877,62 @@ namespace CoreTestRunner
             var resultA = sampleMethod.Invoke(null, new object[] { observationA, new Random(29), 8 });
             var resultB = sampleMethod.Invoke(null, new object[] { observationB, new Random(29), 8 });
             Assert.AreEqual(BuildSampleSignature(resultA), BuildSampleSignature(resultB));
+        }
+
+        private static (GameState State, PlayerKnowledgeTracker Knowledge) CreateSkillSearchState(
+            CardType skillType, CardType? otherFaceUpType = null, int skillActorId = 0)
+        {
+            var state = GameState.CreateEmpty(preservationThreshold: 5, maxTurnLimit: 1);
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = skillActorId;
+            var deck = CardSpec.CreateStandardDeck();
+            CardInstance Take(CardType type, int ownerId)
+            {
+                int index = deck.FindIndex(card => card.Type == type);
+                Assert.IsTrue(index >= 0, "Skill-search fixture must use each standard card copy at most once");
+                var card = deck[index];
+                deck.RemoveAt(index);
+                card.OwnerPlayerId = ownerId;
+                card.Zone = CardZone.Hand;
+                card.IsFaceUp = false;
+                return card;
+            }
+
+            CardType[][] hands =
+            {
+                new[] { CardType.Monitor, CardType.News, CardType.HealthCare, CardType.TopStudent },
+                new[] { CardType.President, CardType.Prisoner, CardType.Book, CardType.Discipline },
+                new[] { CardType.Alien, CardType.News, CardType.HomeGoer, CardType.Accomplice },
+                new[] { CardType.InfectedPerson, CardType.Book, CardType.Discipline, CardType.YoungLady }
+            };
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            {
+                state.Players[playerId].SeatName = $"玩家{playerId + 1}";
+                foreach (var type in hands[playerId])
+                    state.Players[playerId].Hand.Add(Take(type, playerId));
+            }
+            Assert.AreEqual(0, deck.Count);
+
+            void PutFaceUp(int playerId, CardType type)
+            {
+                var card = state.Players[playerId].Hand.Single(item => item.Type == type);
+                state.Players[playerId].Hand.Remove(card);
+                card.Zone = CardZone.FaceUp;
+                card.IsFaceUp = true;
+                state.Players[playerId].FaceUpCards.Add(card);
+                state.AddPublicAction(playerId, -1, PlayActionType.FaceUpSkill, type);
+            }
+
+            if (otherFaceUpType.HasValue) PutFaceUp(1, otherFaceUpType.Value);
+            PutFaceUp(skillActorId, skillType);
+
+            var knowledge = new PlayerKnowledgeTracker();
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+                knowledge.ObserveAll(playerId, state.Players[playerId].Hand);
+            foreach (var player in state.Players)
+                foreach (var card in player.FaceUpCards)
+                    knowledge.ObserveByAll(card);
+            return (state, knowledge);
         }
 
         private static (GameState State, PlayerKnowledgeTracker Knowledge) CreateSamplerState(bool impossibleDuplicate)
@@ -1408,6 +2070,464 @@ namespace CoreTestRunner
             Assert.AreEqual(2, otherPlayer.HandCount);
             Assert.AreEqual(0, otherPlayer.KnownCards.Count);
         }
+        private static void AIOutcomeSearch_ReturnsReproducibleLegalAction()
+        {
+            var searchType = Type.GetType("ColdHer.Core.AIOutcomeSearch, CoreTestRunner");
+            Assert.IsTrue(searchType != null, "AIOutcomeSearch must exist");
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var method = searchType.GetMethod("ChooseTurnAction", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            Assert.IsTrue(method != null, "AIOutcomeSearch must expose a deterministic turn-action entry point");
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var first = (ObservedTurnAction)method.Invoke(null, new object[] { observation, profile, 812, 4 });
+            var second = (ObservedTurnAction)method.Invoke(null, new object[] { observation, profile, 812, 4 });
+            Assert.IsTrue(first != null, "Search must return an action when valid determinization samples exist");
+            Assert.AreEqual(first.CardToken, second.CardToken);
+            Assert.AreEqual(first.ActionType, second.ActionType);
+            Assert.AreEqual(first.TargetPlayerId, second.TargetPlayerId);
+            Assert.IsTrue(observation.OwnHand.Any(card => card.SelectionToken == first.CardToken && card.Type != CardType.Prisoner));
+            Assert.IsTrue(first.ActionType != PlayActionType.Doubt || first.TargetPlayerId != observation.ViewerPlayerId);
+        }
+
+        private static void AIOutcomeSearch_SelectsSkillTargetFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
+            var monitor = state.Players[0].Hand.Single(card => card.Type == CardType.Monitor);
+            state.Players[0].Hand.Remove(monitor);
+            monitor.Zone = CardZone.FaceUp;
+            monitor.OwnerPlayerId = 0;
+            monitor.IsFaceUp = true;
+            state.Players[0].FaceUpCards.Add(monitor);
+            knowledge.ObserveByAll(monitor);
+            state.CurrentTurnPlayerId = 0;
+            state.AddPublicAction(0, -1, PlayActionType.FaceUpSkill, CardType.Monitor);
+            var candidates = new List<int> { 1, 2, 3 };
+            const string prompt = "【班长】请选择要与你交换手牌的玩家：";
+            var request = PlayerObservationFactory.CreateTargetPlayer(state, knowledge, 0, prompt, candidates);
+            var searchType = Type.GetType("ColdHer.Core.AIOutcomeSearch, CoreTestRunner");
+            Assert.IsTrue(searchType != null);
+            var method = searchType.GetMethod("ChooseTargetPlayer", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            Assert.IsTrue(method != null, "Outcome search must support target-selection stages");
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var first = (int)method.Invoke(null, new object[] { request.Observation, request.TargetRequest, profile, 207, 4, null, null });
+            var second = (int)method.Invoke(null, new object[] { request.Observation, request.TargetRequest, profile, 207, 4, null, null });
+            Assert.IsTrue(candidates.Contains(first));
+            Assert.AreEqual(first, second);
+
+            int strategySeed = 209;
+            int expected = (int)method.Invoke(null, new object[]
+            {
+                request.Observation, request.TargetRequest, profile, new Random(strategySeed).Next(), 4, null, null
+            });
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = -1;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectTargetPlayer(
+                request.Observation, request.TargetRequest, choice => selected = choice);
+            Assert.AreEqual(expected, selected);
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+        }
+
+        private static void AIOutcomeSearch_SelectsDisciplineTargetFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.Discipline, skillActorId: 3);
+            var candidates = new List<int> { 0, 1, 2 };
+            const string prompt = "【风纪委员】请选择要查看手牌的玩家：";
+            var request = PlayerObservationFactory.CreateTargetPlayer(state, knowledge, 3, prompt, candidates);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 821;
+            int? expected = AIOutcomeSearch.ChooseTargetPlayer(request.Observation, request.TargetRequest,
+                profile, new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue && candidates.Contains(expected.Value),
+                "Discipline target search must use only one of the rule-provided opponents");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = -1;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectTargetPlayer(
+                request.Observation, request.TargetRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+        }
+
+        private static void AIOutcomeSearch_SelectsNewsHandCardFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.News);
+            const string prompt = "【新闻部】请选择 1 张手牌传给左手边的 玩家2：";
+            var handIds = state.Players[0].Hand.Select(card => card.InstanceId).ToList();
+            var request = PlayerObservationFactory.CreateHandCard(state, knowledge, 0, prompt, handIds, allowSkip: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 431;
+            int? expected = AIOutcomeSearch.ChooseHandCard(request.Observation, request.HandRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue, "The news choice must be reached in the simulated rules flow");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = -1;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectHandCard(
+                request.Observation, request.HandRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.IsTrue(request.HandRequest.CandidateTokens.Contains(selected));
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+        }
+
+        private static void AIOutcomeSearch_ReplaysMonitorTargetForHandChoice()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.Monitor);
+            const string prompt = "【班长】请选择 1 张手牌背面交给 玩家3：";
+            var handIds = state.Players[0].Hand.Select(card => card.InstanceId).ToList();
+            var request = PlayerObservationFactory.CreateHandCard(state, knowledge, 0, prompt, handIds, allowSkip: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            int? selected = AIOutcomeSearch.ChooseHandCard(request.Observation, request.HandRequest, profile, 461);
+            Assert.IsTrue(selected.HasValue,
+                "Replaying a hand-choice branch must preserve the previously selected monitor target");
+            Assert.IsTrue(request.HandRequest.CandidateTokens.Contains(selected.Value));
+        }
+
+        private static void AIOutcomeSearch_ReplaysYoungLadyTargetAndDrawForReturnChoice()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.YoungLady, skillActorId: 3);
+            var drawn = state.Players[1].Hand.Single(card => card.Type == CardType.Prisoner);
+            state.Players[1].Hand.Remove(drawn);
+            drawn.OwnerPlayerId = 3;
+            state.Players[3].Hand.Add(drawn);
+            knowledge.ObserveCard(3, drawn);
+
+            const string prompt = "【大小姐】你抽到了【犯人（0）】！请选择 1 张手牌背面返还给 玩家2：";
+            var handIds = state.Players[3].Hand.Select(card => card.InstanceId).ToList();
+            var request = PlayerObservationFactory.CreateHandCard(state, knowledge, 3, prompt, handIds, allowSkip: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            int? selected = AIOutcomeSearch.ChooseHandCard(request.Observation, request.HandRequest, profile, 467);
+            Assert.IsTrue(selected.HasValue,
+                "The return-card branch must replay the requested target and the observed random draw");
+            Assert.IsTrue(request.HandRequest.CandidateTokens.Contains(selected.Value));
+        }
+
+        private static void AIOutcomeSearch_SelectsHealthCareZoneCardFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.HealthCare, otherFaceUpType: CardType.President);
+            var context = new ZonePickContext
+            {
+                Kind = ZonePickKind.OtherFaceUpNonHealthCare,
+                Prompt = "【保健委员】请选择 1 张其他玩家正面已打出的非【保健委员】牌加入手牌："
+            };
+            foreach (var player in state.Players)
+                foreach (var card in player.FaceUpCards)
+                    if (player.PlayerId != 0 && card.Type != CardType.HealthCare)
+                        context.Options.Add(new ZoneCardOption
+                        {
+                            CardInstanceId = card.InstanceId,
+                            OwnerPlayerId = player.PlayerId,
+                            SlotIndex = player.FaceUpCards.IndexOf(card),
+                            IsFaceUp = true,
+                            KnownTypeForViewer = card.Type
+                        });
+            var request = PlayerObservationFactory.CreateZoneCard(state, knowledge, 0, context, allowSkip: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 439;
+            int? expected = AIOutcomeSearch.ChooseZoneCard(request.Observation, request.ZoneRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue, "The health-care choice must be reached in the simulated rules flow");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = -1;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectZoneCard(
+                request.Observation, request.ZoneRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.IsTrue(request.ZoneRequest.Options.Any(option => option.Token == selected));
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+        }
+
+        private static void AIOutcomeSearch_SelectsHomeGoerZoneOrSkipFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.HomeGoer, skillActorId: 2);
+            foreach (int ownerId in new[] { 1, 3 })
+            {
+                var card = state.Players[ownerId].Hand.Single(item => item.Type == CardType.Book);
+                state.Players[ownerId].Hand.Remove(card);
+                card.OwnerPlayerId = -1;
+                card.Zone = CardZone.Preservation;
+                card.IsFaceUp = false;
+                state.PreservationZone.Add(card);
+            }
+
+            var context = new ZonePickContext
+            {
+                Kind = ZonePickKind.PreservationSlot,
+                Prompt = "【归宅部】请选择调和区 1 张扣置牌进行交换（或点跳过放弃）："
+            };
+            for (int slot = 0; slot < state.PreservationZone.Count; slot++)
+            {
+                var card = state.PreservationZone[slot];
+                context.Options.Add(new ZoneCardOption
+                {
+                    CardInstanceId = card.InstanceId,
+                    OwnerPlayerId = -1,
+                    SlotIndex = slot,
+                    IsFaceUp = false,
+                    KnownTypeForViewer = null
+                });
+            }
+            var request = PlayerObservationFactory.CreateZoneCard(state, knowledge, 2, context, allowSkip: true);
+            Assert.AreEqual(2, request.Observation.PreservationCards.Count,
+                "Unknown preservation cards must remain as anonymous slots in the observation");
+            Assert.IsTrue(request.Observation.PublicHistory.Any(action => action.TurnCount == state.TurnCount
+                && action.ActorPlayerId == 2 && action.ActionType == PlayActionType.FaceUpSkill
+                && action.PublicCardType == CardType.HomeGoer), "The active HomeGoer action must be visible in the observation");
+            var sampleCheck = HiddenInformationSampler.Sample(request.Observation, new Random(31), 1);
+            Assert.IsTrue(sampleCheck.Succeeded,
+                $"{sampleCheck.Failure?.Reason}; own={request.Observation.OwnHand.Count}, face={request.Observation.Players.Sum(player => player.FaceUpCards.Count)}, "
+                + $"hand={request.Observation.Players.Sum(player => player.HandCount)}, doubt={request.Observation.Players.Sum(player => player.DoubtCount)}, "
+                + $"pres={request.Observation.PreservationCards.Count}, known={request.Observation.Players.Sum(player => player.KnownCards.Count)}, "
+                + $"unlocated={request.Observation.Players.Single(player => player.PlayerId == 2).UnlocatedKnownTypes.Count}");
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 449;
+            int? expected = AIOutcomeSearch.ChooseZoneCard(request.Observation, request.ZoneRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue,
+                $"The HomeGoer continuation must be available to the search; simulated={AIOutcomeSearch.GetDiagnostics().SimulatedMatchCount}");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = int.MinValue;
+            var strategy = new MemoryAIStrategy(profile, strategySeed);
+            strategy.RequestSelectZoneCard(
+                request.Observation, request.ZoneRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.IsTrue(request.ZoneRequest.Options.Any(option => option.Token == selected),
+                "The deterministic fixture must enter HomeGoer's hand-selection continuation");
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+
+            var selectedOption = request.ZoneRequest.Options.Single(option => option.Token == selected);
+            const string handPrompt = "【归宅部】请选择 1 张自己的手牌（含犯人）换入调和区：";
+            var handIds = state.Players[2].Hand.Select(card => card.InstanceId).ToList();
+            var handRequest = PlayerObservationFactory.CreateHandCard(state, knowledge, 2, handPrompt, handIds, allowSkip: true);
+            var strategyRandom = new Random(strategySeed);
+            strategyRandom.Next();
+            int? expectedHand = AIOutcomeSearch.ChooseHandCard(handRequest.Observation, handRequest.HandRequest,
+                profile, strategyRandom.Next(), 4, selectedOption, ZonePickKind.PreservationSlot);
+            Assert.IsTrue(expectedHand.HasValue, "The HomeGoer hand-search branch must be replayable");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selectedHand = int.MinValue;
+            strategy.RequestSelectHandCard(handRequest.Observation, handRequest.HandRequest,
+                choice => selectedHand = choice);
+            Assert.AreEqual(expectedHand.Value, selectedHand);
+            Assert.IsTrue(selectedHand == -1 || handRequest.HandRequest.CandidateTokens.Contains(selectedHand));
+            Assert.IsTrue(AIOutcomeSearch.GetDiagnostics().ReplayedPriorChoiceCount > 0,
+                "The hand rollout must reuse the same preservation slot selected in the prior callback");
+        }
+
+        private static void AIOutcomeSearch_SelectsAccompliceSourceAndDestinationFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.Accomplice, skillActorId: 2);
+            foreach (var entry in new[] { (Owner: 1, Type: CardType.President), (Owner: 3, Type: CardType.InfectedPerson) })
+            {
+                var card = state.Players[entry.Owner].Hand.Single(item => item.Type == entry.Type);
+                state.Players[entry.Owner].Hand.Remove(card);
+                card.Zone = CardZone.Doubt;
+                card.IsFaceUp = false;
+                state.Players[entry.Owner].DoubtCards.Add(card);
+            }
+
+            var context = new ZonePickContext
+            {
+                Kind = ZonePickKind.AnyDoubtCard,
+                Prompt = "【共犯】请选择任意玩家面前 1 张怀疑牌进行转移："
+            };
+            for (int ownerId = 0; ownerId < GameState.PlayerCount; ownerId++)
+                for (int slot = 0; slot < state.Players[ownerId].DoubtCards.Count; slot++)
+                    context.Options.Add(new ZoneCardOption
+                    {
+                        CardInstanceId = state.Players[ownerId].DoubtCards[slot].InstanceId,
+                        OwnerPlayerId = ownerId,
+                        SlotIndex = slot,
+                        IsFaceUp = false,
+                        KnownTypeForViewer = null
+                    });
+            var request = PlayerObservationFactory.CreateZoneCard(state, knowledge, 2, context, allowSkip: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 457;
+            int? expected = AIOutcomeSearch.ChooseZoneCard(request.Observation, request.ZoneRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue, "The Accomplice source choice must be reached in the simulated rules flow");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = -1;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectZoneCard(
+                request.Observation, request.ZoneRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.IsTrue(request.ZoneRequest.Options.Any(option => option.Token == selected));
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+
+            var strategy = new MemoryAIStrategy(profile, strategySeed);
+            strategy.RequestSelectZoneCard(request.Observation, request.ZoneRequest, choice => selected = choice);
+            var source = request.ZoneRequest.Options.Single(option => option.Token == selected);
+            var destinations = Enumerable.Range(0, GameState.PlayerCount).Where(playerId => playerId != source.OwnerPlayerId).ToList();
+            string targetPrompt = $"【共犯】请选择将该怀疑牌从 {state.Players[source.OwnerPlayerId].SeatName} 转移至哪位玩家面前：";
+            var targetRequest = PlayerObservationFactory.CreateTargetPlayer(
+                state, knowledge, 2, targetPrompt, destinations);
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int destination = -1;
+            strategy.RequestSelectTargetPlayer(targetRequest.Observation, targetRequest.TargetRequest,
+                choice => destination = choice);
+            Assert.IsTrue(destinations.Contains(destination));
+            var replayedChoiceProperty = typeof(AIOutcomeSearchDiagnostics).GetProperty("ReplayedPriorChoiceCount");
+            Assert.IsTrue(replayedChoiceProperty != null,
+                "Search diagnostics must report whether a prior hidden skill choice was replayed");
+            Assert.IsTrue((int)replayedChoiceProperty.GetValue(AIOutcomeSearch.GetDiagnostics()) > 0,
+                "The destination rollout must preserve the selected Accomplice source card");
+        }
+
+        private static void AIOutcomeSearch_SelectsInfectionPickOrSkipFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.InfectedPerson, skillActorId: 3);
+            foreach (int ownerId in new[] { 1, 3 })
+            {
+                var card = state.Players[ownerId].Hand.Single(item => item.Type == CardType.Book);
+                state.Players[ownerId].Hand.Remove(card);
+                card.OwnerPlayerId = -1;
+                card.Zone = CardZone.Preservation;
+                card.IsFaceUp = false;
+                state.PreservationZone.Add(card);
+                if (ownerId == 3) knowledge.ObserveCard(3, card);
+            }
+            var lastHandCard = state.Players[3].Hand.Single(item => item.Type == CardType.Discipline);
+            state.Players[3].Hand.Remove(lastHandCard);
+            lastHandCard.Zone = CardZone.Doubt;
+            lastHandCard.IsFaceUp = false;
+            state.Players[3].DoubtCards.Add(lastHandCard);
+            knowledge.ObserveCard(3, lastHandCard);
+
+            var context = new ZonePickContext
+            {
+                Kind = ZonePickKind.PreservationSlot,
+                Prompt = "【感染者】发动！你可以从调和区选择 1 张扣置牌加入手牌（可跳过）："
+            };
+            for (int slot = 0; slot < state.PreservationZone.Count; slot++)
+            {
+                var card = state.PreservationZone[slot];
+                context.Options.Add(new ZoneCardOption
+                {
+                    CardInstanceId = card.InstanceId,
+                    OwnerPlayerId = -1,
+                    SlotIndex = slot,
+                    IsFaceUp = false,
+                    KnownTypeForViewer = knowledge.TryGetLocatedKnownType(3, card.InstanceId, out var knownType)
+                        ? knownType : (CardType?)null
+                });
+            }
+            var request = PlayerObservationFactory.CreateZoneCard(state, knowledge, 3, context, allowSkip: true);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            const int strategySeed = 463;
+            int? expected = AIOutcomeSearch.ChooseZoneCard(request.Observation, request.ZoneRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue, "The infection start-of-turn branch must be reached in the simulated rules flow");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            int selected = int.MinValue;
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectZoneCard(
+                request.Observation, request.ZoneRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.IsTrue(selected == -1 || request.ZoneRequest.Options.Any(option => option.Token == selected));
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+
+            var skipOnlyRequest = new ZoneCardRequest(request.ZoneRequest.Prompt, request.ZoneRequest.Kind,
+                Array.Empty<ObservedChoiceOption>(), allowSkip: true);
+            int? forcedSkip = AIOutcomeSearch.ChooseZoneCard(request.Observation, skipOnlyRequest, profile, 479);
+            Assert.IsTrue(forcedSkip.HasValue);
+            Assert.AreEqual(-1, forcedSkip.Value,
+                "A legal infection skip with one remaining card must resolve through the real endgame path");
+        }
+
+        private static void AIOutcomeSearch_SelectsAlienBluffFromLegalObservation()
+        {
+            var (state, knowledge) = CreateSkillSearchState(CardType.TopStudent);
+            var request = PlayerObservationFactory.CreateAlienBluff(state, knowledge, 2, 0);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor);
+            const int strategySeed = 443;
+            bool? expected = AIOutcomeSearch.ChooseAlienBluff(request.Observation, request.BluffRequest, profile,
+                new Random(strategySeed).Next());
+            Assert.IsTrue(expected.HasValue, "The alien response must be reached in the simulated rules flow");
+
+            AIOutcomeSearch.ResetDiagnostics();
+            bool selected = !expected.Value;
+            new MemoryAIStrategy(profile, strategySeed).RequestAlienBluff(
+                request.Observation, request.BluffRequest, choice => selected = choice);
+            Assert.AreEqual(expected.Value, selected);
+            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+        }
+
+        private static void AIOutcomeSearch_IgnoresUnobservedTruth()
+        {
+            var first = CreateSamplerState(impossibleDuplicate: false);
+            var second = CreateSamplerState(impossibleDuplicate: false);
+            var firstCard = first.State.Players[1].Hand[1];
+            var secondCard = second.State.Players[2].Hand[1];
+            var swap = firstCard.Type;
+            firstCard.Type = secondCard.Type;
+            secondCard.Type = swap;
+            var observationA = PlayerObservationFactory.CreateTurnAction(first.State, first.Knowledge, 0).Observation;
+            var observationB = PlayerObservationFactory.CreateTurnAction(second.State, second.Knowledge, 0).Observation;
+            Assert.AreEqual(BuildObservationSignature(observationA), BuildObservationSignature(observationB));
+
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var actionA = AIOutcomeSearch.ChooseTurnAction(observationA, profile, 993, 8);
+            var actionB = AIOutcomeSearch.ChooseTurnAction(observationB, profile, 993, 8);
+            Assert.AreEqual(actionA.CardToken, actionB.CardToken);
+            Assert.AreEqual(actionA.ActionType, actionB.ActionType);
+            Assert.AreEqual(actionA.TargetPlayerId, actionB.TargetPlayerId);
+        }
+
+        private static void AIOutcomeSearch_PreservesKnownWinningIdentity()
+        {
+            var state = GameState.CreateEmpty(preservationThreshold: 5, maxTurnLimit: 1);
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = 0;
+            var deck = CardSpec.CreateStandardDeck();
+            int nextId = 100;
+            CardInstance Take(CardType type, int ownerId, CardZone zone)
+            {
+                int index = deck.FindIndex(card => card.Type == type);
+                Assert.IsTrue(index >= 0, "Tactical fixture must use each standard card copy at most once");
+                var template = deck[index];
+                deck.RemoveAt(index);
+                var card = CardInstance.Create(nextId++, type);
+                card.OwnerPlayerId = zone == CardZone.Preservation ? -1 : ownerId;
+                card.Zone = zone;
+                card.IsFaceUp = zone == CardZone.FaceUp;
+                return card;
+            }
+
+            foreach (var type in new[] { CardType.President, CardType.Alien, CardType.Book, CardType.Discipline })
+                state.Players[0].Hand.Add(Take(type, 0, CardZone.Hand));
+            foreach (var type in new[] { CardType.Monitor, CardType.TopStudent, CardType.YoungLady })
+                state.PreservationZone.Add(Take(type, -1, CardZone.Preservation));
+            CardType[][] otherHands =
+            {
+                new[] { CardType.News, CardType.InfectedPerson, CardType.HomeGoer },
+                new[] { CardType.Discipline, CardType.Prisoner, CardType.Book },
+                new[] { CardType.News, CardType.Accomplice, CardType.HealthCare }
+            };
+            for (int playerId = 1; playerId < GameState.PlayerCount; playerId++)
+                foreach (var type in otherHands[playerId - 1])
+                    state.Players[playerId].Hand.Add(Take(type, playerId, CardZone.Hand));
+            Assert.AreEqual(0, deck.Count);
+
+            var knowledge = new PlayerKnowledgeTracker();
+            knowledge.ObserveAll(0, state.Players[0].Hand);
+            knowledge.ObserveAll(0, state.PreservationZone);
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var action = AIOutcomeSearch.ChooseTurnAction(observation,
+                AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), 1481, 32);
+
+            Assert.IsTrue(action != null);
+            Assert.IsTrue(action.ActionType != PlayActionType.FaceUpSkill || action.CardToken !=
+                observation.OwnHand.Single(card => card.Type == CardType.President).SelectionToken,
+                "With certain successful student preservation, the search must not discard its winning student identity");
+            var finalHandType = observation.OwnHand.First(card => card.SelectionToken != action.CardToken).Type;
+            Assert.AreEqual(Faction.Student, CardSpec.Get(finalHandType.Value).Faction,
+                "The retained identity must actually win when the already-complete preservation succeeds");
+        }
+
         private static void Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd()
         {
             var agents1 = new IPlayerAgent[]
@@ -1450,10 +2570,58 @@ namespace CoreTestRunner
             Assert.IsTrue(clone.PublicActionHistory != null);
             Assert.AreEqual(0, clone.PublicActionHistory.Count);
         }
-        private static void StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks()
+
+        private static void Snapshot_AIPlannerStateRoundTrips()
+        {
+            var stateAndKnowledge = CreateSamplerState(impossibleDuplicate: false);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var originalAgent = new MemoryAIPlayerAgent(0, profile, seed: 1831);
+            var agents = new IPlayerAgent[]
+            {
+                originalAgent,
+                new MemoryAIPlayerAgent(1, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), seed: 1832),
+                new MemoryAIPlayerAgent(2, AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector), seed: 1833),
+                new MemoryAIPlayerAgent(3, AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor), seed: 1834)
+            };
+            var engineBeforeSave = new GameRulesEngine();
+            engineBeforeSave.LoadCustomStateForTest(stateAndKnowledge.State, stateAndKnowledge.Knowledge, agents, seed: 211);
+            TurnActionChoice discarded = null;
+            originalAgent.RequestTurnAction(engineBeforeSave.State, engineBeforeSave.Knowledge, choice => discarded = choice);
+            Assert.IsTrue(discarded != null);
+
+            var snapshot = engineBeforeSave.CreateSnapshot();
+            var plannerStates = typeof(MatchSnapshot).GetField("AIPlannerStates")?.GetValue(snapshot)
+                as System.Collections.IEnumerable;
+            Assert.IsTrue(plannerStates != null, "AI planner state must be stored in the snapshot");
+            var savedPlannerState = plannerStates.Cast<AIPlannerState>().Single(item => item.PlayerId == 0);
+            Assert.AreEqual(1831, savedPlannerState.Seed);
+            Assert.AreEqual(1L, savedPlannerState.DecisionSequence);
+
+            var agentsAfterRestore = new IPlayerAgent[]
+            {
+                new MemoryAIPlayerAgent(0, profile, seed: 987654),
+                new MemoryAIPlayerAgent(1, AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer), seed: 987655),
+                new MemoryAIPlayerAgent(2, AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector), seed: 987656),
+                new MemoryAIPlayerAgent(3, AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor), seed: 987657)
+            };
+            var engineAfterRestore = new GameRulesEngine();
+            engineAfterRestore.RestoreFromSnapshot(snapshot, agentsAfterRestore, autoRun: false);
+
+            TurnActionChoice uninterruptedNext = null;
+            TurnActionChoice restoredNext = null;
+            originalAgent.RequestTurnAction(engineBeforeSave.State, engineBeforeSave.Knowledge,
+                choice => uninterruptedNext = choice);
+            ((MemoryAIPlayerAgent)agentsAfterRestore[0]).RequestTurnAction(engineAfterRestore.State, engineAfterRestore.Knowledge,
+                choice => restoredNext = choice);
+            Assert.AreEqual(uninterruptedNext.CardInstanceId, restoredNext.CardInstanceId);
+            Assert.AreEqual(uninterruptedNext.ActionType, restoredNext.ActionType);
+            Assert.AreEqual(uninterruptedNext.TargetPlayerId, restoredNext.TargetPlayerId);
+            Assert.AreEqual(uninterruptedNext.DialogueLine, restoredNext.DialogueLine);
+        }
+        private static void StressTest_1000FullAIMatches_ZeroExceptionsZeroDeadlocks()
         {
             var outcomeCounts = new Dictionary<EndgameOutcomeType, int>();
-            for (int seed = 1; seed <= 100; seed++)
+            for (int seed = 1; seed <= 1000; seed++)
             {
                 var agents = new IPlayerAgent[]
                 {
@@ -1475,7 +2643,7 @@ namespace CoreTestRunner
                 outcomeCounts[outcome] = outcomeCounts.TryGetValue(outcome, out int c) ? c + 1 : 1;
             }
 
-            Console.WriteLine("  100-match outcome distribution: " + string.Join(", ", outcomeCounts.Select(kv => $"{kv.Key}={kv.Value}")));
+            Console.WriteLine("  1000-match outcome distribution: " + string.Join(", ", outcomeCounts.Select(kv => $"{kv.Key}={kv.Value}")));
         }
     }
 }

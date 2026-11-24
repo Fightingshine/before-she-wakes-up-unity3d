@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ColdHer.Core
 {
@@ -26,11 +27,16 @@ namespace ColdHer.Core
         private readonly Queue<Action> _stepQueue = new Queue<Action>();
         private bool _isPumping;
         private bool _isCancelled;
+        private RulesDecisionCheckpoint _pendingDecision;
+        private Action<object> _pendingDecisionContinuation;
+        public RulesDecisionCheckpoint PendingDecision => _pendingDecision?.Clone();
 
         public void Cancel()
         {
             _isCancelled = true;
             _stepQueue.Clear();
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
         }
 
         public void StartNewMatch(
@@ -45,6 +51,8 @@ namespace ColdHer.Core
 
             _isCancelled = false;
             _stepQueue.Clear();
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
             _agents = agents;
             AutoAdvanceTurns = autoRunFirstTurn;
             LastEndgameResult = null;
@@ -105,6 +113,8 @@ namespace ColdHer.Core
         {
             _isCancelled = false;
             _stepQueue.Clear();
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
             State = customState;
             Knowledge = customKnowledge ?? new PlayerKnowledgeTracker();
             _agents = agents;
@@ -115,7 +125,7 @@ namespace ColdHer.Core
 
         public MatchSnapshot CreateSnapshot()
         {
-            return MatchSnapshot.Capture(State, Knowledge);
+            return MatchSnapshot.Capture(State, Knowledge, _agents);
         }
 
         public void RestoreFromSnapshot(MatchSnapshot snapshot, IPlayerAgent[] agents, bool autoRun = true)
@@ -126,7 +136,20 @@ namespace ColdHer.Core
             var clonedState = MatchSnapshot.CloneState(snapshot.State);
             var knowledge = new PlayerKnowledgeTracker();
             knowledge.ImportDto(snapshot.Knowledge);
+            RestoreAIPlannerStates(snapshot.AIPlannerStates, agents);
             RestoreState(clonedState, knowledge, agents, snapshot.RngSeed, autoRun);
+        }
+
+        private static void RestoreAIPlannerStates(AIPlannerState[] plannerStates, IPlayerAgent[] agents)
+        {
+            if (plannerStates == null || agents == null) return;
+            foreach (var plannerState in plannerStates)
+            {
+                if (plannerState == null || plannerState.PlayerId < 0 || plannerState.PlayerId >= agents.Length)
+                    continue;
+                if (agents[plannerState.PlayerId] is MemoryAIPlayerAgent memoryAgent)
+                    memoryAgent.RestorePlannerState(plannerState.Clone());
+            }
         }
 
         public void RestoreState(
@@ -141,6 +164,8 @@ namespace ColdHer.Core
 
             _isCancelled = false;
             _stepQueue.Clear();
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
             State = restoredState;
             Knowledge = restoredKnowledge ?? new PlayerKnowledgeTracker();
             _agents = agents;
@@ -161,6 +186,99 @@ namespace ColdHer.Core
                     EnqueueStep(BeginCurrentTurn);
                 }
             });
+        }
+
+        public bool ResumePendingTurnAction(TurnActionChoice choice)
+        {
+            if (_pendingDecision == null || _pendingDecision.DecisionKind != PendingDecisionKind.TurnAction) return false;
+            int actorId = _pendingDecision.ActorPlayerId;
+            if (!ValidateTurnAction(actorId, choice, out _)) return false;
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
+            ExecuteTurnAction(actorId, choice);
+            return true;
+        }
+
+        public bool ResumePendingDecision(object choice)
+        {
+            var pending = _pendingDecision;
+            return pending != null && ResumePendingDecision(pending, choice);
+        }
+
+        private bool ResumePendingDecision(RulesDecisionCheckpoint expected, object choice)
+        {
+            if (expected == null || !ReferenceEquals(_pendingDecision, expected)
+                || _pendingDecisionContinuation == null || !IsValidPendingDecisionChoice(expected, choice))
+                return false;
+
+            var continuation = _pendingDecisionContinuation;
+            _pendingDecisionContinuation = null;
+            _pendingDecision = null;
+            continuation(choice);
+            return true;
+        }
+
+        private static bool IsValidPendingDecisionChoice(RulesDecisionCheckpoint checkpoint, object choice)
+        {
+            if (checkpoint.DecisionKind == PendingDecisionKind.AlienBluff
+                || checkpoint.DecisionKind == PendingDecisionKind.Acknowledgement)
+                return choice is bool;
+            if (checkpoint.DecisionKind == PendingDecisionKind.TurnAction)
+                return choice is TurnActionChoice;
+            if (!(choice is int selected)) return false;
+            if (selected == -1 && checkpoint.AllowSkip) return true;
+
+            if (checkpoint.DecisionKind == PendingDecisionKind.TargetPlayer)
+                return checkpoint.CandidatePlayerIds != null && checkpoint.CandidatePlayerIds.Contains(selected);
+            if (checkpoint.DecisionKind == PendingDecisionKind.HandCard
+                || checkpoint.DecisionKind == PendingDecisionKind.ZoneCard)
+                return checkpoint.CandidateCardInstanceIds != null && checkpoint.CandidateCardInstanceIds.Contains(selected);
+            return false;
+        }
+
+        private void RequestPendingDecision<T>(RulesDecisionCheckpoint checkpoint,
+            Action<Action<T>> request, Action<T> continuation)
+        {
+            if (checkpoint == null) throw new ArgumentNullException(nameof(checkpoint));
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (continuation == null) throw new ArgumentNullException(nameof(continuation));
+
+            var activeCheckpoint = checkpoint.Clone();
+            _pendingDecision = activeCheckpoint;
+            _pendingDecisionContinuation = value => continuation((T)value);
+            request(choice =>
+            {
+                if (ResumePendingDecision(activeCheckpoint, choice)) return;
+                if (!ReferenceEquals(_pendingDecision, activeCheckpoint)) return;
+                if (TryGetAgentFallback(activeCheckpoint, out object fallback))
+                    ResumePendingDecision(activeCheckpoint, fallback);
+            });
+        }
+
+        private static bool TryGetAgentFallback(RulesDecisionCheckpoint checkpoint, out object fallback)
+        {
+            fallback = null;
+            if (checkpoint.DecisionKind == PendingDecisionKind.TargetPlayer
+                && checkpoint.CandidatePlayerIds != null && checkpoint.CandidatePlayerIds.Count > 0)
+            {
+                fallback = checkpoint.CandidatePlayerIds[0];
+                return true;
+            }
+            if (checkpoint.DecisionKind == PendingDecisionKind.HandCard
+                || checkpoint.DecisionKind == PendingDecisionKind.ZoneCard)
+            {
+                if (checkpoint.CandidateCardInstanceIds != null && checkpoint.CandidateCardInstanceIds.Count > 0)
+                {
+                    fallback = checkpoint.CandidateCardInstanceIds[0];
+                    return true;
+                }
+                if (checkpoint.AllowSkip)
+                {
+                    fallback = -1;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void StepSingleTurn()
@@ -339,8 +457,22 @@ namespace ColdHer.Core
                 Message = $"{seat.SeatName} 面前的【感染者】在回合初发动！"
             }, () =>
             {
-                _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: true, chosenCardId =>
+                var checkpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "InfectionPick",
+                    DecisionKind = PendingDecisionKind.ZoneCard,
+                    ContinuationKind = RuleContinuationKind.InfectionPick,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = pendingInfection.InstanceId,
+                    AllowSkip = true,
+                    Prompt = ctx.Prompt,
+                    ZoneContext = ctx,
+                    CandidateCardInstanceIds = ctx.Options.Select(option => option.CardInstanceId).ToList()
+                };
+                RequestPendingDecision<int>(checkpoint,
+                    onChosen => _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: true, onChosen),
+                    chosenCardId =>
+                    {
                     var picked = FindInList(State.PreservationZone, chosenCardId);
                     if (picked == null)
                     {
@@ -377,7 +509,7 @@ namespace ColdHer.Core
                         ToZone = CardZone.Hand,
                         Message = logMsg
                     }, () => ProceedAfterStartEffects(actorId));
-                });
+                    });
             });
         }
 
@@ -402,8 +534,19 @@ namespace ColdHer.Core
 
         private void RequestValidTurnAction(int actorId)
         {
+            var pendingDecision = new RulesDecisionCheckpoint
+            {
+                Kind = "TurnAction",
+                DecisionKind = PendingDecisionKind.TurnAction,
+                ContinuationKind = RuleContinuationKind.TurnAction,
+                ActorPlayerId = actorId,
+                CandidateCardInstanceIds = GetHandIds(actorId)
+            };
+            _pendingDecision = pendingDecision;
             _agents[actorId].RequestTurnAction(State, Knowledge, choice =>
             {
+                if (!ReferenceEquals(_pendingDecision, pendingDecision)) return;
+                _pendingDecision = null;
                 if (!ValidateTurnAction(actorId, choice, out string reason))
                 {
                     // 防御性纠错：AI 或异常回调给出非法选择时自动回退至第一张非犯人牌放入调和区，永不卡死
@@ -594,25 +737,63 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【班长】：选择 1 名玩家双方各选 1 张手牌互换！"
             }, () =>
             {
-                _agents[actorId].RequestSelectTargetPlayer(State, Knowledge, "【班长】请选择要与你交换手牌的玩家：", others, targetId =>
+                var targetCheckpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "MonitorTarget",
+                    DecisionKind = PendingDecisionKind.TargetPlayer,
+                    ContinuationKind = RuleContinuationKind.MonitorTarget,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    Prompt = "【班长】请选择要与你交换手牌的玩家：",
+                    CandidatePlayerIds = new List<int>(others)
+                };
+                RequestPendingDecision<int>(targetCheckpoint,
+                    onChosen => _agents[actorId].RequestSelectTargetPlayer(State, Knowledge,
+                        targetCheckpoint.Prompt, others, onChosen),
+                    targetId =>
+                    {
                     if (!others.Contains(targetId)) targetId = others[0];
                     var actorHandIds = GetHandIds(actorId);
                     var targetHandIds = GetHandIds(targetId);
 
-                    _agents[actorId].RequestSelectHandCard(
-                        State, Knowledge,
-                        $"【班长】请选择 1 张手牌背面交给 {State.Players[targetId].SeatName}：",
-                        actorHandIds, allowSkip: false, actorCardId =>
+                    string actorPrompt = $"【班长】请选择 1 张手牌背面交给 {State.Players[targetId].SeatName}：";
+                    var actorHandCheckpoint = new RulesDecisionCheckpoint
+                    {
+                        Kind = "MonitorActorHand",
+                        DecisionKind = PendingDecisionKind.HandCard,
+                        ContinuationKind = RuleContinuationKind.MonitorActorHand,
+                        ActorPlayerId = actorId,
+                        TargetPlayerId = targetId,
+                        CardInstanceId = playedCard.InstanceId,
+                        Prompt = actorPrompt,
+                        CandidateCardInstanceIds = new List<int>(actorHandIds)
+                    };
+                    RequestPendingDecision<int>(actorHandCheckpoint,
+                        onChosen => _agents[actorId].RequestSelectHandCard(State, Knowledge,
+                            actorPrompt, actorHandIds, allowSkip: false, onChosen),
+                        actorCardId =>
                         {
                             if (!actorHandIds.Contains(actorCardId)) actorCardId = actorHandIds[0];
 
                             Action askTarget = () =>
                             {
-                                _agents[targetId].RequestSelectHandCard(
-                                    State, Knowledge,
-                                    $"【班长】{State.Players[actorId].SeatName} 指定与你换牌，请选择 1 张手牌交给对方：",
-                                    targetHandIds, allowSkip: false, targetCardId =>
+                                string targetPrompt = $"【班长】{State.Players[actorId].SeatName} 指定与你换牌，请选择 1 张手牌交给对方：";
+                                var targetHandCheckpoint = new RulesDecisionCheckpoint
+                                {
+                                    Kind = "MonitorTargetHand",
+                                    DecisionKind = PendingDecisionKind.HandCard,
+                                    ContinuationKind = RuleContinuationKind.MonitorTargetHand,
+                                    ActorPlayerId = actorId,
+                                    TargetPlayerId = targetId,
+                                    CardInstanceId = actorCardId,
+                                    SecondaryCardInstanceId = playedCard.InstanceId,
+                                    Prompt = targetPrompt,
+                                    CandidateCardInstanceIds = new List<int>(targetHandIds)
+                                };
+                                RequestPendingDecision<int>(targetHandCheckpoint,
+                                    onChosen => _agents[targetId].RequestSelectHandCard(State, Knowledge,
+                                        targetPrompt, targetHandIds, allowSkip: false, onChosen),
+                                    targetCardId =>
                                     {
                                         if (!targetHandIds.Contains(targetCardId)) targetCardId = targetHandIds[0];
 
@@ -670,7 +851,7 @@ namespace ColdHer.Core
                                 askTarget();
                             }
                         });
-                });
+                    });
             });
         }
 
@@ -731,26 +912,50 @@ namespace ColdHer.Core
                     string publicMsg = $"{State.Players[actorId].SeatName} 完成了【优等生】秘密查凶。";
                     State.AddLog(publicMsg);
 
-                    _agents[actorId].NotifyPrivateInfo(info, () =>
+                    var revealCheckpoint = new RulesDecisionCheckpoint
                     {
-                        EmitEvent(new GameEvent
+                        Kind = "TopStudentRevealToUser",
+                        DecisionKind = PendingDecisionKind.Acknowledgement,
+                        ContinuationKind = RuleContinuationKind.TopStudentRevealToUser,
+                        ActorPlayerId = actorId,
+                        TargetPlayerId = actorId,
+                        CardInstanceId = playedCard.InstanceId,
+                        SelectedPlayerIds = new List<int>(responders)
+                    };
+                    RequestPendingDecision<bool>(revealCheckpoint,
+                        onAcknowledged => _agents[actorId].NotifyPrivateInfo(info, () => onAcknowledged(true)),
+                        acknowledged =>
                         {
-                            EventType = GameEventType.TopStudentResolved,
-                            ActorPlayerId = actorId,
-                            CardType = CardType.TopStudent,
-                            IntPayload = new List<int>(responders),
-                            Message = publicMsg
-                        }, FinishTurn);
-                    });
+                            EmitEvent(new GameEvent
+                            {
+                                EventType = GameEventType.TopStudentResolved,
+                                ActorPlayerId = actorId,
+                                CardType = CardType.TopStudent,
+                                IntPayload = new List<int>(responders),
+                                Message = publicMsg
+                            }, FinishTurn);
+                        });
                 };
 
                 if (alienHolder != -1)
                 {
-                    _agents[alienHolder].RequestAlienBluff(State, Knowledge, actorId, bluff =>
+                    var bluffCheckpoint = new RulesDecisionCheckpoint
                     {
-                        if (bluff) responders.Add(alienHolder);
-                        finalizeTopStudent();
-                    });
+                        Kind = "TopStudentAlienBluff",
+                        DecisionKind = PendingDecisionKind.AlienBluff,
+                        ContinuationKind = RuleContinuationKind.TopStudentAlienBluff,
+                        ActorPlayerId = alienHolder,
+                        TargetPlayerId = actorId,
+                        CardInstanceId = playedCard.InstanceId,
+                        SelectedPlayerIds = new List<int>(responders)
+                    };
+                    RequestPendingDecision<bool>(bluffCheckpoint,
+                        onChosen => _agents[alienHolder].RequestAlienBluff(State, Knowledge, actorId, onChosen),
+                        bluff =>
+                        {
+                            if (bluff) responders.Add(alienHolder);
+                            finalizeTopStudent();
+                        });
                 }
                 else
                 {
@@ -771,8 +976,21 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【大小姐】：随机抽取他方 1 张手牌再返还 1 张！"
             }, () =>
             {
-                _agents[actorId].RequestSelectTargetPlayer(State, Knowledge, "【大小姐】请选择要随机抽牌的目标玩家：", others, targetId =>
+                const string targetPrompt = "【大小姐】请选择要随机抽牌的目标玩家：";
+                var targetCheckpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "YoungLadyTarget",
+                    DecisionKind = PendingDecisionKind.TargetPlayer,
+                    ContinuationKind = RuleContinuationKind.YoungLadyTarget,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    Prompt = targetPrompt,
+                    CandidatePlayerIds = new List<int>(others)
+                };
+                RequestPendingDecision<int>(targetCheckpoint,
+                    onChosen => _agents[actorId].RequestSelectTargetPlayer(State, Knowledge, targetPrompt, others, onChosen),
+                    targetId =>
+                    {
                     if (!others.Contains(targetId)) targetId = others[0];
                     var targetHand = State.Players[targetId].Hand;
                     int drawIdx = _rng.Next(targetHand.Count);
@@ -800,8 +1018,22 @@ namespace ColdHer.Core
                     {
                         var actorHandIds = GetHandIds(actorId);
                         string returnPrompt = $"【大小姐】你抽到了【{drawnCard.DisplayName}（{drawnCard.Value}）】！请选择 1 张手牌背面返还给 {State.Players[targetId].SeatName}：";
-
-                        _agents[actorId].RequestSelectHandCard(State, Knowledge, returnPrompt, actorHandIds, allowSkip: false, returnCardId =>
+                        var returnCheckpoint = new RulesDecisionCheckpoint
+                        {
+                            Kind = "YoungLadyReturnHand",
+                            DecisionKind = PendingDecisionKind.HandCard,
+                            ContinuationKind = RuleContinuationKind.YoungLadyReturnHand,
+                            ActorPlayerId = actorId,
+                            TargetPlayerId = targetId,
+                            CardInstanceId = drawnCard.InstanceId,
+                            SecondaryCardInstanceId = playedCard.InstanceId,
+                            Prompt = returnPrompt,
+                            CandidateCardInstanceIds = new List<int>(actorHandIds)
+                        };
+                        RequestPendingDecision<int>(returnCheckpoint,
+                            onChosen => _agents[actorId].RequestSelectHandCard(State, Knowledge,
+                                returnPrompt, actorHandIds, allowSkip: false, onChosen),
+                            returnCardId =>
                         {
                             if (!actorHandIds.Contains(returnCardId)) returnCardId = actorHandIds[0];
                             var retCard = State.Players[actorId].FindHandCard(returnCardId);
@@ -827,9 +1059,9 @@ namespace ColdHer.Core
                                 ToZone = CardZone.Hand,
                                 Message = retMsg
                             }, FinishTurn);
-                        });
+                            });
                     });
-                });
+                    });
             });
         }
 
@@ -845,11 +1077,11 @@ namespace ColdHer.Core
             }, () =>
             {
                 var chosenCardIds = new int[GameState.PlayerCount];
-                CollectNewsChoiceRecursive(0, chosenCardIds);
+                CollectNewsChoiceRecursive(actorId, playedCard, 0, chosenCardIds);
             });
         }
 
-        private void CollectNewsChoiceRecursive(int seatIndex, int[] chosenCardIds)
+        private void CollectNewsChoiceRecursive(int actorId, CardInstance playedCard, int seatIndex, int[] chosenCardIds)
         {
             if (seatIndex >= GameState.PlayerCount)
             {
@@ -901,11 +1133,27 @@ namespace ColdHer.Core
             int leftNeighbor = (seatIndex + 1) % GameState.PlayerCount;
             var handIds = GetHandIds(seatIndex);
             string prompt = $"【新闻部】请选择 1 张手牌传给左手边的 {State.Players[leftNeighbor].SeatName}：";
-            _agents[seatIndex].RequestSelectHandCard(State, Knowledge, prompt, handIds, allowSkip: false, chosenId =>
+            var checkpoint = new RulesDecisionCheckpoint
             {
-                chosenCardIds[seatIndex] = handIds.Contains(chosenId) ? chosenId : handIds[0];
-                CollectNewsChoiceRecursive(seatIndex + 1, chosenCardIds);
-            });
+                Kind = "NewsCollectChoice",
+                DecisionKind = PendingDecisionKind.HandCard,
+                ContinuationKind = RuleContinuationKind.NewsCollectChoice,
+                ActorPlayerId = seatIndex,
+                SourcePlayerId = actorId,
+                CardInstanceId = playedCard.InstanceId,
+                StepIndex = seatIndex,
+                Prompt = prompt,
+                CandidateCardInstanceIds = new List<int>(handIds),
+                SelectedCardInstanceIds = chosenCardIds.Take(seatIndex).ToList()
+            };
+            RequestPendingDecision<int>(checkpoint,
+                onChosen => _agents[seatIndex].RequestSelectHandCard(State, Knowledge, prompt, handIds,
+                    allowSkip: false, onChosen),
+                chosenId =>
+                {
+                    chosenCardIds[seatIndex] = handIds.Contains(chosenId) ? chosenId : handIds[0];
+                    CollectNewsChoiceRecursive(actorId, playedCard, seatIndex + 1, chosenCardIds);
+                });
         }
 
         private void ResolveBook(int actorId, CardInstance playedCard)
@@ -951,7 +1199,20 @@ namespace ColdHer.Core
                 ActorPlayerId = actorId,
                 CardType = CardType.Book,
                 Message = logMsg
-            }, () => _agents[actorId].NotifyPrivateInfo(info, FinishTurn));
+            }, () =>
+            {
+                var checkpoint = new RulesDecisionCheckpoint
+                {
+                    Kind = "BookPrivateAcknowledgement",
+                    DecisionKind = PendingDecisionKind.Acknowledgement,
+                    ContinuationKind = RuleContinuationKind.BookPrivateAcknowledgement,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId
+                };
+                RequestPendingDecision<bool>(checkpoint,
+                    onAcknowledged => _agents[actorId].NotifyPrivateInfo(info, () => onAcknowledged(true)),
+                    _ => FinishTurn());
+            });
         }
 
         private void ResolveDiscipline(int actorId, CardInstance playedCard)
@@ -966,8 +1227,21 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【风纪委员】：选择 1 名玩家查看其全部手牌！"
             }, () =>
             {
-                _agents[actorId].RequestSelectTargetPlayer(State, Knowledge, "【风纪委员】请选择要查看手牌的玩家：", others, targetId =>
+                const string prompt = "【风纪委员】请选择要查看手牌的玩家：";
+                var checkpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "DisciplineTarget",
+                    DecisionKind = PendingDecisionKind.TargetPlayer,
+                    ContinuationKind = RuleContinuationKind.DisciplineTarget,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    Prompt = prompt,
+                    CandidatePlayerIds = new List<int>(others)
+                };
+                RequestPendingDecision<int>(checkpoint,
+                    onChosen => _agents[actorId].RequestSelectTargetPlayer(State, Knowledge, prompt, others, onChosen),
+                    targetId =>
+                    {
                     if (!others.Contains(targetId)) targetId = others[0];
                     var targetHand = State.Players[targetId].Hand;
                     Knowledge.ObserveAll(actorId, targetHand);
@@ -995,8 +1269,22 @@ namespace ColdHer.Core
                         TargetPlayerId = targetId,
                         CardType = CardType.Discipline,
                         Message = logMsg
-                    }, () => _agents[actorId].NotifyPrivateInfo(info, FinishTurn));
-                });
+                    }, () =>
+                    {
+                        var acknowledgement = new RulesDecisionCheckpoint
+                        {
+                            Kind = "DisciplinePrivateAcknowledgement",
+                            DecisionKind = PendingDecisionKind.Acknowledgement,
+                            ContinuationKind = RuleContinuationKind.DisciplinePrivateAcknowledgement,
+                            ActorPlayerId = actorId,
+                            TargetPlayerId = targetId,
+                            CardInstanceId = playedCard.InstanceId
+                        };
+                        RequestPendingDecision<bool>(acknowledgement,
+                            onAcknowledged => _agents[actorId].NotifyPrivateInfo(info, () => onAcknowledged(true)),
+                            _ => FinishTurn());
+                    });
+                    });
             });
         }
 
@@ -1049,8 +1337,22 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【保健委员】：从他方正面区拾取 1 张牌！"
             }, () =>
             {
-                _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: false, chosenId =>
+                var checkpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "HealthCarePick",
+                    DecisionKind = PendingDecisionKind.ZoneCard,
+                    ContinuationKind = RuleContinuationKind.HealthCarePick,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    AllowSkip = false,
+                    Prompt = ctx.Prompt,
+                    ZoneContext = ctx,
+                    CandidateCardInstanceIds = ctx.Options.Select(option => option.CardInstanceId).ToList()
+                };
+                RequestPendingDecision<int>(checkpoint,
+                    onChosen => _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: false, onChosen),
+                    chosenId =>
+                    {
                     var opt = FindOption(ctx.Options, chosenId) ?? ctx.Options[0];
                     var ownerSeat = State.Players[opt.OwnerPlayerId];
                     var card = FindInList(ownerSeat.FaceUpCards, opt.CardInstanceId);
@@ -1082,7 +1384,7 @@ namespace ColdHer.Core
                         ToZone = CardZone.Hand,
                         Message = logMsg
                     }, FinishTurn);
-                });
+                    });
             });
         }
 
@@ -1112,8 +1414,22 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【归宅部】：可与调和区交换 1 张牌！"
             }, () =>
             {
-                _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: true, presCardId =>
+                var zoneCheckpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "HomeGoerZone",
+                    DecisionKind = PendingDecisionKind.ZoneCard,
+                    ContinuationKind = RuleContinuationKind.HomeGoerZone,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    AllowSkip = true,
+                    Prompt = ctx.Prompt,
+                    ZoneContext = ctx,
+                    CandidateCardInstanceIds = ctx.Options.Select(option => option.CardInstanceId).ToList()
+                };
+                RequestPendingDecision<int>(zoneCheckpoint,
+                    onChosen => _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: true, onChosen),
+                    presCardId =>
+                    {
                     int presIdx = FindIndexInList(State.PreservationZone, presCardId);
                     if (presIdx < 0)
                     {
@@ -1130,8 +1446,24 @@ namespace ColdHer.Core
                     }
 
                     var handIds = GetHandIds(actorId);
-                    _agents[actorId].RequestSelectHandCard(State, Knowledge, "【归宅部】请选择 1 张自己的手牌（含犯人）换入调和区：", handIds, allowSkip: true, handCardId =>
+                    const string handPrompt = "【归宅部】请选择 1 张自己的手牌（含犯人）换入调和区：";
+                    var handCheckpoint = new RulesDecisionCheckpoint
                     {
+                        Kind = "HomeGoerHand",
+                        DecisionKind = PendingDecisionKind.HandCard,
+                        ContinuationKind = RuleContinuationKind.HomeGoerHand,
+                        ActorPlayerId = actorId,
+                        CardInstanceId = presCardId,
+                        SecondaryCardInstanceId = playedCard.InstanceId,
+                        Prompt = handPrompt,
+                        AllowSkip = true,
+                        CandidateCardInstanceIds = new List<int>(handIds)
+                    };
+                    RequestPendingDecision<int>(handCheckpoint,
+                        onChosen => _agents[actorId].RequestSelectHandCard(State, Knowledge, handPrompt, handIds,
+                            allowSkip: true, onChosen),
+                        handCardId =>
+                        {
                         var handCard = State.Players[actorId].FindHandCard(handCardId);
                         if (handCard == null)
                         {
@@ -1180,8 +1512,8 @@ namespace ColdHer.Core
                             ToZone = CardZone.Preservation,
                             Message = swapMsg
                         }, FinishTurn);
+                        });
                     });
-                });
             });
         }
 
@@ -1233,16 +1565,43 @@ namespace ColdHer.Core
                 Message = $"{State.Players[actorId].SeatName} 发动【共犯】：转移 1 张怀疑牌！"
             }, () =>
             {
-                _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: false, chosenCardId =>
+                var zoneCheckpoint = new RulesDecisionCheckpoint
                 {
+                    Kind = "AccompliceZone",
+                    DecisionKind = PendingDecisionKind.ZoneCard,
+                    ContinuationKind = RuleContinuationKind.AccompliceZone,
+                    ActorPlayerId = actorId,
+                    CardInstanceId = playedCard.InstanceId,
+                    AllowSkip = false,
+                    Prompt = ctx.Prompt,
+                    ZoneContext = ctx,
+                    CandidateCardInstanceIds = ctx.Options.Select(option => option.CardInstanceId).ToList()
+                };
+                RequestPendingDecision<int>(zoneCheckpoint,
+                    onChosen => _agents[actorId].RequestSelectZoneCard(State, Knowledge, ctx, allowSkip: false, onChosen),
+                    chosenCardId =>
+                    {
                     var opt = FindOption(ctx.Options, chosenCardId) ?? ctx.Options[0];
                     int sourceOwner = opt.OwnerPlayerId;
                     var destCandidates = GetOtherPlayerIds(sourceOwner);
 
-                    _agents[actorId].RequestSelectTargetPlayer(
-                        State, Knowledge,
-                        $"【共犯】请选择将该怀疑牌从 {State.Players[sourceOwner].SeatName} 转移至哪位玩家面前：",
-                        destCandidates, destPlayerId =>
+                    string targetPrompt = $"【共犯】请选择将该怀疑牌从 {State.Players[sourceOwner].SeatName} 转移至哪位玩家面前：";
+                    var targetCheckpoint = new RulesDecisionCheckpoint
+                    {
+                        Kind = "AccompliceTarget",
+                        DecisionKind = PendingDecisionKind.TargetPlayer,
+                        ContinuationKind = RuleContinuationKind.AccompliceTarget,
+                        ActorPlayerId = actorId,
+                        SourcePlayerId = sourceOwner,
+                        CardInstanceId = opt.CardInstanceId,
+                        SecondaryCardInstanceId = playedCard.InstanceId,
+                        Prompt = targetPrompt,
+                        CandidatePlayerIds = new List<int>(destCandidates)
+                    };
+                    RequestPendingDecision<int>(targetCheckpoint,
+                        onChosen => _agents[actorId].RequestSelectTargetPlayer(State, Knowledge,
+                            targetPrompt, destCandidates, onChosen),
+                        destPlayerId =>
                         {
                             if (!destCandidates.Contains(destPlayerId)) destPlayerId = destCandidates[0];
                             var doubtCard = FindInList(State.Players[sourceOwner].DoubtCards, opt.CardInstanceId);
@@ -1271,7 +1630,7 @@ namespace ColdHer.Core
                                 Message = msg
                             }, FinishTurn);
                         });
-                });
+                    });
             });
         }
 

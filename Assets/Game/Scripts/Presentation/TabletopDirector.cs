@@ -121,12 +121,11 @@ namespace ColdHer.Presentation
             yield return ResourceLoader.PreloadAllCardTexturesAsync();
 
             _humanAgent = new HumanPlayerAgent(0, this, hudController, skillModal);
-            int baseSeed = Config.FixedSeedOverride >= 0 ? Config.FixedSeedOverride : Environment.TickCount;
 
             for (int i = 0; i < 3; i++)
             {
                 var aiProfile = Config.GetAIProfileForSeat(i + 1);
-                _aiAgents[i] = new MemoryAIPlayerAgent(i + 1, aiProfile, baseSeed + (i + 1) * 131);
+                _aiAgents[i] = new MemoryAIPlayerAgent(i + 1, aiProfile);
             }
 
             IPlayerAgent[] agents = { _humanAgent, _aiAgents[0], _aiAgents[1], _aiAgents[2] };

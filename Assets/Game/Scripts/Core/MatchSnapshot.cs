@@ -4,6 +4,24 @@ using System.Collections.Generic;
 namespace ColdHer.Core
 {
     [Serializable]
+    public sealed class AIPlannerState
+    {
+        public int PlayerId = -1;
+        public int Seed;
+        public long DecisionSequence;
+
+        public AIPlannerState Clone()
+        {
+            return new AIPlannerState
+            {
+                PlayerId = PlayerId,
+                Seed = Seed,
+                DecisionSequence = DecisionSequence
+            };
+        }
+    }
+
+    [Serializable]
     public sealed class MatchSnapshot
     {
         public int FormatVersion = 1;
@@ -11,16 +29,24 @@ namespace ColdHer.Core
         public GameState State;
         public KnowledgeTrackerDto Knowledge;
         public int RngSeed;
+        public AIPlannerState[] AIPlannerStates = Array.Empty<AIPlannerState>();
 
-        public static MatchSnapshot Capture(GameState state, PlayerKnowledgeTracker knowledge)
+        public static MatchSnapshot Capture(GameState state, PlayerKnowledgeTracker knowledge, IPlayerAgent[] agents = null)
         {
+            var plannerStates = new List<AIPlannerState>();
+            if (agents != null)
+                foreach (var agent in agents)
+                    if (agent is MemoryAIPlayerAgent memoryAgent)
+                        plannerStates.Add(memoryAgent.CapturePlannerState());
+
             return new MatchSnapshot
             {
                 FormatVersion = 1,
                 SavedAtUtc = DateTime.UtcNow.ToString("O"),
                 State = CloneState(state),
                 Knowledge = knowledge != null ? knowledge.ExportDto() : new KnowledgeTrackerDto(),
-                RngSeed = state != null ? (state.MatchSeed ^ (state.TurnCount * 397 + 17)) : 1
+                RngSeed = state != null ? (state.MatchSeed ^ (state.TurnCount * 397 + 17)) : 1,
+                AIPlannerStates = plannerStates.ToArray()
             };
         }
 
