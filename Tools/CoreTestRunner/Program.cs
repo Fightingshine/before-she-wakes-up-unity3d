@@ -70,6 +70,8 @@ namespace CoreTestRunner
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
                 ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
                 ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
+                ("AIObservation_PolicyContractContainsNoAuthorityStateTypes", AIObservation_PolicyContractContainsNoAuthorityStateTypes),
+                ("AIObservation_ObservedPlayerCopiesAndProtectsCollections", AIObservation_ObservedPlayerCopiesAndProtectsCollections),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
                 ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
@@ -923,6 +925,91 @@ namespace CoreTestRunner
             Assert.IsTrue(result.OutcomeCounts.ContainsKey(EndgameOutcomeType.CriminalWin));
         }
 
+        private static void AIObservation_PolicyContractContainsNoAuthorityStateTypes()
+        {
+            var policyType = Type.GetType("ColdHer.Core.IAIPlayerPolicy, CoreTestRunner");
+            Assert.IsTrue(policyType != null, "The AI policy boundary must exist");
+
+            var forbidden = new HashSet<Type>
+            {
+                typeof(GameState), typeof(PlayerSeatState), typeof(CardInstance),
+                typeof(PlayerKnowledgeTracker), typeof(PrivateRevealInfo), typeof(GameEvent)
+            };
+            var visited = new HashSet<Type>();
+            foreach (var method in policyType.GetMethods())
+            {
+                AssertAITypeGraphIsSafe(method.ReturnType, forbidden, visited);
+                foreach (var parameter in method.GetParameters())
+                    AssertAITypeGraphIsSafe(parameter.ParameterType, forbidden, visited);
+            }
+
+            var observationType = Type.GetType("ColdHer.Core.PlayerObservation, CoreTestRunner");
+            Assert.IsTrue(observationType != null, "PlayerObservation must exist");
+            AssertAITypeGraphIsSafe(observationType, forbidden, visited);
+        }
+
+        private static void AssertAITypeGraphIsSafe(Type type, HashSet<Type> forbidden, HashSet<Type> visited)
+        {
+            if (type == null) return;
+            if (type.IsByRef) type = type.GetElementType();
+            Assert.IsFalse(forbidden.Contains(type), "AI contract contains an authoritative game type: " + type.FullName);
+            if (type.IsArray)
+            {
+                AssertAITypeGraphIsSafe(type.GetElementType(), forbidden, visited);
+                return;
+            }
+            if (type.IsGenericType)
+            {
+                foreach (var argument in type.GetGenericArguments())
+                    AssertAITypeGraphIsSafe(argument, forbidden, visited);
+            }
+            if (typeof(Delegate).IsAssignableFrom(type))
+            {
+                var invoke = type.GetMethod("Invoke");
+                if (invoke != null)
+                {
+                    AssertAITypeGraphIsSafe(invoke.ReturnType, forbidden, visited);
+                    foreach (var parameter in invoke.GetParameters())
+                        AssertAITypeGraphIsSafe(parameter.ParameterType, forbidden, visited);
+                }
+                return;
+            }
+            if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type.Namespace != "ColdHer.Core") return;
+            if (!visited.Add(type)) return;
+            foreach (var field in type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                AssertAITypeGraphIsSafe(field.FieldType, forbidden, visited);
+            foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                Assert.IsFalse(property.SetMethod != null && property.SetMethod.IsPublic, "DTO property must not be publicly writable: " + type.Name + "." + property.Name);
+                if (property.GetIndexParameters().Length == 0)
+                    AssertAITypeGraphIsSafe(property.PropertyType, forbidden, visited);
+            }
+        }
+
+        private static void AIObservation_ObservedPlayerCopiesAndProtectsCollections()
+        {
+            var cardType = Type.GetType("ColdHer.Core.ObservedCard, CoreTestRunner");
+            var playerType = Type.GetType("ColdHer.Core.ObservedPlayer, CoreTestRunner");
+            Assert.IsTrue(cardType != null && playerType != null, "Observation DTO types must exist");
+
+            var cardConstructor = cardType.GetConstructor(new[] { typeof(int), typeof(CardType?), typeof(int), typeof(int), typeof(CardZone) });
+            var card = cardConstructor.Invoke(new object[] { 71, (CardType?)CardType.President, 0, 0, CardZone.FaceUp });
+            var cardListType = typeof(List<>).MakeGenericType(cardType);
+            var callerCards = (System.Collections.IList)Activator.CreateInstance(cardListType);
+            callerCards.Add(card);
+            var cardEnumerable = typeof(IEnumerable<>).MakeGenericType(cardType);
+            var playerConstructor = playerType.GetConstructor(new[] { typeof(int), typeof(int), typeof(int), cardEnumerable, cardEnumerable });
+            var emptyCards = Array.CreateInstance(cardType, 0);
+            var player = playerConstructor.Invoke(new object[] { 1, 1, 0, callerCards, emptyCards });
+
+            callerCards.Clear();
+            var exposedCards = (System.Collections.IList)playerType.GetProperty("FaceUpCards").GetValue(player);
+            Assert.AreEqual(1, exposedCards.Count, "DTO must copy caller-owned collections");
+            bool rejectedWrite = false;
+            try { exposedCards.Add(card); }
+            catch (NotSupportedException) { rejectedWrite = true; }
+            Assert.IsTrue(rejectedWrite, "DTO must not expose a mutable collection");
+        }
         private static void Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd()
         {
             var agents1 = new IPlayerAgent[]
@@ -986,3 +1073,4 @@ namespace CoreTestRunner
         }
     }
 }
+
