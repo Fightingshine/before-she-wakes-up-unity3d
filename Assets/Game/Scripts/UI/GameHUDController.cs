@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ColdHer.Core;
 using ColdHer.Data;
 using ColdHer.Presentation;
@@ -33,7 +34,9 @@ namespace ColdHer.UI
         private Image[] _seatBadges = new Image[4];
         private Button[] _seatButtons = new Button[4];
         private int _activeTurnSeat = -1;
-        private bool _isSelectingDoubtTarget;
+        private bool _isSelectingPlayerTarget;
+        private bool _isTargetSelectionDoubtStyle;
+        private readonly bool[] _selectableSeats = new bool[4];
 
         private TMP_Text _speedBtnLabel;
         private TMP_Text _demoBtnLabel;
@@ -94,12 +97,12 @@ namespace ColdHer.UI
                 _serumFillImage.color = new Color(baseCol.r * pulse, baseCol.g * pulse, baseCol.b * pulse, baseCol.a);
             }
 
-            // 当前行动席位的学生证铭牌轻柔放大高亮；进入怀疑选人模式时 3 位对手铭牌脉动亮红提示可直接点选
+            // 当前行动席位的学生证铭牌轻柔放大高亮；进入选人/怀疑模式时目标铭牌按金/红脉动高亮并可直接点击
             for (int p = 0; p < 4; p++)
             {
                 if (_seatBadgeRects[p] == null) continue;
-                bool isDoubtCandidate = _isSelectingDoubtTarget && p > 0;
-                float targetScale = isDoubtCandidate
+                bool isTargetCandidate = _isSelectingPlayerTarget && _selectableSeats[p];
+                float targetScale = isTargetCandidate
                     ? 1.06f + Mathf.Sin(Time.time * 5.0f + p) * 0.025f
                     : (p == _activeTurnSeat ? 1.055f : 1.0f);
                 Vector3 desired = Vector3.one * targetScale;
@@ -108,10 +111,12 @@ namespace ColdHer.UI
                     _seatBadgeRects[p].localScale = Vector3.Lerp(_seatBadgeRects[p].localScale, desired, Time.deltaTime * 10f);
                 }
 
-                if (isDoubtCandidate && _seatBadges[p] != null)
+                if (isTargetCandidate && _seatBadges[p] != null)
                 {
                     float glow = 0.85f + Mathf.Sin(Time.time * 5.0f + p) * 0.15f;
-                    _seatBadges[p].color = new Color(1.22f * glow, 0.72f * glow, 0.70f * glow, 0.99f);
+                    _seatBadges[p].color = _isTargetSelectionDoubtStyle
+                        ? new Color(1.22f * glow, 0.72f * glow, 0.70f * glow, 0.99f)
+                        : new Color(1.22f * glow, 1.08f * glow, 0.72f * glow, 0.99f);
                 }
             }
         }
@@ -272,15 +277,12 @@ namespace ColdHer.UI
                 _seatBadges[p] = badge;
                 _seatBadgeRects[p] = rt;
 
-                if (p > 0)
-                {
-                    int seatIdx = p;
-                    var btn = rt.gameObject.AddComponent<Button>();
-                    btn.targetGraphic = badge;
-                    btn.interactable = false;
-                    btn.onClick.AddListener(() => _director?.OnHumanClickOpponentBadgeForDoubt(seatIdx));
-                    _seatButtons[p] = btn;
-                }
+                int seatIdx = p;
+                var btn = rt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = badge;
+                btn.interactable = false;
+                btn.onClick.AddListener(() => _director?.OnHumanClickSeatBadge(seatIdx));
+                _seatButtons[p] = btn;
 
                 var activeSeal = UIStyleHelper.CreateIcon("ActiveWaxSeal", rt, "ui_wax_seal");
                 activeSeal.rectTransform.anchorMin = new Vector2(0f, 0.5f);
@@ -670,17 +672,31 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 怀疑选人模式下同步激活 3 位对手学生证铭牌的可点击与血红呼吸高亮，方便玩家直接点铭牌或点桌面发光区。
+        /// 怀疑选人模式便捷封装：激活 3 位对手学生证铭牌血红呼吸高亮。
         /// </summary>
         public void SetDoubtTargetSelectionMode(bool active)
         {
-            _isSelectingDoubtTarget = active;
-            for (int p = 1; p < 4; p++)
+            SetPlayerTargetSelectionMode(active, active ? new[] { 1, 2, 3 } : null, isDoubtStyle: true);
+        }
+
+        /// <summary>
+        /// 统一选人模式（供风纪委员/大小姐/班长/共犯的 3D 人物点选及怀疑点选复用），
+        /// 同步点亮候选席位的学生证铭牌作为直观视觉联动与兜底点击入口（共犯转给自己时也可点击底部“你”铭牌）。
+        /// </summary>
+        public void SetPlayerTargetSelectionMode(bool active, IList<int> allowedSeats, bool isDoubtStyle)
+        {
+            _isSelectingPlayerTarget = active;
+            _isTargetSelectionDoubtStyle = isDoubtStyle;
+
+            for (int p = 0; p < 4; p++)
             {
+                bool allowed = active && allowedSeats != null && allowedSeats.Contains(p);
+                _selectableSeats[p] = allowed;
+
                 if (_seatBadges[p] != null)
                 {
-                    _seatBadges[p].raycastTarget = active;
-                    if (!active)
+                    _seatBadges[p].raycastTarget = allowed;
+                    if (!allowed)
                     {
                         bool isTurn = _activeTurnSeat == p;
                         _seatBadges[p].color = isTurn
@@ -690,7 +706,7 @@ namespace ColdHer.UI
                 }
                 if (_seatButtons[p] != null)
                 {
-                    _seatButtons[p].interactable = active;
+                    _seatButtons[p].interactable = allowed;
                 }
             }
         }

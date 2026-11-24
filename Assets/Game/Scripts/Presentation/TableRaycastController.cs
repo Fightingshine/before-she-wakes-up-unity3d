@@ -6,7 +6,8 @@ namespace ColdHer.Presentation
 {
     /// <summary>
     /// 课内 L11 射线检测核心模块：使用 Camera.main.ScreenPointToRay + Physics.Raycast + LayerMask
-    /// 实现 3D 实体卡牌悬停/点选以及两段式“怀疑”对手桌面区域点选。
+    /// 实现 3D 实体卡牌悬停/点选、两段式“怀疑”点选（桌面区域 + 3D 人物），
+    /// 以及风纪委员/大小姐/班长/共犯等技能的 3D 人物直接点选。
     /// </summary>
     public class TableRaycastController : MonoBehaviour
     {
@@ -18,13 +19,16 @@ namespace ColdHer.Presentation
         public event Action<CardView> OnCardHovered;
         public event Action<CardView> OnCardClicked;
         public event Action<int> OnDoubtZoneClicked;
+        public event Action<int> OnPlayerTargetClicked;
         public event Action OnCancelRequested;
 
         public bool InputEnabled { get; set; } = true;
         public bool IsSelectingDoubtZone { get; private set; }
+        public bool IsSelectingPlayerTarget { get; private set; }
 
         private CardView _hoveredCard;
         private DoubtZoneTarget _hoveredZone;
+        private StudentSelectTarget _hoveredStudent;
 
         public void ConfigureMasks(LayerMask cardMask, LayerMask zoneMask)
         {
@@ -35,10 +39,24 @@ namespace ColdHer.Presentation
         public void SetDoubtZoneSelectionMode(bool active)
         {
             IsSelectingDoubtZone = active;
-            if (!active && _hoveredZone != null)
+            if (!active)
             {
-                _hoveredZone.SetHighlighted(false);
-                _hoveredZone = null;
+                ClearZoneAndStudentHover();
+            }
+        }
+
+        public void SetPlayerTargetSelectionMode(bool active)
+        {
+            IsSelectingPlayerTarget = active;
+            if (!active)
+            {
+                ClearZoneAndStudentHover();
+            }
+            else if (_hoveredCard != null)
+            {
+                _hoveredCard.SetHovered(false);
+                _hoveredCard = null;
+                OnCardHovered?.Invoke(null);
             }
         }
 
@@ -50,7 +68,8 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            if (Input.GetMouseButtonDown(1))
+            // 必选技能人物阶段不响应右键取消；普通选牌与怀疑阶段支持右键取消
+            if (!IsSelectingPlayerTarget && Input.GetMouseButtonDown(1))
             {
                 OnCancelRequested?.Invoke();
                 return;
@@ -68,7 +87,11 @@ namespace ColdHer.Presentation
 
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
 
-            if (IsSelectingDoubtZone)
+            if (IsSelectingPlayerTarget)
+            {
+                UpdatePlayerTargetRaycast(ray);
+            }
+            else if (IsSelectingDoubtZone)
             {
                 UpdateDoubtZoneRaycast(ray);
             }
@@ -110,6 +133,31 @@ namespace ColdHer.Presentation
             }
         }
 
+        private void UpdatePlayerTargetRaycast(Ray ray)
+        {
+            StudentSelectTarget hitStudent = null;
+            if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, doubtZoneLayerMask))
+            {
+                var candidate = hit.collider.GetComponentInParent<StudentSelectTarget>();
+                if (candidate != null && candidate.IsSelectable)
+                {
+                    hitStudent = candidate;
+                }
+            }
+
+            if (hitStudent != _hoveredStudent)
+            {
+                if (_hoveredStudent != null) _hoveredStudent.SetHovered(false);
+                _hoveredStudent = hitStudent;
+                if (_hoveredStudent != null) _hoveredStudent.SetHovered(true);
+            }
+
+            if (Input.GetMouseButtonDown(0) && _hoveredStudent != null)
+            {
+                OnPlayerTargetClicked?.Invoke(_hoveredStudent.SeatId);
+            }
+        }
+
         private void UpdateDoubtZoneRaycast(Ray ray)
         {
             if (_hoveredCard != null)
@@ -120,9 +168,15 @@ namespace ColdHer.Presentation
             }
 
             DoubtZoneTarget hitZone = null;
+            StudentSelectTarget hitStudent = null;
             if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, doubtZoneLayerMask))
             {
                 hitZone = hit.collider.GetComponentInParent<DoubtZoneTarget>();
+                if (hitZone == null)
+                {
+                    var st = hit.collider.GetComponentInParent<StudentSelectTarget>();
+                    if (st != null && st.IsSelectable) hitStudent = st;
+                }
             }
 
             if (hitZone != _hoveredZone)
@@ -132,9 +186,20 @@ namespace ColdHer.Presentation
                 if (_hoveredZone != null) _hoveredZone.SetHighlighted(true);
             }
 
+            if (hitStudent != _hoveredStudent)
+            {
+                if (_hoveredStudent != null) _hoveredStudent.SetHovered(false);
+                _hoveredStudent = hitStudent;
+                if (_hoveredStudent != null) _hoveredStudent.SetHovered(true);
+            }
+
             if (Input.GetMouseButtonDown(0))
             {
-                if (_hoveredZone != null)
+                if (_hoveredStudent != null)
+                {
+                    OnDoubtZoneClicked?.Invoke(_hoveredStudent.SeatId);
+                }
+                else if (_hoveredZone != null)
                 {
                     OnDoubtZoneClicked?.Invoke(_hoveredZone.TargetPlayerId);
                 }
@@ -142,6 +207,20 @@ namespace ColdHer.Presentation
                 {
                     OnCancelRequested?.Invoke();
                 }
+            }
+        }
+
+        private void ClearZoneAndStudentHover()
+        {
+            if (_hoveredZone != null)
+            {
+                _hoveredZone.SetHighlighted(false);
+                _hoveredZone = null;
+            }
+            if (_hoveredStudent != null)
+            {
+                _hoveredStudent.SetHovered(false);
+                _hoveredStudent = null;
             }
         }
 
@@ -153,11 +232,7 @@ namespace ColdHer.Presentation
                 _hoveredCard = null;
                 OnCardHovered?.Invoke(null);
             }
-            if (_hoveredZone != null)
-            {
-                _hoveredZone.SetHighlighted(false);
-                _hoveredZone = null;
-            }
+            ClearZoneAndStudentHover();
         }
     }
 }

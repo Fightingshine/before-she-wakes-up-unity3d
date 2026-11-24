@@ -34,6 +34,8 @@ namespace ColdHer.Presentation
         private MemoryAIPlayerAgent[] _aiAgents = new MemoryAIPlayerAgent[3];
         private CardView _selectedHandCard;
         private bool _skipEndgameAnimRequested;
+        private Action<int> _pendingPlayerTargetCallback;
+        private List<int> _pendingPlayerTargetCandidates;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
 
@@ -68,6 +70,7 @@ namespace ColdHer.Presentation
                 raycastController.OnCardHovered += HandleCardHovered;
                 raycastController.OnCardClicked += HandleCardClicked;
                 raycastController.OnDoubtZoneClicked += HandleDoubtZoneClicked;
+                raycastController.OnPlayerTargetClicked += HandlePlayerTargetClicked;
                 raycastController.OnCancelRequested += HandleCancelSelection;
             }
 
@@ -103,6 +106,7 @@ namespace ColdHer.Presentation
                 raycastController.OnCardHovered -= HandleCardHovered;
                 raycastController.OnCardClicked -= HandleCardClicked;
                 raycastController.OnDoubtZoneClicked -= HandleDoubtZoneClicked;
+                raycastController.OnPlayerTargetClicked -= HandlePlayerTargetClicked;
                 raycastController.OnCancelRequested -= HandleCancelSelection;
             }
         }
@@ -216,21 +220,87 @@ namespace ColdHer.Presentation
             AudioManager.EnsureInstance().PlayUiClick();
             if (slotLayout != null) slotLayout.SetActionPreviewZone(3);
             if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(true);
+            SeatedStudentController.BroadcastSelectableTargets(new[] { 1, 2, 3 }, isDoubtMode: true);
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();
                 hudController.SetDoubtTargetSelectionMode(true);
-                hudController.ShowToast("请点击桌面上标有姓名的【血红怀疑区】，或直接点击对方学生证铭牌（右键取消）");
+                hudController.ShowToast("请直接点击画面中的对手人物、桌上的【血红怀疑区】或对方铭牌（右键取消）");
             }
         }
 
         /// <summary>
-        /// 兼容直接点击对方学生证铭牌提交怀疑目标，与点击 3D 桌面怀疑区效果完全一致。
+        /// 开启 3D 人物直接点选模式（供风纪委员/大小姐/班长/共犯等选人技能使用，不弹全屏遮罩框）。
         /// </summary>
+        public void BeginHumanPlayerTargetSelection(string prompt, List<int> candidatePlayerIds, Action<int> onChosen)
+        {
+            _pendingPlayerTargetCallback = onChosen;
+            _pendingPlayerTargetCandidates = candidatePlayerIds != null ? new List<int>(candidatePlayerIds) : new List<int> { 1, 2, 3 };
+
+            ClearCardSelection();
+
+            if (raycastController != null)
+            {
+                raycastController.InputEnabled = true;
+                raycastController.SetPlayerTargetSelectionMode(true);
+            }
+
+            SeatedStudentController.BroadcastSelectableTargets(_pendingPlayerTargetCandidates, isDoubtMode: false);
+
+            if (hudController != null)
+            {
+                hudController.SetPlayerTargetSelectionMode(true, _pendingPlayerTargetCandidates, isDoubtStyle: false);
+                bool canSelectSelf = _pendingPlayerTargetCandidates.Contains(0);
+                string suffix = canSelectSelf ? "（直接点击画面中人物，或点击底部「你」铭牌选自己）" : "（请直接点击画面中的人物进行选择）";
+                hudController.ShowToast(prompt + suffix);
+            }
+        }
+
+        /// <summary>
+        /// 兼容点击任意学生证铭牌提交目标（同时支持技能选人与怀疑选人）。
+        /// </summary>
+        public void OnHumanClickSeatBadge(int targetPlayerId)
+        {
+            if (_pendingPlayerTargetCallback != null)
+            {
+                HandlePlayerTargetClicked(targetPlayerId);
+                return;
+            }
+            if (raycastController != null && raycastController.IsSelectingDoubtZone)
+            {
+                HandleDoubtZoneClicked(targetPlayerId);
+            }
+        }
+
         public void OnHumanClickOpponentBadgeForDoubt(int targetPlayerId)
         {
-            if (raycastController == null || !raycastController.IsSelectingDoubtZone) return;
-            HandleDoubtZoneClicked(targetPlayerId);
+            OnHumanClickSeatBadge(targetPlayerId);
+        }
+
+        private void HandlePlayerTargetClicked(int targetPlayerId)
+        {
+            if (_pendingPlayerTargetCallback == null) return;
+            if (_pendingPlayerTargetCandidates != null && !_pendingPlayerTargetCandidates.Contains(targetPlayerId)) return;
+
+            AudioManager.EnsureInstance().PlayUiClick();
+            var cb = _pendingPlayerTargetCallback;
+            _pendingPlayerTargetCallback = null;
+            _pendingPlayerTargetCandidates = null;
+
+            if (raycastController != null)
+            {
+                raycastController.SetPlayerTargetSelectionMode(false);
+                raycastController.InputEnabled = false;
+            }
+
+            SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
+            if (hudController != null)
+            {
+                hudController.SetPlayerTargetSelectionMode(false, null, isDoubtStyle: false);
+                hudController.HideToast();
+            }
+
+            cb.Invoke(targetPlayerId);
         }
 
         /// <summary>
@@ -331,6 +401,7 @@ namespace ColdHer.Presentation
             {
                 raycastController.SetDoubtZoneSelectionMode(false);
                 if (slotLayout != null) slotLayout.SetAllDoubtTargetsSelectable(false);
+                SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
                 if (_selectedHandCard != null && hudController != null)
                 {
                     hudController.SetDoubtTargetSelectionMode(false);
@@ -352,6 +423,7 @@ namespace ColdHer.Presentation
             }
             if (slotLayout != null) slotLayout.SetActionPreviewZone(0);
             if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(false);
+            SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();

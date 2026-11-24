@@ -59,7 +59,8 @@ namespace ColdHer.UI
             Action<int> onChosen)
         {
             _director.SetHumanTurnInteractive(false);
-            _modal.ShowSelectTarget(state, prompt, candidatePlayerIds, chosenId =>
+            // 直接开启 3D 人物点选（风纪委员/大小姐/班长/共犯等无需弹窗挡住画面，直接点击人物或铭牌即可选择）
+            _director.BeginHumanPlayerTargetSelection(prompt, candidatePlayerIds, chosenId =>
             {
                 onChosen?.Invoke(chosenId);
             });

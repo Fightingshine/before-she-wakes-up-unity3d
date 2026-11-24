@@ -1,14 +1,17 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace ColdHer.Presentation
 {
     /// <summary>
     /// 驱动围坐旧校舍木椅上的 3D 校园角色（兼容 UniVRM / 任意 Unity Humanoid 模型）：
-    /// - 自动摆出自然坐姿，左手在胸前微侧自然托举手牌扇；
-    /// - 出牌时触发完整 4 阶段右手出牌动作（抽牌→前倾伸手指向目标落区→压牌落桌→收回）；
-    /// - 提供暗夜 MToon 光影融合、轻柔呼吸、自然随机眨眼与回合视线跟随。
+    /// - 自动落座并抑制裙摆弹簧穿模，使前裙摆自然垂落于桌面之下；
+    /// - 30 根手指骨骼完整实装「捏牌手势」（左手拇指+食中指捏住牌扇下角，右手出牌时捏牌落桌）；
+    /// - 支持风纪委员/大小姐/班长/共犯/怀疑直接 3D 点选人物，悬停时亮起轮廓光并直视玩家；
+    /// - 暗夜 MToon 光影融合、自然眨眼与回合视线跟随。
     /// </summary>
     public class SeatedStudentController : MonoBehaviour
     {
@@ -18,17 +21,17 @@ namespace ColdHer.Presentation
         [SerializeField] private int seatId = 1;
         [SerializeField] private float personalityPhaseOffset = 0f;
         [SerializeField] private float chairSeatSurfaceY = -0.311f;
-        [SerializeField] private float hipsToSeatPadding = 0.095f;
+        [SerializeField] private float hipsToSeatPadding = 0.068f;
         [SerializeField] private bool startHoldingCards = false;
 
-        [Header("坐姿与持牌微调（Inspector 可实时微调）")]
-        [SerializeField] private float thighForwardDeg = 86f;
-        [SerializeField] private float thighSpreadDeg = 6f;
-        [SerializeField] private float kneeBendDeg = 86f;
-        [SerializeField] private float baseTorsoLeanDeg = 1.8f;
+        [Header("坐姿与防裙摆穿模微调（Inspector 可实时微调）")]
+        [SerializeField] private float thighForwardDeg = 74f;
+        [SerializeField] private float thighSpreadDeg = 5f;
+        [SerializeField] private float kneeBendDeg = 76f;
+        [SerializeField] private float baseTorsoLeanDeg = 1.6f;
 
         [Header("视线与微动作")]
-        [SerializeField] private float headLookSpeed = 3.6f;
+        [SerializeField] private float headLookSpeed = 3.8f;
         [SerializeField] private float maxHeadYaw = 36f;
         [SerializeField] private float maxHeadPitchUp = 12f;
         [SerializeField] private float maxHeadPitchDown = 28f;
@@ -46,7 +49,23 @@ namespace ColdHer.Presentation
         private bool _hasHips;
         private bool _seatHeightAdjusted;
 
-        // 眨眼混合变形缓存（兼容 VRoid Fcl_EYE_Close / Alicia Blink / まばたき）
+        // 裙摆骨骼缓存（防止落座屈腿时裙摆/围裙向上穿出桌面）
+        private struct SkirtBoneEntry
+        {
+            public Transform Tf;
+            public Quaternion RestLocalRot;
+            public int Kind; // 0=Front, 1=LeftSide, 2=RightSide, 3=Back
+        }
+        private readonly List<SkirtBoneEntry> _skirtBones = new List<SkirtBoneEntry>();
+
+        // MToon 实例材质缓存（供悬停/点选轮廓高亮实时反馈）
+        private readonly List<Material> _mtoonMaterials = new List<Material>();
+        private StudentSelectTarget _selectTarget;
+        private bool _isSelectionSelectable;
+        private bool _isSelectionHovered;
+        private Color _selectionRimColor = new Color(0.95f, 0.78f, 0.36f, 1f);
+
+        // 眨眼混合变形缓存
         private readonly List<(SkinnedMeshRenderer smr, int index)> _blinkTargets = new List<(SkinnedMeshRenderer, int)>();
         private float _nextBlinkTime;
         private float _blinkTimer = -1f;
@@ -56,7 +75,7 @@ namespace ColdHer.Presentation
         private int _currentActiveSeat = 0;
         private float _doubtReactTimer;
         private float _currentHeadYaw;
-        private float _currentHeadPitch = 14f;
+        private float _currentHeadPitch = 12f;
         private float _currentTurnLean;
         private bool _isHoldingHandCards = false;
         private float _holdHandBlend = 0f;
@@ -102,8 +121,19 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 触发指定席位人物执行完整的右手出牌动作（抽牌→前倾伸手指向目标落区→落桌轻压→优雅收回）。
+        /// 开启或关闭 3D 人物直接点选高亮与碰撞标靶（风纪委员/大小姐/班长/共犯/怀疑共用）。
         /// </summary>
+        public static void BroadcastSelectableTargets(IList<int> allowedSeatIds, bool isDoubtMode)
+        {
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st == null || st._selectTarget == null) continue;
+                bool allowed = allowedSeatIds != null && allowedSeatIds.Contains(st.seatId);
+                st._selectTarget.SetSelectionState(allowed, isDoubtMode);
+            }
+        }
+
         public static void TriggerPlayCardGesture(int actorSeatId, Vector3 targetWorldPos, float duration = 0.92f)
         {
             for (int i = 0; i < ActiveStudents.Count; i++)
@@ -131,7 +161,7 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 向 TableSlotLayout 提供角色胸前左手持牌扇的精确世界坐标与朝向，让手牌真实握在人物手中而非摊在桌面上。
+        /// 向 TableSlotLayout 提供精确贴合角色左手捏牌指尖的牌扇锚点，消除手与牌之间的悬空缝隙。
         /// </summary>
         public static bool TryGetHandFanAnchor(int targetSeatId, out Vector3 anchorWorldPos, out float facingYawDeg)
         {
@@ -141,26 +171,45 @@ namespace ColdHer.Presentation
                 if (st == null || st.seatId != targetSeatId) continue;
 
                 Transform tf = st.transform;
-                Vector3 basePos = tf.position;
-                if (st._bones.TryGetValue(HumanBodyBones.Chest, out var chest) && chest != null)
+                facingYawDeg = tf.eulerAngles.y;
+
+                // 优先直接锚定到左手手掌/食指捏合点，让卡牌下缘紧贴拇指与食指之间
+                if (st._bones.TryGetValue(HumanBodyBones.LeftHand, out var lHand) && lHand != null)
                 {
-                    basePos = new Vector3(tf.position.x, chest.position.y, tf.position.z);
-                }
-                else
-                {
-                    basePos = new Vector3(tf.position.x, 0.14f, tf.position.z);
+                    Vector3 handPos = lHand.position;
+                    anchorWorldPos = handPos + tf.forward * 0.048f + Vector3.up * 0.068f + tf.right * 0.015f;
+                    anchorWorldPos.y = Mathf.Clamp(anchorWorldPos.y, 0.115f, 0.175f);
+                    return true;
                 }
 
-                // 压低至胸口偏左手侧（+forward 0.30m / -right 0.16m / Y ≈ 0.135m），远低于下巴与衣领，彻底杜绝牌扇糊脸！
-                anchorWorldPos = basePos + tf.forward * 0.30f - tf.right * 0.16f;
+                Vector3 basePos = new Vector3(tf.position.x, 0.14f, tf.position.z);
+                anchorWorldPos = basePos + tf.forward * 0.28f - tf.right * 0.16f;
                 anchorWorldPos.y = 0.135f;
-                facingYawDeg = tf.eulerAngles.y;
                 return true;
             }
 
             anchorWorldPos = Vector3.zero;
             facingYawDeg = 0f;
             return false;
+        }
+
+        public bool TryGetHeadWorldPosition(out Vector3 headWorldPos)
+        {
+            if (_bones.TryGetValue(HumanBodyBones.Head, out var head) && head != null)
+            {
+                headWorldPos = head.position + new Vector3(0f, 0.08f, 0f);
+                return true;
+            }
+            headWorldPos = transform.position + new Vector3(0f, 1.35f, 0f);
+            return false;
+        }
+
+        public void SetSelectionHighlight(bool selectable, bool hovered, Color rimColor)
+        {
+            _isSelectionSelectable = selectable;
+            _isSelectionHovered = hovered;
+            _selectionRimColor = rimColor;
+            ApplyCurrentRimLighting();
         }
 
         private void OnEnable()
@@ -177,13 +226,26 @@ namespace ColdHer.Presentation
         {
             _isHoldingHandCards = startHoldingCards;
             _holdHandBlend = startHoldingCards ? 1f : 0f;
+
             DisableConflictingVrmLookAt();
+            DisableSkirtSpringBones();
             CacheHumanoidBones();
+            CacheSkirtBones();
             CacheBlinkBlendShapes();
+
             if (applyNocturnalShading)
             {
                 HarmonizeMToonForNocturnalRoom();
             }
+
+            // 仅在对局场景中挂载 3D 点选标靶，保持封面场景零冗余碰撞
+            if (startHoldingCards || FindObjectOfType<TabletopDirector>() != null)
+            {
+                _selectTarget = GetComponent<StudentSelectTarget>();
+                if (_selectTarget == null) _selectTarget = gameObject.AddComponent<StudentSelectTarget>();
+                _selectTarget.Initialize(seatId, this);
+            }
+
             _nextBlinkTime = Time.time + UnityEngine.Random.Range(1.2f, 4.2f);
             // 首帧立即落座，彻底消除进入场景第 1 帧出现短暂 T-Pose 闪烁
             LateUpdate();
@@ -203,8 +265,79 @@ namespace ColdHer.Presentation
             }
         }
 
+        /// <summary>
+        /// 仅从 VRMSpringBone 中移除裙摆/围裙骨骼（完整保留头发与发带物理摆动），
+        /// 防止屈腿落座时大腿碰撞器将裙摆向上顶穿木桌边框。
+        /// </summary>
+        private void DisableSkirtSpringBones()
+        {
+            var behaviours = GetComponentsInChildren<MonoBehaviour>(includeInactive: true);
+            for (int i = 0; i < behaviours.Length; i++)
+            {
+                var b = behaviours[i];
+                if (b == null || b == this) continue;
+                if (!string.Equals(b.GetType().Name, "VRMSpringBone", StringComparison.Ordinal)) continue;
+
+                FieldInfo rootBonesField = b.GetType().GetField("RootBones", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (rootBonesField == null) continue;
+
+                var list = rootBonesField.GetValue(b) as IList;
+                if (list == null) continue;
+
+                bool modified = false;
+                for (int k = list.Count - 1; k >= 0; k--)
+                {
+                    if (list[k] is Transform tf && IsSkirtBoneName(tf.name))
+                    {
+                        list.RemoveAt(k);
+                        modified = true;
+                    }
+                }
+
+                if (modified && list.Count == 0)
+                {
+                    b.enabled = false;
+                }
+            }
+        }
+
+        private static bool IsSkirtBoneName(string boneName)
+        {
+            if (string.IsNullOrEmpty(boneName)) return false;
+            string low = boneName.ToLowerInvariant();
+            return low.Contains("skirt") || low.Contains("apron") || low.Contains("dress");
+        }
+
+        private void CacheSkirtBones()
+        {
+            _skirtBones.Clear();
+            var allTfs = GetComponentsInChildren<Transform>(includeInactive: true);
+            for (int i = 0; i < allTfs.Length; i++)
+            {
+                var tf = allTfs[i];
+                if (tf == null || !IsSkirtBoneName(tf.name)) continue;
+                string low = tf.name.ToLowerInvariant();
+                if (low.EndsWith("_end")) continue;
+
+                int kind = 0;
+                if (low.Contains("front")) kind = 0;
+                else if (low.Contains("back")) kind = 3;
+                else if (low.Contains("_l_") || low.Contains("left")) kind = 1;
+                else if (low.Contains("_r_") || low.Contains("right")) kind = 2;
+                else kind = 0;
+
+                _skirtBones.Add(new SkirtBoneEntry
+                {
+                    Tf = tf,
+                    RestLocalRot = tf.localRotation,
+                    Kind = kind
+                });
+            }
+        }
+
         private void HarmonizeMToonForNocturnalRoom()
         {
+            _mtoonMaterials.Clear();
             var renderers = GetComponentsInChildren<Renderer>(includeInactive: true);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -247,19 +380,42 @@ namespace ColdHer.Presentation
                         Color em = mat.GetColor("_EmissionColor");
                         mat.SetColor("_EmissionColor", new Color(em.r * 0.2f, em.g * 0.2f, em.b * 0.2f, em.a));
                     }
-                    if (mat.HasProperty("_RimColor"))
-                    {
-                        mat.SetColor("_RimColor", moonRimTint);
-                    }
-                    if (mat.HasProperty("_RimFresnelPower"))
-                    {
-                        mat.SetFloat("_RimFresnelPower", 4.2f);
-                    }
-                    if (mat.HasProperty("_RimLightingMix"))
-                    {
-                        mat.SetFloat("_RimLightingMix", 0.75f);
-                    }
+                    _mtoonMaterials.Add(mat);
                 }
+            }
+            ApplyCurrentRimLighting();
+        }
+
+        private void ApplyCurrentRimLighting()
+        {
+            Color targetRim = moonRimTint;
+            float fresnel = 4.2f;
+            float rimLift = 0.0f;
+            float rimMix = 0.75f;
+
+            if (_isSelectionHovered)
+            {
+                targetRim = _selectionRimColor * 1.15f;
+                fresnel = 2.0f;
+                rimLift = 0.18f;
+                rimMix = 0.15f;
+            }
+            else if (_isSelectionSelectable)
+            {
+                targetRim = _selectionRimColor * 0.45f;
+                fresnel = 2.8f;
+                rimLift = 0.06f;
+                rimMix = 0.35f;
+            }
+
+            for (int i = 0; i < _mtoonMaterials.Count; i++)
+            {
+                var mat = _mtoonMaterials[i];
+                if (mat == null) continue;
+                if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", targetRim);
+                if (mat.HasProperty("_RimFresnelPower")) mat.SetFloat("_RimFresnelPower", fresnel);
+                if (mat.HasProperty("_RimLift")) mat.SetFloat("_RimLift", rimLift);
+                if (mat.HasProperty("_RimLightingMix")) mat.SetFloat("_RimLightingMix", rimMix);
             }
         }
 
@@ -294,7 +450,19 @@ namespace ColdHer.Presentation
                 HumanBodyBones.RightShoulder,
                 HumanBodyBones.RightUpperArm,
                 HumanBodyBones.RightLowerArm,
-                HumanBodyBones.RightHand
+                HumanBodyBones.RightHand,
+                // 左手 15 根指骨（精细捏牌扇手势）
+                HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
+                HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
+                HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
+                HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal,
+                HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
+                // 右手 15 根指骨（精细捏单张牌出牌手势）
+                HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
+                HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
+                HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
+                HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
+                HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal
             };
 
             foreach (var b in tracked)
@@ -358,7 +526,7 @@ namespace ColdHer.Presentation
 
             _holdHandBlend = Mathf.MoveTowards(_holdHandBlend, _isHoldingHandCards ? 1f : 0f, dt * 3.5f);
 
-            // 计算 4 阶段出牌手势权重（pickW 抽牌 / reachW 伸手落桌 / tapW 轻压牌面）
+            // 4 阶段右手捏牌出牌权重
             float pickW = 0f;
             float reachW = 0f;
             float tapW = 0f;
@@ -399,7 +567,7 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 1. 还原 T-Pose 基准，按骨骼层级自上而下施加角色根空间坐姿与动作旋转
+            // 1. 还原 T-Pose 基准
             foreach (var kv in _restLocalRot)
             {
                 if (_bones.TryGetValue(kv.Key, out var tf) && tf != null)
@@ -425,13 +593,13 @@ namespace ColdHer.Presentation
             }
 
             // 3. 躯干微倾 + 呼吸起伏 + 出牌前倾转向
-            float breath = Mathf.Sin(t * 1.45f) * 1.1f;
-            float targetTurnLean = (_currentActiveSeat == seatId) ? 4.2f : (_doubtReactTimer > 0.1f ? -3.5f : 0f);
+            float breath = Mathf.Sin(t * 1.45f) * 1.0f;
+            float targetTurnLean = (_currentActiveSeat == seatId) ? 3.8f : (_doubtReactTimer > 0.1f ? -3.5f : 0f);
             _currentTurnLean = Mathf.Lerp(_currentTurnLean, targetTurnLean, dt * 3.5f);
 
-            float playLean = reachW * (7.5f + gestureReachDist * 6.0f);
+            float playLean = reachW * (7.2f + gestureReachDist * 5.8f);
             float playTwist = reachW * gestureTargetYaw * 0.36f - pickW * 5.0f;
-            float subtleSway = Mathf.Sin(t * 0.62f) * 1.2f;
+            float subtleSway = Mathf.Sin(t * 0.62f) * 1.1f;
 
             RotateBoneWorld(HumanBodyBones.Spine, rRight, baseTorsoLeanDeg + (_currentTurnLean + playLean) * 0.55f + breath * 0.45f);
             RotateBoneWorld(HumanBodyBones.Spine, rUp, playTwist * 0.45f);
@@ -440,7 +608,7 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.Chest, rUp, playTwist * 0.55f);
             RotateBoneWorld(HumanBodyBones.UpperChest, rRight, breath * 0.3f);
 
-            // 4. 双腿自然落坐
+            // 4. 双腿微向下倾自然落坐（远离桌底 apron），并主动整理裙摆骨骼向下垂贴膝盖杜绝穿模！
             RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rRight, -thighForwardDeg);
             RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rUp, -thighSpreadDeg);
             RotateBoneWorld(HumanBodyBones.LeftLowerLeg, rRight, kneeBendDeg);
@@ -451,14 +619,16 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.RightLowerLeg, rRight, kneeBendDeg);
             RotateBoneWorld(HumanBodyBones.RightFoot, rRight, -6f);
 
-            // 5. 左臂：封面/空手时自然垂落膝前绝不举手；对局持牌时低姿托举胸前偏左的小牌扇，绝不遮挡面部
-            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.2f;
-            float lShYaw = Mathf.Lerp(0f, 5f, _holdHandBlend);
-            float lUpDrop = Mathf.Lerp(74f, 61f, _holdHandBlend);
-            float lUpFwd = Mathf.Lerp(-12f, -28f + holdBreath * 0.4f, _holdHandBlend);
-            float lUpYaw = Mathf.Lerp(10f, 20f, _holdHandBlend);
-            float lLowBend = Mathf.Lerp(-32f, -58f + holdBreath, _holdHandBlend);
-            float lLowYaw = Mathf.Lerp(20f, 36f, _holdHandBlend);
+            PoseSkirtBonesCleanly(rRight, rFwd);
+
+            // 5. 左臂：封面/空手时自然垂落膝前绝不举手；对局持牌时以自然“捏牌”角度低姿托举胸前偏左小牌扇
+            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.1f;
+            float lShYaw = Mathf.Lerp(0f, 6f, _holdHandBlend);
+            float lUpDrop = Mathf.Lerp(75f, 62f, _holdHandBlend);
+            float lUpFwd = Mathf.Lerp(-12f, -30f + holdBreath * 0.35f, _holdHandBlend);
+            float lUpYaw = Mathf.Lerp(10f, 18f, _holdHandBlend);
+            float lLowBend = Mathf.Lerp(-32f, -56f + holdBreath * 0.8f, _holdHandBlend);
+            float lLowYaw = Mathf.Lerp(18f, 34f, _holdHandBlend);
 
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 6f);
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rUp, lShYaw);
@@ -467,15 +637,17 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, lUpYaw);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, lLowBend);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, lLowYaw);
-            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -10f, _holdHandBlend));
-            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 10f, _holdHandBlend));
+            // 手腕微向内旋（掌心轻托卡面内侧、指背与食中指捏住卡背下角，彻底告别僵硬平掌）
+            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -16f, _holdHandBlend));
+            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 24f, _holdHandBlend));
+            RotateBoneWorld(HumanBodyBones.LeftHand, rUp, Mathf.Lerp(0f, 16f, _holdHandBlend));
 
-            // 6. 右臂：封面/平时安静自然垂放膝上；出牌时流畅执行 抽牌(pickW) → 伸臂落牌(reachW) → 轻压(tapW) → 收回
-            float rIdleDrop = Mathf.Lerp(-74f, -68f, _holdHandBlend);
+            // 6. 右臂：封面/平时安静自然垂放膝上；出牌时流畅执行 抽牌 → 捏牌伸臂落桌 → 松指轻压 → 收回
+            float rIdleDrop = Mathf.Lerp(-75f, -68f, _holdHandBlend);
             float rIdleFwd = Mathf.Lerp(-12f, -18f, _holdHandBlend);
             float rIdleYaw = Mathf.Lerp(-10f, -14f, _holdHandBlend);
             float rIdleElbowBend = Mathf.Lerp(-32f, -44f, _holdHandBlend);
-            float rIdleElbowYaw = Mathf.Lerp(-20f, -26f, _holdHandBlend);
+            float rIdleElbowYaw = Mathf.Lerp(-18f, -24f, _holdHandBlend);
 
             float rDrop = rIdleDrop;
             float rFwdDeg = rIdleFwd;
@@ -485,17 +657,17 @@ namespace ColdHer.Presentation
 
             if (pickW > 0.001f)
             {
-                rDrop = Mathf.Lerp(rDrop, -50f, pickW);
-                rFwdDeg = Mathf.Lerp(rFwdDeg, -42f, pickW);
-                rYaw = Mathf.Lerp(rYaw, -46f, pickW);
-                rElbowBend = Mathf.Lerp(rElbowBend, -78f, pickW);
-                rElbowYaw = Mathf.Lerp(rElbowYaw, -46f, pickW);
+                rDrop = Mathf.Lerp(rDrop, -54f, pickW);
+                rFwdDeg = Mathf.Lerp(rFwdDeg, -38f, pickW);
+                rYaw = Mathf.Lerp(rYaw, -44f, pickW);
+                rElbowBend = Mathf.Lerp(rElbowBend, -74f, pickW);
+                rElbowYaw = Mathf.Lerp(rElbowYaw, -44f, pickW);
             }
 
             if (reachW > 0.001f)
             {
                 float targetDrop = Mathf.Lerp(-44f, -34f, gestureReachDist);
-                float targetFwd = -(62f + gestureReachDist * 22f) + tapW * 7f;
+                float targetFwd = -(60f + gestureReachDist * 22f) + tapW * 7f;
                 float targetYawArm = Mathf.Clamp(gestureTargetYaw * 0.85f, -38f, 38f);
                 float targetElbow = -(24f - gestureReachDist * 14f) + tapW * 6f;
 
@@ -514,20 +686,126 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.RightLowerArm, rRight, rElbowBend);
             RotateBoneWorld(HumanBodyBones.RightLowerArm, rUp, rElbowYaw);
             RotateBoneWorld(HumanBodyBones.RightHand, rRight, reachW * (-8f + tapW * 18f));
-            RotateBoneWorld(HumanBodyBones.RightHand, rFwd, -reachW * 12f);
+            RotateBoneWorld(HumanBodyBones.RightHand, rFwd, -reachW * 14f);
 
-            // 7. 视线与头部跟随（出牌时专注盯住目标落牌区，平时盯住当前回合人物或牌桌）
+            // 7. 30 根手指骨骼实时驱动：左手捏牌扇手势 + 右手出牌捏牌/自然放松手势
+            PoseHandsPinchFingers(pickW, reachW, tapW);
+
+            // 8. 视线与头部跟随（选人悬停时直视玩家眼睛，出牌时盯住落牌区）
             UpdateHeadLook(dt, t, rRight, rUp, rFwd);
 
-            // 8. 自然随机眨眼
+            // 9. 自然随机眨眼
             UpdateBlink(dt);
+        }
+
+        private void PoseSkirtBonesCleanly(Vector3 rRight, Vector3 rFwd)
+        {
+            for (int i = 0; i < _skirtBones.Count; i++)
+            {
+                var entry = _skirtBones[i];
+                if (entry.Tf == null) continue;
+                entry.Tf.localRotation = entry.RestLocalRot;
+
+                // 前裙摆向下柔顺垂压覆盖膝盖（远低于 Y=0 桌面，彻底消除绿围裙/百褶裙穿出桌沿）
+                if (entry.Kind == 0)
+                {
+                    entry.Tf.rotation = Quaternion.AngleAxis(24f, rRight) * entry.Tf.rotation;
+                }
+                else if (entry.Kind == 1)
+                {
+                    entry.Tf.rotation = Quaternion.AngleAxis(-14f, rFwd) * entry.Tf.rotation;
+                }
+                else if (entry.Kind == 2)
+                {
+                    entry.Tf.rotation = Quaternion.AngleAxis(14f, rFwd) * entry.Tf.rotation;
+                }
+                else
+                {
+                    entry.Tf.rotation = Quaternion.AngleAxis(-12f, rRight) * entry.Tf.rotation;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 使用完整 30 根 Humanoid 指骨实现细腻“捏牌手势”：
+        /// - 左手：拇指内扣压住牌面下缘，食/中指微曲捏住牌背，无名指与小指自然蜷托底部；
+        /// - 右手：平时自然微曲放松；出牌时拇指+食/中指捏紧单张牌送出，落桌轻压瞬间顺势松指。
+        /// </summary>
+        private void PoseHandsPinchFingers(float pickW, float reachW, float tapW)
+        {
+            // 左手：在“自然放松微曲 (0)”与“捏住牌扇 (1)”之间平滑过渡
+            float lh = _holdHandBlend;
+            PoseThumb(
+                HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
+                yOp: Mathf.Lerp(14f, 34f, lh),
+                zCurl: Mathf.Lerp(10f, 22f, lh),
+                xPitch: Mathf.Lerp(-6f, -18f, lh),
+                interDeg: Mathf.Lerp(10f, 24f, lh),
+                distDeg: Mathf.Lerp(8f, 18f, lh),
+                isLeft: true);
+
+            CurlFinger(HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
+                Mathf.Lerp(16f, 40f, lh), Mathf.Lerp(20f, 38f, lh), Mathf.Lerp(12f, 24f, lh), isLeft: true);
+            CurlFinger(HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
+                Mathf.Lerp(22f, 48f, lh), Mathf.Lerp(24f, 44f, lh), Mathf.Lerp(14f, 28f, lh), isLeft: true);
+            CurlFinger(HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal,
+                Mathf.Lerp(28f, 66f, lh), Mathf.Lerp(30f, 62f, lh), Mathf.Lerp(18f, 38f, lh), isLeft: true);
+            CurlFinger(HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
+                Mathf.Lerp(34f, 74f, lh), Mathf.Lerp(34f, 68f, lh), Mathf.Lerp(20f, 42f, lh), isLeft: true);
+
+            // 右手：平时自然放松；抽牌与送牌时捏紧单张牌，落桌轻压后逐渐松开
+            float pinchW = Mathf.Clamp01(Mathf.Max(pickW, reachW * (1f - tapW * 0.70f)));
+            PoseThumb(
+                HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
+                yOp: Mathf.Lerp(14f, 40f, pinchW),
+                zCurl: Mathf.Lerp(10f, 26f, pinchW),
+                xPitch: Mathf.Lerp(-6f, -20f, pinchW),
+                interDeg: Mathf.Lerp(10f, 26f, pinchW),
+                distDeg: Mathf.Lerp(8f, 22f, pinchW),
+                isLeft: false);
+
+            CurlFinger(HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
+                Mathf.Lerp(16f, 46f, pinchW), Mathf.Lerp(20f, 44f, pinchW), Mathf.Lerp(12f, 28f, pinchW), isLeft: false);
+            CurlFinger(HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
+                Mathf.Lerp(22f, 52f, pinchW), Mathf.Lerp(24f, 48f, pinchW), Mathf.Lerp(14f, 30f, pinchW), isLeft: false);
+            CurlFinger(HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
+                Mathf.Lerp(28f, 72f, pinchW), Mathf.Lerp(30f, 68f, pinchW), Mathf.Lerp(18f, 42f, pinchW), isLeft: false);
+            CurlFinger(HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal,
+                Mathf.Lerp(34f, 80f, pinchW), Mathf.Lerp(34f, 74f, pinchW), Mathf.Lerp(20f, 46f, pinchW), isLeft: false);
+        }
+
+        private void CurlFinger(HumanBodyBones prox, HumanBodyBones inter, HumanBodyBones dist, float pDeg, float iDeg, float dDeg, bool isLeft)
+        {
+            float sign = isLeft ? 1f : -1f;
+            ApplyLocalEulerOffset(prox, new Vector3(0f, 0f, sign * pDeg));
+            ApplyLocalEulerOffset(inter, new Vector3(0f, 0f, sign * iDeg));
+            ApplyLocalEulerOffset(dist, new Vector3(0f, 0f, sign * dDeg));
+        }
+
+        private void PoseThumb(HumanBodyBones prox, HumanBodyBones inter, HumanBodyBones dist, float yOp, float zCurl, float xPitch, float interDeg, float distDeg, bool isLeft)
+        {
+            float sign = isLeft ? 1f : -1f;
+            ApplyLocalEulerOffset(prox, new Vector3(xPitch, sign * yOp, sign * zCurl));
+            ApplyLocalEulerOffset(inter, new Vector3(0f, sign * interDeg * 0.55f, sign * interDeg * 0.65f));
+            ApplyLocalEulerOffset(dist, new Vector3(0f, sign * distDeg * 0.45f, sign * distDeg * 0.70f));
+        }
+
+        private void ApplyLocalEulerOffset(HumanBodyBones bone, Vector3 localEuler)
+        {
+            if (_bones.TryGetValue(bone, out var tf) && tf != null && _restLocalRot.TryGetValue(bone, out var rest))
+            {
+                tf.localRotation = rest * Quaternion.Euler(localEuler);
+            }
         }
 
         private void UpdateHeadLook(float dt, float t, Vector3 rRight, Vector3 rUp, Vector3 rFwd)
         {
             if (!_bones.TryGetValue(HumanBodyBones.Head, out var headTf) || headTf == null) return;
 
-            Vector3 lookTarget = _isPlayingCard ? _playTargetWorldPos : GetFocusWorldPosition(_currentActiveSeat);
+            Vector3 lookTarget = _isSelectionHovered
+                ? new Vector3(0f, 0.86f, -1.98f)
+                : (_isPlayingCard ? _playTargetWorldPos : GetFocusWorldPosition(_currentActiveSeat));
+
             Vector3 toTarget = lookTarget - headTf.position;
             if (toTarget.sqrMagnitude < 0.001f) toTarget = rFwd;
 
@@ -536,15 +814,15 @@ namespace ColdHer.Presentation
             float horiz = Mathf.Sqrt(localDir.x * localDir.x + localDir.z * localDir.z);
             float rawPitch = -Mathf.Atan2(localDir.y, Mathf.Max(0.05f, horiz)) * Mathf.Rad2Deg;
 
-            float idleYaw = Mathf.Sin(t * 0.43f) * 3.2f;
-            float idlePitch = Mathf.Cos(t * 0.37f) * 1.6f;
+            float idleYaw = Mathf.Sin(t * 0.43f) * 3.0f;
+            float idlePitch = Mathf.Cos(t * 0.37f) * 1.5f;
 
             float targetYaw = Mathf.Clamp(rawYaw + idleYaw, -maxHeadYaw, maxHeadYaw);
             float targetPitch = Mathf.Clamp(rawPitch + idlePitch, -maxHeadPitchUp, maxHeadPitchDown);
 
             _currentHeadYaw = Mathf.Lerp(_currentHeadYaw, targetYaw, dt * headLookSpeed);
             _currentHeadPitch = Mathf.Lerp(_currentHeadPitch, targetPitch, dt * headLookSpeed);
-            float subtleTilt = Mathf.Sin(t * 0.52f) * 2.0f + (_doubtReactTimer > 0.1f ? -4.5f : 0f);
+            float subtleTilt = Mathf.Sin(t * 0.52f) * 1.8f + (_doubtReactTimer > 0.1f ? -4.5f : 0f);
 
             RotateBoneWorld(HumanBodyBones.Neck, rUp, _currentHeadYaw * 0.35f);
             RotateBoneWorld(HumanBodyBones.Neck, rRight, _currentHeadPitch * 0.35f);
@@ -562,10 +840,10 @@ namespace ColdHer.Presentation
 
             switch (activeSeat)
             {
-                case 0: return new Vector3(0f, 0.84f, -1.96f);    // 玩家落座平视眼神直视交汇
-                case 1: return new Vector3(-1.66f, 0.54f, 0.22f); // 林浅席
-                case 2: return new Vector3(0.02f, 0.54f, 1.24f);  // 苏砚席
-                case 3: return new Vector3(1.66f, 0.54f, 0.22f);  // 夏弥席
+                case 0: return new Vector3(0f, 0.84f, -1.96f);
+                case 1: return new Vector3(-1.66f, 0.54f, 0.22f);
+                case 2: return new Vector3(0.02f, 0.54f, 1.24f);
+                case 3: return new Vector3(1.66f, 0.54f, 0.22f);
                 default: return new Vector3(0f, 0.08f, 0.05f);
             }
         }

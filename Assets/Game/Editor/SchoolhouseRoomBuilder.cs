@@ -651,9 +651,9 @@ namespace ColdHer.Editor
             const float chairHeight = 1.06f;
             const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.311m
 
-            Vector2 chair1Pos = new Vector2(-1.72f, 0.22f);
+            Vector2 chair1Pos = new Vector2(-1.77f, 0.22f);
             Vector2 chair2Pos = new Vector2(0.02f, 1.28f);
-            Vector2 chair3Pos = new Vector2(1.72f, 0.22f);
+            Vector2 chair3Pos = new Vector2(1.77f, 0.22f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
                 targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 96f,
