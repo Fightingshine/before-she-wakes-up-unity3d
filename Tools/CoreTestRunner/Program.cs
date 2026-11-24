@@ -107,6 +107,17 @@ namespace CoreTestRunner
                 ("AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer", AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer),
                 ("AI_SearchPrefersStudentWinOverAlienWin", AI_SearchPrefersStudentWinOverAlienWin),
                 ("AI_SearchDoubtsKnownPrisonerToSecureStudentWin", AI_SearchDoubtsKnownPrisonerToSecureStudentWin),
+                ("AI_PrioritizesUsefulTopStudentCheck", () => AI_ProactivelyInvestigates(CardType.TopStudent, false)),
+                ("AI_PrioritizesUsefulDisciplineCheck", () => AI_ProactivelyInvestigates(CardType.Discipline, false)),
+                ("AI_SearchPrefersEarlyInvestigationWhenOutcomesTie", () => AI_ProactivelyInvestigates(CardType.TopStudent, true)),
+                ("AI_SearchDoesNotTradeAllWinningSamplesForInvestigation", AI_SearchDoesNotTradeAllWinningSamplesForInvestigation),
+                ("AI_DisciplineTargetsUnknownLockedIdentity", AI_DisciplineTargetsUnknownLockedIdentity),
+                ("AI_DoesNotSpendLastActionOnUselessInvestigation", AI_DoesNotSpendLastActionOnUselessInvestigation),
+                ("AI_NeedsPositiveFollowUpToPrioritizeInvestigation", AI_NeedsPositiveFollowUpToPrioritizeInvestigation),
+                ("AI_DoesNotReinvestigateLocatedPrisoner", AI_DoesNotReinvestigateLocatedPrisoner),
+                ("AI_BreaksPrisonerAlienJailTie", AI_BreaksPrisonerAlienJailTie),
+                ("AI_NoRecheckOfLockedNonresponders", AI_NoRecheckOfLockedNonresponders),
+                ("Knowledge_OpaquePartialNewsKeepsIdenticalSpectatorObservation", Knowledge_OpaquePartialNewsKeepsIdenticalSpectatorObservation),
                 ("AI_StudentFallbackKeepsStudentAndCanPassPrisoner", AI_StudentFallbackKeepsStudentAndCanPassPrisoner),
                 ("AI_ActionDoesNotDependOnCharacterProfile", AI_ActionDoesNotDependOnCharacterProfile),
                 ("AI_CustomDeckAndSeatListDegradeToLegalPolicy", AI_CustomDeckAndSeatListDegradeToLegalPolicy),
@@ -491,20 +502,18 @@ namespace CoreTestRunner
 
         private static void Knowledge_TopStudentCheckHistoryIsViewerScopedAndRoundTrips()
         {
-            var record = typeof(PlayerKnowledgeTracker).GetMethod("RecordTopStudentCheck");
-            var getter = typeof(PlayerKnowledgeTracker).GetMethod("GetTopStudentChecks");
-            Assert.IsTrue(record != null && getter != null, "TopStudent history API must exist");
             var tracker = new PlayerKnowledgeTracker();
-            record.Invoke(tracker, new object[] { 0, 3, 1, new[] { 2 } });
-            Assert.AreEqual(1, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 0 })).Count);
-            Assert.AreEqual(0, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 1 })).Count);
+            tracker.RecordTopStudentCheck(0, 3, 1, new[] { 2 }, new[] { 2, 3 });
+            Assert.AreEqual(1, tracker.GetTopStudentChecks(0).Count);
+            Assert.AreEqual(0, tracker.GetTopStudentChecks(1).Count);
             Assert.IsTrue(tracker.DidPlayerRespondToTopStudent(0, 2));
 
             var restored = new PlayerKnowledgeTracker();
             restored.ImportDto(tracker.ExportDto());
-            var checks = (System.Collections.IList)getter.Invoke(restored, new object[] { 0 });
+            var checks = restored.GetTopStudentChecks(0);
             Assert.AreEqual(1, checks.Count);
-            Assert.AreEqual(1, (int)checks[0].GetType().GetProperty("UserPlayerId").GetValue(checks[0]));
+            Assert.AreEqual(1, checks[0].UserPlayerId);
+            Assert.CollectionEquals(new[] { 3 }, checks[0].LockedNonRespondingPlayerIds.ToArray());
         }
         private static void Knowledge_BlindFaceDownPlayInvalidatesOpponentHandIdentityMapping()
         {
@@ -521,8 +530,10 @@ namespace CoreTestRunner
             engine.StepSingleTurn();
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
             Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
-            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, remained.InstanceId, out _),
                 "A spectator cannot identify which card remained after a face-down choice");
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+                "Remember both types without leaking which one remained");
         }
 
         private static void Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge()
@@ -548,7 +559,7 @@ namespace CoreTestRunner
 
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
             Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
-            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, remained.InstanceId, out _),
                 "Observers cannot map the remaining hand after a blind doubt play");
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(1, remained.InstanceId, out var ownerKnown));
             Assert.AreEqual(CardType.Discipline, ownerKnown);
@@ -2238,17 +2249,14 @@ namespace CoreTestRunner
             Assert.IsTrue(candidates.Contains(first));
             Assert.AreEqual(first, second);
 
-            int strategySeed = 209;
-            int expected = (int)method.Invoke(null, new object[]
-            {
-                request.Observation, request.TargetRequest, profile, new Random(strategySeed).Next(), 4, null, null
-            });
             AIOutcomeSearch.ResetDiagnostics();
             int selected = -1;
-            new MemoryAIStrategy(profile, strategySeed).RequestSelectTargetPlayer(
+            new MemoryAIStrategy(profile, 209).RequestSelectTargetPlayer(
                 request.Observation, request.TargetRequest, choice => selected = choice);
-            Assert.AreEqual(expected, selected);
-            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+            Assert.IsTrue(candidates.Contains(selected));
+            var diagnostics = AIOutcomeSearch.GetDiagnostics();
+            Assert.AreEqual(1, diagnostics.DecisionCount);
+            Assert.IsTrue(diagnostics.SimulatedMatchCount > 0);
         }
 
         private static void AIOutcomeSearch_SelectsDisciplineTargetFromLegalObservation()

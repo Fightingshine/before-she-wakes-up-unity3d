@@ -69,6 +69,65 @@ namespace ColdHer.Core
         private static bool HasLocatedAlien(ObservedPlayer player) =>
             player.KnownCards.Any(card => card.Zone == CardZone.Hand && card.Type == CardType.Alien);
 
+        internal static bool IsInvestigationCard(CardType? type) =>
+            type == CardType.TopStudent || type == CardType.Discipline;
+
+        internal static bool IsLockedNonResponder(PlayerObservation observation, ObservedPlayer player) =>
+            player.HandCount == 1 && observation.TopStudentChecks.Any(check => check.UserPlayerId == observation.ViewerPlayerId
+                && check.LockedNonResponderPlayerIds.Contains(player.PlayerId));
+
+        internal static double DisciplineTargetValue(PlayerObservation observation, ObservedPlayer player)
+        {
+            if (player == null || player.PlayerId == observation.ViewerPlayerId || player.HandCount == 0
+                || IsLockedNonResponder(observation, player)) return 0;
+            int knownHand = player.KnownCards.Count(card => card.Zone == CardZone.Hand && card.Type.HasValue);
+            int unknown = player.HandCount - knownHand;
+            if (unknown <= 0) return 0;
+
+            // 锁定底牌没有后续主动换牌的风险，查到的信息更容易兑现。
+            double stability = player.HandCount == 1 ? 1.3 : 0;
+            double corroboration = DoubtEvidence(observation, player) == 1 ? 2.5 : 0;
+            return 1 + Math.Min(1.0, unknown * 0.18) + stability + corroboration;
+        }
+
+        internal static double InvestigationPriority(PlayerObservation observation, ObservedCard played)
+        {
+            if (!IsInvestigationCard(played.Type) || observation.OwnHand.Count <= 2
+                || observation.TurnCount + observation.Players.Count >= observation.MaxTurnLimit
+                || !CouldMeetPreservationThreshold(observation)) return 0;
+
+            int copies = observation.DeckTypes.Count(type => type == CardType.Prisoner);
+            int inOwnHand = observation.OwnHand.Count(card => card.Type == CardType.Prisoner);
+            int knownSafe = observation.PreservationCards.Count(card => card.Type == CardType.Prisoner);
+            if (copies <= inOwnHand + knownSafe) return 0;
+            // 查完至少还能留一张学生底牌，以及另打一张正点数牌去调和或指认。
+            int remainingStudents = 0, remainingPositiveCards = 0;
+            foreach (var card in observation.OwnHand)
+            {
+                if (card.SelectionToken == played.SelectionToken || !card.Type.HasValue) continue;
+                if (CardSpec.Get(card.Type.Value).Faction == Faction.Student) remainingStudents++;
+                if (card.Value.GetValueOrDefault() > 0) remainingPositiveCards++;
+            }
+            if (remainingStudents == 0 || remainingPositiveCards < 2) return 0;
+
+            var others = observation.Players.Where(player => player.PlayerId != observation.ViewerPlayerId).ToList();
+            int located = 0;
+            bool hasWeakLead = false;
+            foreach (var player in others)
+            {
+                int evidence = DoubtEvidence(observation, player);
+                if (evidence == 2)
+                    located += Math.Max(1, player.KnownCards.Count(card => card.Zone == CardZone.Hand && card.Type == CardType.Prisoner));
+                if (evidence == 1) hasWeakLead = true;
+            }
+            if (copies <= inOwnHand + knownSafe + located) return 0;
+
+            double bestTarget = others.Select(player => DisciplineTargetValue(observation, player)).DefaultIfEmpty(0).Max();
+            if (bestTarget <= 0) return 0;
+            if (played.Type == CardType.TopStudent) return hasWeakLead ? 0.20 : 1.0;
+            return hasWeakLead ? 1.0 : Math.Min(0.94, 0.66 + bestTarget * 0.08);
+        }
+
         internal static bool SupportsStandardSimulation(PlayerObservation observation)
         {
             if (observation == null || observation.Players.Count != GameState.PlayerCount

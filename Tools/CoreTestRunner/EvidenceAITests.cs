@@ -365,5 +365,177 @@ namespace CoreTestRunner
                 state.Players[3].FaceUpCards.Add(card);
             }
         }
+
+        private static void AI_ProactivelyInvestigates(CardType investigator, bool search)
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, investigator, CardType.Book, CardType.Discipline },
+                new[] { CardType.Prisoner }, new[] { CardType.Alien }, new[] { CardType.News }
+            }, preservation: search
+                ? new[] { CardType.Monitor, CardType.Monitor, CardType.YoungLady, CardType.News, CardType.HealthCare }
+                : new[] { CardType.Monitor, CardType.Monitor, CardType.YoungLady });
+            FillOfficialDeckWithPublicCards(engine.State);
+            // 不看终局底牌。先调查后还有回合加压，并可用会长补足 8 点。
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
+            if (search)
+            {
+                // 先前已查清两个旁人，但还未看到最后一座的底牌。
+                engine.Knowledge.ObserveAll(0, engine.State.Players[2].Hand);
+                engine.Knowledge.ObserveAll(0, engine.State.Players[3].Hand);
+            }
+            var obs = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
+            ObservedTurnAction action = search ? AIOutcomeSearch.ChooseTurnAction(obs, null, 19) : EvidenceFallbackTurn(engine, 0);
+            Assert.IsTrue(action != null, "搜索应直接返回候选，不能靠基础策略让用例通过");
+            Assert.AreEqual(PlayActionType.FaceUpSkill, action.ActionType, "无线索且还有回合跟进，应该优先查案");
+            var selected = obs.OwnHand.Single(card => card.SelectionToken == action.CardToken).Type;
+            Assert.AreEqual<CardType?>(investigator, selected, "应使用有实际作用的调查牌而不是消耗高点数牌");
+        }
+
+        private static void AI_DisciplineTargetsUnknownLockedIdentity()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book, CardType.News },
+                new[] { CardType.Book }, new[] { CardType.Monitor, CardType.YoungLady }, new[] { CardType.Prisoner }
+            }, doubts: new[] { null, new[] { CardType.Discipline, CardType.HealthCare }, null, null });
+            engine.Knowledge.ObserveAll(0, engine.State.Players[1].Hand);
+            var req = PlayerObservationFactory.CreateTargetPlayer(engine.State, engine.Knowledge, 0,
+                "【风纪委员】请选择要查看手牌的玩家：", new[] { 1, 2, 3 });
+            int chosen = -1;
+            new MemoryAIStrategy(null, 19, false).RequestSelectTargetPlayer(req.Observation, req.TargetRequest, value => chosen = value);
+            Assert.AreEqual(3, chosen, "不重复查已看清的人；锁定底牌查完就能确认最终身份");
+
+            engine.Knowledge.RecordTopStudentCheck(0, 0, 0, new[] { 2 });
+            req = PlayerObservationFactory.CreateTargetPlayer(engine.State, engine.Knowledge, 0, req.TargetRequest.Prompt, new[] { 1, 2, 3 });
+            new MemoryAIStrategy(null, 19, false).RequestSelectTargetPlayer(req.Observation, req.TargetRequest, value => chosen = value);
+            Assert.AreEqual(2, chosen, "没确认的优等生回应者应优先复核");
+        }
+
+        private static void AI_SearchDoesNotTradeAllWinningSamplesForInvestigation()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.President, CardType.Book },
+                new[] { CardType.Book }, new[] { CardType.Discipline }, new[] { CardType.HealthCare }
+            }, preservation: new[] { CardType.Monitor, CardType.News, CardType.Prisoner });
+            FillOfficialDeckWithPublicCards(engine.State);
+            engine.Knowledge.ObserveCard(0, engine.State.PreservationZone[0]);
+            engine.Knowledge.ObserveCard(0, engine.State.PreservationZone[1]);
+            var observation = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
+            var action = AIOutcomeSearch.ChooseTurnAction(observation, null, seed: 6, sampleCount: 6);
+            Assert.IsTrue(action != null);
+            Assert.AreEqual(PlayActionType.Preservation, action.ActionType,
+                "调查在全部样本中都不赢时，不能盖过仍有获胜样本的调和");
+        }
+
+        private static void AI_DoesNotSpendLastActionOnUselessInvestigation()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Book }, new[] { CardType.Prisoner },
+                new[] { CardType.Discipline }, new[] { CardType.News }
+            }, preservation: new[] { CardType.President, CardType.Monitor, CardType.YoungLady });
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
+            var action = EvidenceFallbackTurn(engine, 0);
+            Assert.AreEqual(PlayActionType.Preservation, action.ActionType, "只剩最后一次行动时先做有效调和");
+        }
+
+        private static void AI_NeedsPositiveFollowUpToPrioritizeInvestigation()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Discipline, CardType.HomeGoer },
+                new[] { CardType.Prisoner }, new[] { CardType.Book }, new[] { CardType.News }
+            });
+            var action = EvidenceFallbackTurn(engine, 0);
+            Assert.AreEqual(PlayActionType.Preservation, action.ActionType,
+                "查完若只剩零分牌和唯一学生底牌，不能把调查优先于有效行动");
+        }
+
+        private static void AI_DoesNotReinvestigateLocatedPrisoner()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.TopStudent, CardType.Book },
+                new[] { CardType.Prisoner }, new[] { CardType.Discipline }, new[] { CardType.News }
+            });
+            engine.Knowledge.ObserveAll(0, engine.State.Players[1].Hand);
+            var action = EvidenceFallbackTurn(engine, 0);
+            Assert.AreEqual(PlayActionType.Doubt, action.ActionType, "犯人已定位时就使用证据，不再浪费回合复查");
+            Assert.AreEqual(1, action.TargetPlayerId);
+        }
+
+        private static void AI_BreaksPrisonerAlienJailTie()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Book, CardType.Discipline }, new[] { CardType.Prisoner },
+                new[] { CardType.Alien }, new[] { CardType.News }
+            }, preservation: new[] { CardType.President, CardType.Monitor, CardType.TopStudent, CardType.News },
+                doubts: new[] { null, new[] { CardType.YoungLady }, new[] { CardType.HealthCare }, null });
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
+            foreach (var seat in engine.State.Players)
+            {
+                engine.Knowledge.ObserveAll(0, seat.Hand);
+                engine.Knowledge.ObserveAll(0, seat.DoubtCards);
+            }
+            var action = EvidenceFallbackTurn(engine, 0);
+            Assert.AreEqual(PlayActionType.Doubt, action.ActionType, "要把并列最高的外星人移出监禁名单");
+            Assert.AreEqual(1, action.TargetPlayerId);
+        }
+
+        private static void AI_NoRecheckOfLockedNonresponders()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.TopStudent, CardType.Discipline, CardType.President, CardType.Monitor },
+                new[] { CardType.News }, new[] { CardType.Book }, new[] { CardType.Discipline }
+            }, preservation: new[] { CardType.Monitor, CardType.YoungLady, CardType.Prisoner });
+            FillOfficialDeckWithPublicCards(engine.State);
+            foreach (var card in engine.State.PreservationZone.Where(card => card.Type != CardType.Prisoner))
+                engine.Knowledge.ObserveCard(0, card);
+            agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.TopStudent).InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            engine.StepSingleTurn();
+            engine.State.CurrentTurnPlayerId = 0;
+            var restored = new PlayerKnowledgeTracker();
+            restored.ImportDto(engine.Knowledge.ExportDto());
+            var action = EvidenceFallbackTurn(engine, 0, restored);
+            Assert.AreEqual(PlayActionType.Preservation, action.ActionType, "已锁定且不回应的座位不可能后来持有犯人");
+            var observation = PlayerObservationFactory.CreateTurnAction(engine.State, restored, 0).Observation;
+            var sampled = HiddenInformationSampler.Sample(observation, new Random(12), 15);
+            Assert.IsTrue(sampled.Succeeded, sampled.Failure?.Reason);
+            Assert.IsTrue(sampled.Worlds.All(world => world.Preservation.Contains(CardType.Prisoner)),
+                "锁定座位没有回应，推演不能再把犯人分配给他们");
+        }
+
+        private static void Knowledge_OpaquePartialNewsKeepsIdenticalSpectatorObservation()
+        {
+            CardType[] ObserveAfterPassing(CardType passed)
+            {
+                var (engine, agents) = CreateCustomEngine(new[]
+                {
+                    new[] { CardType.News, CardType.Book, CardType.Monitor }, new[] { CardType.President, CardType.Discipline },
+                    new[] { CardType.YoungLady, CardType.HealthCare }, new[] { CardType.HomeGoer }
+                });
+                engine.Knowledge.ObserveAll(2, engine.State.Players[0].Hand);
+                agents[0].OnTurnAction = (state, _) => new TurnActionChoice
+                {
+                    CardInstanceId = state.Players[0].Hand.Single(card => card.Type == CardType.News).InstanceId,
+                    ActionType = PlayActionType.FaceUpSkill
+                };
+                agents[0].OnSelectHandCard = (state, _, _) => state.Players[0].Hand.Single(card => card.Type == passed).InstanceId;
+                engine.StepSingleTurn();
+                Assert.AreEqual(CardType.HomeGoer, engine.State.Players[3].Hand.Single().Type, "新闻部跳过锁定座位");
+                return engine.Knowledge.GetUnlocatedKnownCardTypes(2).OrderBy(type => type).ToArray();
+            }
+
+            Assert.CollectionEquals(ObserveAfterPassing(CardType.Book), ObserveAfterPassing(CardType.Monitor),
+                "未参与这次传递的旁观者不能通过哪条记忆被抹掉来识别传牌");
+        }
     }
 }

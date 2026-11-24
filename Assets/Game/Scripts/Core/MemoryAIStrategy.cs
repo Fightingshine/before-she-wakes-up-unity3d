@@ -127,7 +127,10 @@ namespace ColdHer.Core
                 onChosen?.Invoke(-1);
                 return;
             }
-            int target = SelectSuspiciousTarget(observation, request.CandidatePlayerIds, DetermineGoal(observation));
+            int target = request.Prompt.StartsWith("【风纪委员】", StringComparison.Ordinal)
+                ? request.CandidatePlayerIds.OrderByDescending(id => AIStrategyRules.DisciplineTargetValue(observation,
+                    observation.Players.FirstOrDefault(player => player.PlayerId == id))).ThenBy(id => id).First()
+                : SelectSuspiciousTarget(observation, request.CandidatePlayerIds, DetermineGoal(observation));
             ClearPendingZoneChoice();
             onChosen?.Invoke(target);
         }
@@ -283,18 +286,21 @@ namespace ColdHer.Core
 
         private double EvaluateSkill(PlayerObservation observation, ObservedCard card, Faction goal)
         {
+            if (AIStrategyRules.IsInvestigationCard(card.Type))
+            {
+                double priority = goal == Faction.Student ? AIStrategyRules.InvestigationPriority(observation, card) : 0;
+                return priority > 0 ? 4.6 + priority * 3.5 : 0.8;
+            }
+
+            bool hasUnlockedTarget = observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.HandCount > 1);
             switch (card.Type.GetValueOrDefault())
             {
                 case CardType.President:
                 case CardType.Alien: return -3.0;
-                case CardType.TopStudent: return goal == Faction.Student
-                    && observation.DeckTypes.Contains(CardType.Prisoner)
-                    && !observation.Players.Any(player => AIStrategyRules.DoubtEvidence(observation, player) > 0) ? 4.1 : 1.5;
-                case CardType.Discipline: return 2.6 + (goal == Faction.Student ? 0.8 : 0);
                 case CardType.Book: return observation.PreservationCards.Count > 0 ? 2.5 : -2.0;
-                case CardType.Monitor: return 2.8 + (goal == Faction.Criminal ? 0.8 : 0);
-                case CardType.YoungLady: return 2.2;
-                case CardType.News: return 2.0;
+                case CardType.Monitor: return hasUnlockedTarget ? 2.8 + (goal == Faction.Criminal ? 0.8 : 0) : -2;
+                case CardType.YoungLady: return hasUnlockedTarget ? 2.2 : -2;
+                case CardType.News: return hasUnlockedTarget ? 2.0 : -2;
                 case CardType.HealthCare: return observation.Players.Any(player => player.PlayerId != observation.ViewerPlayerId && player.FaceUpCards.Count > 0) ? 2.6 : -2.0;
                 case CardType.HomeGoer: return observation.PreservationCards.Count > 0 ? 2.8 : -1.5;
                 case CardType.Accomplice: return observation.Players.Any(player => player.DoubtCount > 0) ? 3.2 : -2.0;
@@ -324,14 +330,30 @@ namespace ColdHer.Core
             int evidence = AIStrategyRules.DoubtEvidence(observation, target);
             int value = card.Value.GetValueOrDefault();
             if (value <= 0) return -3;
-            double targetDoubt = EstimatedDoubt(target, unknownValue);
-            double leadingDoubt = Math.Max(0, observation.Players.Where(player => player.PlayerId != target.PlayerId)
-                .Select(player => EstimatedDoubt(player, unknownValue)).DefaultIfEmpty(0).Max());
-            double score = value * 0.6;
+            double targetRawDoubt = EstimatedDoubt(target, unknownValue);
+            double targetDoubt = Math.Max(0, targetRawDoubt);
+            var otherSeats = observation.Players.Where(player => player.PlayerId != target.PlayerId).ToList();
+            var otherDoubts = otherSeats.Select(player => Math.Max(0, EstimatedDoubt(player, unknownValue))).ToList();
+            double leadingDoubt = otherDoubts.DefaultIfEmpty(0).Max();
+            double lowestOtherDoubt = otherDoubts.DefaultIfEmpty(0).Min();
+            double projectedDoubt = Math.Max(0, targetRawDoubt + value);
+            bool currentlyJailed = targetDoubt >= leadingDoubt && targetDoubt > lowestOtherDoubt;
+            bool wouldBeJailed = projectedDoubt >= leadingDoubt && projectedDoubt > lowestOtherDoubt;
+            double score = value * 0.5;
             if (goal == Faction.Student)
             {
                 score += evidence == 2 ? 3 : 2;
-                if (targetDoubt + value > leadingDoubt) score += targetDoubt <= leadingDoubt ? 3 : -2;
+                if (wouldBeJailed) score += currentlyJailed ? -2 : 3.8;
+                for (int i = 0; i < otherSeats.Count; i++)
+                {
+                    if (!wouldBeJailed || otherSeats[i].HandCount != 1
+                        || !otherSeats[i].KnownCards.Any(item => item.Zone == CardZone.Hand && item.Type == CardType.Alien)) continue;
+                    double alienDoubt = otherDoubts[i];
+                    if (alienDoubt >= projectedDoubt) score -= 4.5;
+                    else if (alienDoubt >= Math.Max(targetDoubt, leadingDoubt)
+                        && alienDoubt > Math.Min(targetDoubt, lowestOtherDoubt))
+                        score += 6;
+                }
                 if (evidence == 1 && target.KnownCards.Any(item => item.Zone == CardZone.Hand && item.Type == CardType.Alien))
                     score -= 4;
             }

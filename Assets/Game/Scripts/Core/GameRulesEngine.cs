@@ -916,7 +916,8 @@ namespace ColdHer.Core
                 Action finalizeTopStudent = () =>
                 {
                     responders.Sort();
-                    Knowledge.RecordTopStudentCheck(actorId, State.TurnCount, actorId, responders);
+                    var locked = State.Players.Where(player => player.Hand.Count == 1).Select(player => player.PlayerId);
+                    Knowledge.RecordTopStudentCheck(actorId, State.TurnCount, actorId, responders, locked);
 
                     string body;
                     if (responders.Count == 0)

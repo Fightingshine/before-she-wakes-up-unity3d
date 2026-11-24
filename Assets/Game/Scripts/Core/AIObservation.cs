@@ -119,13 +119,16 @@ namespace ColdHer.Core
         public int UserPlayerId { get; }
         public IReadOnlyList<int> ResponderPlayerIds { get; }
         public IReadOnlyList<int> NonResponderPlayerIds { get; }
+        public IReadOnlyList<int> LockedNonResponderPlayerIds { get; }
 
-        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds, IEnumerable<int> nonResponderPlayerIds)
+        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds,
+            IEnumerable<int> nonResponderPlayerIds, IEnumerable<int> lockedNonResponderPlayerIds = null)
         {
             TurnCount = turnCount;
             UserPlayerId = userPlayerId;
             ResponderPlayerIds = CopyReadOnly(responderPlayerIds);
             NonResponderPlayerIds = CopyReadOnly(nonResponderPlayerIds);
+            LockedNonResponderPlayerIds = CopyReadOnly(lockedNonResponderPlayerIds);
         }
 
         private static IReadOnlyList<T> CopyReadOnly<T>(IEnumerable<T> source)

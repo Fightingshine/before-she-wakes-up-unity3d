@@ -369,7 +369,7 @@ namespace ColdHer.Presentation
             }
 
             // 背面牌若在人类记忆追踪器中已知，则展示“记忆中已知的牌”
-            if (Engine != null && Engine.Knowledge.TryGetKnownType(0, card.InstanceId, out var knownType))
+            if (Engine != null && Engine.Knowledge.TryGetLocatedKnownType(0, card.InstanceId, out var knownType))
             {
                 hudController.ShowCardInspector(knownType, isFromMemory: true);
             }
@@ -899,7 +899,7 @@ namespace ColdHer.Presentation
                     && view.CardType == CardType.Prisoner;
                 view.SetDisabledVisual(isUnplayablePrisoner);
 
-                CardType? known = Engine.Knowledge.TryGetKnownType(0, view.InstanceId, out var kt) ? kt : (CardType?)null;
+                CardType? known = Engine.Knowledge.TryGetLocatedKnownType(0, view.InstanceId, out var kt) ? kt : (CardType?)null;
                 view.RefreshBackBadge(known, DemoXrayMode);
             }
         }

@@ -41,6 +41,7 @@ namespace ColdHer.Core
             public int TargetPlayerId;
             public int Reward;
             public int Samples;
+            public double InformationBonus;
             public object Choice;
         }
 
@@ -390,7 +391,13 @@ namespace ColdHer.Core
 
                 var sampled = HiddenInformationSampler.Sample(observation, new Random(seed), sampleCount);
                 if (!sampled.Succeeded || sampled.Worlds.Count == 0) return null;
-                var scores = choices.Select(choice => new CandidateScore { Choice = choice }).ToList();
+                var scores = choices.Select(choice => new CandidateScore
+                {
+                    Choice = choice,
+                    InformationBonus = stage == AIDecisionStage.TargetPlayer && context.SkillCardType == CardType.Discipline
+                        ? Math.Min(0.40, 0.08 * AIStrategyRules.DisciplineTargetValue(observation,
+                            observation.Players.FirstOrDefault(player => player.PlayerId == choice.IntegerValue))) : 0
+                }).ToList();
 
                 for (int worldIndex = 0; worldIndex < sampled.Worlds.Count; worldIndex++)
                 {
@@ -607,7 +614,13 @@ namespace ColdHer.Core
             var candidates = new List<CandidateScore>();
             foreach (var card in cards)
             {
-                candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.FaceUpSkill, TargetPlayerId = -1 });
+                candidates.Add(new CandidateScore
+                {
+                    Card = card,
+                    ActionType = PlayActionType.FaceUpSkill,
+                    TargetPlayerId = -1,
+                    InformationBonus = 0.35 * AIStrategyRules.InvestigationPriority(observation, card)
+                });
                 candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1 });
                 foreach (var player in observation.Players)
                     if (AIStrategyRules.DoubtEvidence(observation, player) > 0)
@@ -644,7 +657,8 @@ namespace ColdHer.Core
 
             if (best == null) return null;
             return new ObservedTurnAction(best.Card.SelectionToken, best.ActionType, best.TargetPlayerId,
-                SelectDialogue(profile, best.ActionType, seed), "比较合法行动在多种假设牌局下的终局收益。");
+                SelectDialogue(profile, best.ActionType, seed), best.InformationBonus > 0
+                    ? "还有机会跟进，先查清局势再决定。" : "比较合法行动在多种假设牌局下的终局收益。");
         }
 
         private static int? Simulate(PlayerObservation observation, SampledWorld world,
@@ -778,7 +792,7 @@ namespace ColdHer.Core
 
             foreach (var check in observation.TopStudentChecks)
                 knowledge.RecordTopStudentCheck(observation.ViewerPlayerId, check.TurnCount,
-                    check.UserPlayerId, check.ResponderPlayerIds.ToList());
+                    check.UserPlayerId, check.ResponderPlayerIds.ToList(), check.LockedNonResponderPlayerIds);
             knowledge.RestoreActiveTopStudentResponders(observation.ViewerPlayerId, observation.ActiveTopStudentResponders);
 
             var agents = new IPlayerAgent[GameState.PlayerCount];
@@ -879,6 +893,7 @@ namespace ColdHer.Core
                 available.AddRange(doubts[playerId]);
             }
             available.AddRange(preservation);
+            available.RemoveAll(card => knowledge.TryGetLocatedKnownType(viewerId, card.InstanceId, out _));
 
             foreach (var type in unlocatedTypes)
             {
@@ -891,8 +906,19 @@ namespace ColdHer.Core
             return true;
         }
 
-        private static int CompareReward(CandidateScore left, CandidateScore right) =>
-            ((long)left.Reward * right.Samples).CompareTo((long)right.Reward * left.Samples);
+        private static int CompareReward(CandidateScore left, CandidateScore right)
+        {
+            double leftReward = (double)left.Reward / left.Samples;
+            double rightReward = (double)right.Reward / right.Samples;
+            // 调查不能把所有样本都输的候选推到仍有获胜样本的行动之前。
+            if ((leftReward == 0) != (rightReward == 0)) return leftReward.CompareTo(rightReward);
+            // 调查加权不能超过所有有效样本都已实现学生胜的收益。
+            int comparison = Math.Min(2, leftReward + left.InformationBonus)
+                .CompareTo(Math.Min(2, rightReward + right.InformationBonus));
+            if (comparison != 0) return comparison;
+            comparison = leftReward.CompareTo(rightReward);
+            return comparison != 0 ? comparison : left.InformationBonus.CompareTo(right.InformationBonus);
+        }
 
         private static int CompareTieBreak(CandidateScore left, CandidateScore right, PlayerObservation observation)
         {
@@ -924,8 +950,6 @@ namespace ColdHer.Core
                     : -1;
             if (needsPreservation && candidate.ActionType == PlayActionType.Preservation
                 && candidate.Card.Value.GetValueOrDefault() > 0) return 3;
-            if (candidate.ActionType == PlayActionType.FaceUpSkill
-                && (candidate.Card.Type == CardType.TopStudent || candidate.Card.Type == CardType.Discipline)) return 2;
             return 1;
         }
 

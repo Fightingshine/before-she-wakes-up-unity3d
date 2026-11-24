@@ -27,6 +27,7 @@ namespace ColdHer.Core
         public int UserPlayerId;
         public List<int> RespondingPlayerIds = new List<int>();
         public List<int> NonRespondingPlayerIds = new List<int>();
+        public List<int> LockedNonRespondingPlayerIds = new List<int>();
     }
 
     [Serializable]
@@ -36,13 +37,16 @@ namespace ColdHer.Core
         public int UserPlayerId { get; }
         public IReadOnlyList<int> RespondingPlayerIds { get; }
         public IReadOnlyList<int> NonRespondingPlayerIds { get; }
+        public IReadOnlyList<int> LockedNonRespondingPlayerIds { get; }
 
-        public TopStudentCheckRecord(int turnCount, int userPlayerId, IEnumerable<int> responders, IEnumerable<int> nonResponders)
+        public TopStudentCheckRecord(int turnCount, int userPlayerId, IEnumerable<int> responders,
+            IEnumerable<int> nonResponders, IEnumerable<int> lockedNonResponders = null)
         {
             TurnCount = turnCount;
             UserPlayerId = userPlayerId;
             RespondingPlayerIds = new List<int>(responders ?? Array.Empty<int>()).AsReadOnly();
             NonRespondingPlayerIds = new List<int>(nonResponders ?? Array.Empty<int>()).AsReadOnly();
+            LockedNonRespondingPlayerIds = new List<int>(lockedNonResponders ?? Array.Empty<int>()).AsReadOnly();
         }
     }
     [Serializable]
@@ -147,11 +151,9 @@ namespace ColdHer.Core
                 for (int i = 0; i < hand.Count; i++)
                 {
                     int id = hand[i].InstanceId;
-                    if (_knownCards[viewerId].TryGetValue(id, out var knownType) && knownType == CardType.Prisoner)
-                    {
-                        if (mayHaveMovedPrisoner) _unlocatedCards[viewerId].Add(id);
-                    }
-                    else _knownCards[viewerId].Remove(id);
+                    if (_knownCards[viewerId].TryGetValue(id, out var knownType)
+                        && (mayHaveMovedPrisoner || knownType != CardType.Prisoner))
+                        _unlocatedCards[viewerId].Add(id);
                 }
             }
         }
@@ -214,7 +216,8 @@ namespace ColdHer.Core
             _topStudentResponses[viewerId][responderPlayerId] = responded;
         }
 
-        public void RecordTopStudentCheck(int viewerId, int turnCount, int userPlayerId, IList<int> responderPlayerIds)
+        public void RecordTopStudentCheck(int viewerId, int turnCount, int userPlayerId, IList<int> responderPlayerIds,
+            IEnumerable<int> lockedPlayerIds = null)
         {
             if (viewerId < 0 || viewerId >= GameState.PlayerCount) return;
             var responders = new HashSet<int>(responderPlayerIds ?? Array.Empty<int>());
@@ -226,7 +229,9 @@ namespace ColdHer.Core
                 _topStudentResponses[viewerId][playerId] = responded;
                 if (!responded) nonResponders.Add(playerId);
             }
-            _topStudentChecks[viewerId].Add(new TopStudentCheckRecord(turnCount, userPlayerId, responders, nonResponders));
+            var locked = new HashSet<int>(lockedPlayerIds ?? Array.Empty<int>());
+            var lockedNonResponders = nonResponders.FindAll(locked.Contains);
+            _topStudentChecks[viewerId].Add(new TopStudentCheckRecord(turnCount, userPlayerId, responders, nonResponders, lockedNonResponders));
             RestoreActiveTopStudentResponders(viewerId, viewerId == userPlayerId && turnCount >= 0
                 ? (IEnumerable<int>)responders : Array.Empty<int>());
         }
@@ -310,7 +315,8 @@ namespace ColdHer.Core
                         TurnCount = check.TurnCount,
                         UserPlayerId = check.UserPlayerId,
                         RespondingPlayerIds = new List<int>(check.RespondingPlayerIds),
-                        NonRespondingPlayerIds = new List<int>(check.NonRespondingPlayerIds)
+                        NonRespondingPlayerIds = new List<int>(check.NonRespondingPlayerIds),
+                        LockedNonRespondingPlayerIds = new List<int>(check.LockedNonRespondingPlayerIds)
                     });
                 }
             }
@@ -351,7 +357,8 @@ namespace ColdHer.Core
                     var item = dto.TopStudentChecks[i];
                     if (item.ViewerId < 0 || item.ViewerId >= GameState.PlayerCount) continue;
                     _topStudentChecks[item.ViewerId].Add(new TopStudentCheckRecord(
-                        item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds, item.NonRespondingPlayerIds));
+                        item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds, item.NonRespondingPlayerIds,
+                        item.LockedNonRespondingPlayerIds));
                 }
             }
             if (dto.TopStudentResponses != null)

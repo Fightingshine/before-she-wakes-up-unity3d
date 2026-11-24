@@ -171,7 +171,8 @@ namespace ColdHer.Core
 
             var checks = new List<ObservedTopStudentCheck>();
             foreach (var item in knowledge.GetTopStudentChecks(viewerPlayerId))
-                checks.Add(new ObservedTopStudentCheck(item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds, item.NonRespondingPlayerIds));
+                checks.Add(new ObservedTopStudentCheck(item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds,
+                    item.NonRespondingPlayerIds, item.LockedNonRespondingPlayerIds));
 
             var choices = new List<ObservedChoiceOption>();
             if (zoneContext != null && zoneContext.Options != null)
