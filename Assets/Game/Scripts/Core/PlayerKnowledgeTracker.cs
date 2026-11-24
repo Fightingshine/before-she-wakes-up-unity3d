@@ -96,6 +96,7 @@ namespace ColdHer.Core
             for (int i = 0; i < cards.Count; i++)
             {
                 _knownCards[viewerId][cards[i].InstanceId] = cards[i].Type;
+                _unlocatedCards[viewerId].Remove(cards[i].InstanceId);
             }
         }
 
@@ -105,6 +106,7 @@ namespace ColdHer.Core
             for (int i = 0; i < GameState.PlayerCount; i++)
             {
                 _knownCards[i][card.InstanceId] = card.Type;
+            _unlocatedCards[i].Remove(card.InstanceId);
             }
         }
 

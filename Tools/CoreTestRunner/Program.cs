@@ -115,6 +115,9 @@ namespace CoreTestRunner
                 ("AI_MemoryAgentPassesOnlyObservationToPolicy", AI_MemoryAgentPassesOnlyObservationToPolicy),
                 ("AIObservation_ObservedPlayerCopiesAndProtectsCollections", AIObservation_ObservedPlayerCopiesAndProtectsCollections),
                 ("Observation_FactoryHidesUnknownCardsAndInternalIds", Observation_FactoryHidesUnknownCardsAndInternalIds),
+                ("Sampler_RespectsDeckMultiplicityKnownTypesAndZoneCapacity", Sampler_RespectsDeckMultiplicityKnownTypesAndZoneCapacity),
+                ("Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth", Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth),
+                ("Sampler_DoesNotUseOtherPlayersPrivateMemoryValues", Sampler_DoesNotUseOtherPlayersPrivateMemoryValues),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
                 ("Snapshot_CloneSupportsLegacyNullPublicHistory", Snapshot_CloneSupportsLegacyNullPublicHistory),
                 ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
@@ -1209,6 +1212,111 @@ namespace CoreTestRunner
                 Assert.IsFalse(new[] { 1001, 1002 }.Contains((int)card.GetType().GetProperty("SelectionToken").GetValue(card)), "Selection tokens must not reuse internal IDs");
         }
 
+        private static void Sampler_RespectsDeckMultiplicityKnownTypesAndZoneCapacity()
+        {
+            var samplerType = Type.GetType("ColdHer.Core.HiddenInformationSampler, CoreTestRunner");
+            Assert.IsTrue(samplerType != null, "HiddenInformationSampler must exist");
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var sampleMethod = samplerType.GetMethod("Sample", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            Assert.IsTrue(sampleMethod != null, "Sampler must expose Sample");
+            var result = sampleMethod.Invoke(null, new object[] { observation, new Random(7), 50 });
+            Assert.IsTrue((bool)result.GetType().GetProperty("Succeeded").GetValue(result));
+            var worlds = (System.Collections.IList)result.GetType().GetProperty("Worlds").GetValue(result);
+            Assert.AreEqual(50, worlds.Count);
+            var deck = CardSpec.CreateStandardDeck().GroupBy(card => card.Type).ToDictionary(group => group.Key, group => group.Count());
+            foreach (var world in worlds)
+            {
+                var players = (System.Collections.IEnumerable)world.GetType().GetProperty("Players").GetValue(world);
+                var allTypes = new List<CardType>();
+                foreach (var player in players)
+                {
+                    var hand = (System.Collections.IEnumerable)player.GetType().GetProperty("Hand").GetValue(player);
+                    var doubts = (System.Collections.IEnumerable)player.GetType().GetProperty("Doubt").GetValue(player);
+                    foreach (CardType type in hand) allTypes.Add(type);
+                    foreach (CardType type in doubts)
+                    {
+                        Assert.IsFalse(type == CardType.Prisoner, "Prisoner cannot occupy a sampled doubt slot");
+                        allTypes.Add(type);
+                    }
+                }
+                foreach (CardType type in (System.Collections.IEnumerable)world.GetType().GetProperty("Preservation").GetValue(world)) allTypes.Add(type);
+                Assert.AreEqual(16, allTypes.Count);
+                foreach (var pair in deck) Assert.AreEqual(pair.Value, allTypes.Count(type => type == pair.Key));
+            }
+        }
+
+        private static void Sampler_RejectsImpossibleKnowledgeWithoutReadingTruth()
+        {
+            var samplerType = Type.GetType("ColdHer.Core.HiddenInformationSampler, CoreTestRunner");
+            Assert.IsTrue(samplerType != null);
+            var (state, knowledge) = CreateSamplerState(impossibleDuplicate: true);
+            var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
+            var sampleMethod = samplerType.GetMethod("Sample", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var result = sampleMethod.Invoke(null, new object[] { observation, new Random(3), 10 });
+            Assert.IsFalse((bool)result.GetType().GetProperty("Succeeded").GetValue(result));
+            Assert.IsTrue(result.GetType().GetProperty("Failure").GetValue(result) != null);
+        }
+
+        private static void Sampler_DoesNotUseOtherPlayersPrivateMemoryValues()
+        {
+            var samplerType = Type.GetType("ColdHer.Core.HiddenInformationSampler, CoreTestRunner");
+            Assert.IsTrue(samplerType != null);
+            var first = CreateSamplerState(impossibleDuplicate: false);
+            var second = CreateSamplerState(impossibleDuplicate: false);
+            second.Knowledge.ObserveCard(2, second.State.Players[1].Hand[1]);
+            var observationA = PlayerObservationFactory.CreateTurnAction(first.State, first.Knowledge, 0).Observation;
+            var observationB = PlayerObservationFactory.CreateTurnAction(second.State, second.Knowledge, 0).Observation;
+            var sampleMethod = samplerType.GetMethod("Sample", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var resultA = sampleMethod.Invoke(null, new object[] { observationA, new Random(29), 8 });
+            var resultB = sampleMethod.Invoke(null, new object[] { observationB, new Random(29), 8 });
+            Assert.AreEqual(BuildSampleSignature(resultA), BuildSampleSignature(resultB));
+        }
+
+        private static (GameState State, PlayerKnowledgeTracker Knowledge) CreateSamplerState(bool impossibleDuplicate)
+        {
+            var state = GameState.CreateEmpty();
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = 0;
+            var knowledge = new PlayerKnowledgeTracker();
+            var deck = CardSpec.CreateStandardDeck();
+            int index = 0;
+            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            {
+                int handCount = playerId == 1 ? 3 : 4;
+                for (int slot = 0; slot < handCount; slot++)
+                {
+                    var card = deck[index++].Clone();
+                    if (impossibleDuplicate && playerId == 2 && slot == 0) card.Type = CardType.President;
+                    card.OwnerPlayerId = playerId;
+                    card.Zone = CardZone.Hand;
+                    state.Players[playerId].Hand.Add(card);
+                    if (playerId == 0 || (playerId == 1 && slot == 0) || impossibleDuplicate && playerId == 2 && slot == 0)
+                        knowledge.ObserveCard(0, card);
+                }
+            }
+            var doubt = deck[index++].Clone();
+            doubt.OwnerPlayerId = 1;
+            doubt.Zone = CardZone.Doubt;
+            state.Players[1].DoubtCards.Add(doubt);
+            return (state, knowledge);
+        }
+
+        private static string BuildSampleSignature(object result)
+        {
+            var worlds = (System.Collections.IEnumerable)result.GetType().GetProperty("Worlds").GetValue(result);
+            var parts = new List<string>();
+            foreach (var world in worlds)
+            {
+                foreach (var player in (System.Collections.IEnumerable)world.GetType().GetProperty("Players").GetValue(world))
+                {
+                    parts.Add(string.Join(",", (System.Collections.IEnumerable)player.GetType().GetProperty("Hand").GetValue(player)));
+                    parts.Add("/" + string.Join(",", (System.Collections.IEnumerable)player.GetType().GetProperty("Doubt").GetValue(player)));
+                }
+                parts.Add("|" + string.Join(",", (System.Collections.IEnumerable)world.GetType().GetProperty("Preservation").GetValue(world)));
+            }
+            return string.Join(";", parts);
+        }
         private static (GameState State, PlayerKnowledgeTracker Knowledge) CreateFactoryTestState(CardType hiddenFirst, CardType hiddenSecond)
         {
             var state = GameState.CreateEmpty();
