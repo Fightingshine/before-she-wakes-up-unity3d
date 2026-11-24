@@ -36,6 +36,8 @@ namespace ColdHer.Presentation
         private bool _skipEndgameAnimRequested;
         private Action<int> _pendingPlayerTargetCallback;
         private List<int> _pendingPlayerTargetCandidates;
+        private readonly string[] _lastSpokenLines = new string[4];
+        private int _hoveredStudentSeat = -1;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
 
@@ -69,6 +71,7 @@ namespace ColdHer.Presentation
             {
                 raycastController.OnCardHovered += HandleCardHovered;
                 raycastController.OnCardClicked += HandleCardClicked;
+                raycastController.OnStudentHovered += HandleStudentHovered;
                 raycastController.OnDoubtZoneClicked += HandleDoubtZoneClicked;
                 raycastController.OnPlayerTargetClicked += HandlePlayerTargetClicked;
                 raycastController.OnCancelRequested += HandleCancelSelection;
@@ -105,6 +108,7 @@ namespace ColdHer.Presentation
             {
                 raycastController.OnCardHovered -= HandleCardHovered;
                 raycastController.OnCardClicked -= HandleCardClicked;
+                raycastController.OnStudentHovered -= HandleStudentHovered;
                 raycastController.OnDoubtZoneClicked -= HandleDoubtZoneClicked;
                 raycastController.OnPlayerTargetClicked -= HandlePlayerTargetClicked;
                 raycastController.OnCancelRequested -= HandleCancelSelection;
@@ -225,7 +229,7 @@ namespace ColdHer.Presentation
             {
                 hudController.HideActionChoiceBar();
                 hudController.SetDoubtTargetSelectionMode(true);
-                hudController.ShowToast("请直接点击画面中的对手人物（或点击姓名铭牌 · 右键取消）");
+                hudController.ShowToast("请直接点击画面中的对手人物进行怀疑（右键取消）");
             }
         }
 
@@ -251,7 +255,7 @@ namespace ColdHer.Presentation
             {
                 hudController.SetPlayerTargetSelectionMode(true, _pendingPlayerTargetCandidates, isDoubtStyle: false);
                 bool canSelectSelf = _pendingPlayerTargetCandidates.Contains(0);
-                string suffix = canSelectSelf ? "（直接点击画面中人物，或点击底部「你」铭牌选自己）" : "（请直接点击画面中的人物进行选择）";
+                string suffix = canSelectSelf ? "（直接点击人物，或点击下方按钮选择自己）" : "（请直接点击画面中的人物进行选择）";
                 hudController.ShowToast(prompt + suffix);
             }
         }
@@ -328,6 +332,22 @@ namespace ColdHer.Presentation
             RefreshAllCardVisualStates();
         }
 
+        private void HandleStudentHovered(int seatId)
+        {
+            _hoveredStudentSeat = seatId;
+            if (hudController == null) return;
+            if (seatId < 1 || seatId > 3)
+            {
+                hudController.HideStudentDossier();
+                return;
+            }
+
+            bool isActiveTurn = Engine != null
+                && Engine.State.Phase == GamePhase.InProgress
+                && Engine.State.CurrentTurnPlayerId == seatId;
+            hudController.ShowStudentDossier(seatId, _lastSpokenLines[seatId], isActiveTurn);
+        }
+
         private void HandleCardHovered(CardView card)
         {
             if (hudController == null) return;
@@ -336,6 +356,7 @@ namespace ColdHer.Presentation
                 hudController.HideCardInspector();
                 return;
             }
+            hudController.HideStudentDossier();
 
             // 人类手牌、场上正面牌、或答辩透视开启时可查看完整卡面详情
             bool canReveal = card.IsFaceUp
@@ -484,6 +505,15 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.DialogueBubble:
+                    if (evt.ActorPlayerId >= 1 && evt.ActorPlayerId <= 3)
+                    {
+                        _lastSpokenLines[evt.ActorPlayerId] = evt.Message;
+                        if (_hoveredStudentSeat == evt.ActorPlayerId && hudController != null)
+                        {
+                            bool isTurn = Engine.State.Phase == GamePhase.InProgress && Engine.State.CurrentTurnPlayerId == evt.ActorPlayerId;
+                            hudController.ShowStudentDossier(evt.ActorPlayerId, evt.Message, isTurn);
+                        }
+                    }
                     if (actionLogPanel != null && evt.ActorPlayerId > 0)
                     {
                         actionLogPanel.ShowBubble(evt.ActorPlayerId, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message);

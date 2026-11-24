@@ -18,6 +18,7 @@ namespace ColdHer.Presentation
 
         public event Action<CardView> OnCardHovered;
         public event Action<CardView> OnCardClicked;
+        public event Action<int> OnStudentHovered;
         public event Action<int> OnDoubtZoneClicked;
         public event Action<int> OnPlayerTargetClicked;
         public event Action OnCancelRequested;
@@ -29,6 +30,7 @@ namespace ColdHer.Presentation
         private CardView _hoveredCard;
         private DoubtZoneTarget _hoveredZone;
         private StudentSelectTarget _hoveredStudent;
+        private StudentSelectTarget _inspectHoveredStudent;
 
         public void ConfigureMasks(LayerMask cardMask, LayerMask zoneMask)
         {
@@ -62,19 +64,6 @@ namespace ColdHer.Presentation
 
         private void Update()
         {
-            if (!InputEnabled)
-            {
-                ClearHover();
-                return;
-            }
-
-            // 必选技能人物阶段不响应右键取消；普通选牌与怀疑阶段支持右键取消
-            if (!IsSelectingPlayerTarget && Input.GetMouseButtonDown(1))
-            {
-                OnCancelRequested?.Invoke();
-                return;
-            }
-
             // 鼠标位于 UGUI 按钮/弹窗之上时不穿透到底层 3D 射线
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
@@ -87,17 +76,60 @@ namespace ColdHer.Presentation
 
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
 
+            if (!InputEnabled)
+            {
+                // 对手思考或动画期间仍允许鼠标悬停人物查看人物档案，同时禁用卡牌与选人点击
+                ClearCardAndSelectionHover();
+                UpdateStudentInspectRaycast(ray);
+                return;
+            }
+
+            // 必选技能人物阶段不响应右键取消；普通选牌与怀疑阶段支持右键取消
+            if (!IsSelectingPlayerTarget && Input.GetMouseButtonDown(1))
+            {
+                OnCancelRequested?.Invoke();
+                return;
+            }
+
             if (IsSelectingPlayerTarget)
             {
+                ClearInspectStudentHover();
                 UpdatePlayerTargetRaycast(ray);
             }
             else if (IsSelectingDoubtZone)
             {
+                ClearInspectStudentHover();
                 UpdateDoubtZoneRaycast(ray);
             }
             else
             {
                 UpdateCardRaycast(ray);
+                // 卡牌检视优先：仅当未悬停在 3D 卡牌上时才触发人物档案悬停，避免两个面板叠压
+                if (_hoveredCard != null)
+                {
+                    ClearInspectStudentHover();
+                }
+                else
+                {
+                    UpdateStudentInspectRaycast(ray);
+                }
+            }
+        }
+
+        private void UpdateStudentInspectRaycast(Ray ray)
+        {
+            StudentSelectTarget hitStudent = null;
+            if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, doubtZoneLayerMask))
+            {
+                hitStudent = hit.collider.GetComponentInParent<StudentSelectTarget>();
+            }
+
+            if (hitStudent != _inspectHoveredStudent)
+            {
+                if (_inspectHoveredStudent != null) _inspectHoveredStudent.SetInspectHovered(false);
+                _inspectHoveredStudent = hitStudent;
+                if (_inspectHoveredStudent != null) _inspectHoveredStudent.SetInspectHovered(true);
+                OnStudentHovered?.Invoke(_inspectHoveredStudent != null ? _inspectHoveredStudent.SeatId : -1);
             }
         }
 
@@ -224,7 +256,17 @@ namespace ColdHer.Presentation
             }
         }
 
-        private void ClearHover()
+        private void ClearInspectStudentHover()
+        {
+            if (_inspectHoveredStudent != null)
+            {
+                _inspectHoveredStudent.SetInspectHovered(false);
+                _inspectHoveredStudent = null;
+                OnStudentHovered?.Invoke(-1);
+            }
+        }
+
+        private void ClearCardAndSelectionHover()
         {
             if (_hoveredCard != null)
             {
@@ -233,6 +275,12 @@ namespace ColdHer.Presentation
                 OnCardHovered?.Invoke(null);
             }
             ClearZoneAndStudentHover();
+        }
+
+        private void ClearHover()
+        {
+            ClearCardAndSelectionHover();
+            ClearInspectStudentHover();
         }
     }
 }

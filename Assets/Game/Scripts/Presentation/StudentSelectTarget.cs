@@ -5,9 +5,10 @@ using UnityEngine.UI;
 namespace ColdHer.Presentation
 {
     /// <summary>
-    /// 挂接于 3D 落座校园角色身上的射线点选标靶组件（位于 Layer 9 InteractiveZone）：
-    /// 仅在风纪委员/大小姐/班长/共犯/怀疑等“选人”阶段激活碰撞体与头顶浮标，
-    /// 平时完全关闭碰撞，绝不遮挡或干扰卡牌射线点击。
+    /// 挂接于 3D 落座校园角色身上的射线交互组件（位于 Layer 9 InteractiveZone）：
+    /// - 平时常驻轻柔悬停检测：鼠标移到人物身上即可展示「人物档案」并伴随柔和轮廓光与直视眼神；
+    /// - 在风纪委员/大小姐/班长/共犯/怀疑等“选人”阶段激活头顶浮标与金/红高光，支持直接点击人物完成目标选择。
+    /// 始终位于 InteractiveZone 层（卡牌层优先判定），绝不阻挡 3D 卡牌点击。
     /// </summary>
     public class StudentSelectTarget : MonoBehaviour
     {
@@ -22,6 +23,7 @@ namespace ColdHer.Presentation
 
         private bool _isSelectable;
         private bool _isHovered;
+        private bool _isInspectHovered;
         private bool _isDoubtStyle;
 
         private static readonly Color SkillIdleBg = new Color(0.16f, 0.13f, 0.08f, 0.90f);
@@ -56,9 +58,10 @@ namespace ColdHer.Presentation
             _hitCollider.radius = 0.29f;
             _hitCollider.height = 0.92f;
             _hitCollider.center = new Vector3(0f, 0.42f, 0.02f);
-            _hitCollider.enabled = false;
+            _hitCollider.enabled = true; // 常驻开启以支持平时悬停查看人物档案（卡牌层优先，绝不遮挡卡牌）
 
             EnsureFloatingLabel();
+            SyncHitboxToHead();
             SetSelectionState(false, false);
         }
 
@@ -67,10 +70,11 @@ namespace ColdHer.Presentation
             _isSelectable = selectable;
             _isDoubtStyle = isDoubtMode;
             if (!selectable) _isHovered = false;
+            if (selectable) SetInspectHovered(false);
 
             if (_hitCollider != null)
             {
-                _hitCollider.enabled = selectable;
+                _hitCollider.enabled = true;
                 SyncHitboxToHead();
             }
 
@@ -92,6 +96,14 @@ namespace ColdHer.Presentation
             if (_isHovered == hovered) return;
             _isHovered = hovered;
             RefreshVisual();
+        }
+
+        public void SetInspectHovered(bool hovered)
+        {
+            if (_isSelectable) hovered = false;
+            if (_isInspectHovered == hovered) return;
+            _isInspectHovered = hovered;
+            _student?.SetInspectHover(hovered);
         }
 
         private void SyncHitboxToHead()
@@ -184,8 +196,8 @@ namespace ColdHer.Presentation
 
         private void LateUpdate()
         {
-            if (!_isSelectable) return;
             SyncHitboxToHead();
+            if (!_isSelectable) return;
 
             if (_labelRoot != null && Camera.main != null)
             {

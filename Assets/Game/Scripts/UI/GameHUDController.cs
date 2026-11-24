@@ -11,7 +11,7 @@ namespace ColdHer.UI
     /// <summary>
     /// 「旧档案手账 × 防腐药剂」牌局内 HUD：
     /// 顶部中央动态防腐玻璃针筒液位槽、左上红蜡封回合档案签、右上暗黄铜胶囊工具栏、
-    /// 四席圣莉莉旧学生证铭牌、选牌后三枚手绘主题印章（悬停联动 3D 桌面光圈）、
+    /// 悬停 3D 人物浮现的复古人物档案卡（无手牌/怀疑计数冗余）、选牌后三枚手绘主题印章、
     /// 哥特丝带技能播报卷轴、右侧高清实体卡面放大镜与泛黄一页式规则档案夹。
     /// </summary>
     public class GameHUDController : MonoBehaviour
@@ -27,16 +27,22 @@ namespace ColdHer.UI
         private TMP_Text _preservationCounterText;
         private float _targetSerumFill;
 
-        // 四席圣莉莉学生证铭牌
-        private TMP_Text[] _seatStatusTexts = new TMP_Text[4];
-        private Image[] _seatActiveSeals = new Image[4];
-        private RectTransform[] _seatBadgeRects = new RectTransform[4];
-        private Image[] _seatBadges = new Image[4];
-        private Button[] _seatButtons = new Button[4];
+            // 悬停 3D 人物时浮现的「人物档案」卡片（平时隐藏，零遮挡人物）
+        private GameObject _studentDossierRoot;
+        private RectTransform _studentDossierRect;
+        private CanvasGroup _studentDossierGroup;
+        private Image _dossierAccentBar;
+        private TMP_Text _dossierNameText;
+        private TMP_Text _dossierSubText;
+        private TMP_Text _dossierBodyText;
+        private TMP_Text _dossierQuoteText;
+        private int _hoveredDossierSeat = -1;
+        private int _displayedDossierSeat = -1;
+        private float _dossierAlpha;
         private int _activeTurnSeat = -1;
-        private bool _isSelectingPlayerTarget;
-        private bool _isTargetSelectionDoubtStyle;
-        private readonly bool[] _selectableSeats = new bool[4];
+
+        // 仅当技能允许选择“自己”（如共犯转移怀疑牌给自己）时短暂出现的底部兜底按钮
+        private GameObject _selfSelectBtnRoot;
 
         private TMP_Text _speedBtnLabel;
         private TMP_Text _demoBtnLabel;
@@ -97,26 +103,21 @@ namespace ColdHer.UI
                 _serumFillImage.color = new Color(baseCol.r * pulse, baseCol.g * pulse, baseCol.b * pulse, baseCol.a);
             }
 
-            // 当前行动席位的学生证铭牌轻柔放大高亮；进入选人/怀疑模式时目标铭牌按金/红脉动高亮并可直接点击
-            for (int p = 0; p < 4; p++)
+            // 平滑淡入淡出并跟随悬停 3D 人物锚定「人物档案」卡（绝不遮挡人物面部）
+            if (_studentDossierRoot != null && _studentDossierGroup != null)
             {
-                if (_seatBadgeRects[p] == null) continue;
-                bool isTargetCandidate = _isSelectingPlayerTarget && _selectableSeats[p];
-                float targetScale = isTargetCandidate
-                    ? 1.06f + Mathf.Sin(Time.time * 5.0f + p) * 0.025f
-                    : (p == _activeTurnSeat ? 1.055f : 1.0f);
-                Vector3 desired = Vector3.one * targetScale;
-                if ((_seatBadgeRects[p].localScale - desired).sqrMagnitude > 0.00001f)
-                {
-                    _seatBadgeRects[p].localScale = Vector3.Lerp(_seatBadgeRects[p].localScale, desired, Time.deltaTime * 10f);
-                }
+                float targetAlpha = _hoveredDossierSeat >= 1 ? 1f : 0f;
+                _dossierAlpha = Mathf.MoveTowards(_dossierAlpha, targetAlpha, Time.deltaTime * 8.5f);
+                _studentDossierGroup.alpha = _dossierAlpha;
 
-                if (isTargetCandidate && _seatBadges[p] != null)
+                if (_dossierAlpha <= 0.005f)
                 {
-                    float glow = 0.85f + Mathf.Sin(Time.time * 5.0f + p) * 0.15f;
-                    _seatBadges[p].color = _isTargetSelectionDoubtStyle
-                        ? new Color(1.22f * glow, 0.72f * glow, 0.70f * glow, 0.99f)
-                        : new Color(1.22f * glow, 1.08f * glow, 0.72f * glow, 0.99f);
+                    if (_studentDossierRoot.activeSelf) _studentDossierRoot.SetActive(false);
+                }
+                else
+                {
+                    if (!_studentDossierRoot.activeSelf) _studentDossierRoot.SetActive(true);
+                    UpdateStudentDossierPosition(_displayedDossierSeat, _dossierAlpha);
                 }
             }
         }
@@ -247,57 +248,17 @@ namespace ColdHer.UI
             var menuBtn = UIStyleHelper.CreatePillButton("MenuBtn", toolRow, "主菜单", 15f, UIStyleHelper.ButtonAccentWine, () => _director?.ReturnToMainMenu(), useBrassStyle: false);
             menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(80f, 38f);
 
-            // 2. 四席「圣莉莉旧校舍学生证」复古铭牌（零重叠、行动中自动微放大并亮起红蜡封章）
-            Vector2[] seatPos =
-            {
-                new Vector2(0.50f, 0.032f),  // 0: 你（底部横向学生证条）
-                new Vector2(0.095f, 0.805f), // 1: 林浅（左上方，彻底避开平视视角林浅脸部）
-                new Vector2(0.355f, 0.858f), // 2: 苏砚（顶左旁，彻底避开苏砚本人脸部与刘海）
-                new Vector2(0.905f, 0.805f)  // 3: 夏弥（右上方，彻底避开平视视角夏弥脸部）
-            };
-            Vector2[] seatSizes =
-            {
-                new Vector2(396f, 40f),
-                new Vector2(188f, 66f),
-                new Vector2(278f, 42f),
-                new Vector2(188f, 66f)
-            };
+            // 2. 移除不搭的常驻名牌，改为「鼠标悬停 3D 人物浮现的人物档案卡」+ 共犯选自己时的临时底部胶囊
+            BuildStudentDossierCard();
 
-            for (int p = 0; p < 4; p++)
-            {
-                bool isHorizontal = (p == 0 || p == 2);
-                var badge = UIStyleHelper.CreateStudentIdBadge($"SeatBadge_{p}", transform, 0.95f);
-                badge.raycastTarget = false;
-
-                var rt = badge.rectTransform;
-                rt.anchorMin = seatPos[p];
-                rt.anchorMax = seatPos[p];
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = seatSizes[p];
-                _seatBadges[p] = badge;
-                _seatBadgeRects[p] = rt;
-
-                int seatIdx = p;
-                var btn = rt.gameObject.AddComponent<Button>();
-                btn.targetGraphic = badge;
-                btn.interactable = false;
-                btn.onClick.AddListener(() => _director?.OnHumanClickSeatBadge(seatIdx));
-                _seatButtons[p] = btn;
-
-                var activeSeal = UIStyleHelper.CreateIcon("ActiveWaxSeal", rt, "ui_wax_seal");
-                activeSeal.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-                activeSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                activeSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                activeSeal.rectTransform.anchoredPosition = new Vector2(18f, 0f);
-                activeSeal.rectTransform.sizeDelta = isHorizontal ? new Vector2(24f, 24f) : new Vector2(26f, 26f);
-                _seatActiveSeals[p] = activeSeal;
-
-                _seatStatusTexts[p] = UIStyleHelper.CreateText("Txt", rt, "", isHorizontal ? 16f : 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
-                _seatStatusTexts[p].rectTransform.anchorMin = Vector2.zero;
-                _seatStatusTexts[p].rectTransform.anchorMax = Vector2.one;
-                _seatStatusTexts[p].rectTransform.offsetMin = new Vector2(34f, 4f);
-                _seatStatusTexts[p].rectTransform.offsetMax = new Vector2(-12f, -4f);
-            }
+            var selfBtn = UIStyleHelper.CreatePillButton("SelectSelfTargetBtn", transform, "选择自己（移至我面前）", 17f, new Color(0.46f, 0.34f, 0.14f, 0.96f), () => _director?.OnHumanClickSeatBadge(0), useBrassStyle: false);
+            var selfRt = selfBtn.GetComponent<RectTransform>();
+            selfRt.anchorMin = new Vector2(0.5f, 0.055f);
+            selfRt.anchorMax = new Vector2(0.5f, 0.055f);
+            selfRt.pivot = new Vector2(0.5f, 0.5f);
+            selfRt.sizeDelta = new Vector2(276f, 44f);
+            _selfSelectBtnRoot = selfBtn.gameObject;
+            _selfSelectBtnRoot.SetActive(false);
 
             // 3. 选牌后的「三枚主题复古印章行动坞」（眼眸 / 药瓶 / 血手掌，悬停联动 3D 桌面区域光圈！）
             var actionPanel = UIStyleHelper.CreateSmokedPanel("ActionChoiceBar", transform, 0.97f);
@@ -411,11 +372,11 @@ namespace ColdHer.UI
             _skillBannerRoot = banner.gameObject;
             _skillBannerRoot.SetActive(false);
 
-            // 6. 轻量暗铜悬浮引导条（位于苏砚铭牌下方，互不打架）
+            // 6. 轻量暗铜悬浮引导条（居于针筒下方，干净留白不遮挡苏砚）
             var toast = UIStyleHelper.CreateBrassPill("ToastBar", transform, 0.95f);
             var trt = toast.rectTransform;
-            trt.anchorMin = new Vector2(0.5f, 0.790f);
-            trt.anchorMax = new Vector2(0.5f, 0.790f);
+            trt.anchorMin = new Vector2(0.5f, 0.835f);
+            trt.anchorMax = new Vector2(0.5f, 0.835f);
             trt.pivot = new Vector2(0.5f, 0.5f);
             trt.sizeDelta = new Vector2(568f, 38f);
             toast.raycastTarget = false;
@@ -509,6 +470,204 @@ namespace ColdHer.UI
             _quickRulesOverlay.SetActive(false);
         }
 
+        private void BuildStudentDossierCard()
+        {
+            var panel = UIStyleHelper.CreateSmokedPanel("StudentDossierCard", transform, 0.94f);
+            panel.raycastTarget = false;
+
+            _studentDossierRoot = panel.gameObject;
+            _studentDossierRect = panel.rectTransform;
+            _studentDossierRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _studentDossierRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _studentDossierRect.pivot = new Vector2(0.5f, 0.5f);
+            _studentDossierRect.sizeDelta = new Vector2(352f, 224f);
+
+            _studentDossierGroup = _studentDossierRoot.AddComponent<CanvasGroup>();
+            _studentDossierGroup.alpha = 0f;
+            _studentDossierGroup.blocksRaycasts = false;
+            _studentDossierGroup.interactable = false;
+
+            // 左侧细长角色主题色条
+            _dossierAccentBar = UIStyleHelper.CreatePanel("AccentBar", _studentDossierRect, UIStyleHelper.AccentGold, addOutline: false);
+            _dossierAccentBar.raycastTarget = false;
+            _dossierAccentBar.rectTransform.anchorMin = new Vector2(0f, 0.08f);
+            _dossierAccentBar.rectTransform.anchorMax = new Vector2(0f, 0.92f);
+            _dossierAccentBar.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _dossierAccentBar.rectTransform.anchoredPosition = new Vector2(12f, 0f);
+            _dossierAccentBar.rectTransform.sizeDelta = new Vector2(4f, 0f);
+
+            // 右上角精致火漆小印
+            var seal = UIStyleHelper.CreateIcon("DossierSeal", _studentDossierRect, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-14f, -12f);
+            seal.rectTransform.sizeDelta = new Vector2(34f, 34f);
+            seal.color = new Color(1f, 1f, 1f, 0.84f);
+
+            // 姓名 + 档案编号与性格流派标签
+            _dossierNameText = UIStyleHelper.CreateText("DossierName", _studentDossierRect, "", 22f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
+            _dossierNameText.enableWordWrapping = false;
+            _dossierNameText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            _dossierNameText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dossierNameText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _dossierNameText.rectTransform.offsetMin = new Vector2(26f, -44f);
+            _dossierNameText.rectTransform.offsetMax = new Vector2(-52f, -12f);
+
+            // 旧校舍身份副标题
+            _dossierSubText = UIStyleHelper.CreateText("DossierSub", _studentDossierRect, "", 13f, UIStyleHelper.AccentGold, TextAlignmentOptions.Left, bold: false, useSerif: true);
+            _dossierSubText.enableWordWrapping = false;
+            _dossierSubText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            _dossierSubText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dossierSubText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _dossierSubText.rectTransform.offsetMin = new Vector2(26f, -66f);
+            _dossierSubText.rectTransform.offsetMax = new Vector2(-52f, -44f);
+
+            // 暗金细分割线
+            var div = UIStyleHelper.CreateGoldDivider("DossierDivider", _studentDossierRect, 0.65f);
+            div.rectTransform.anchorMin = new Vector2(0f, 1f);
+            div.rectTransform.anchorMax = new Vector2(1f, 1f);
+            div.rectTransform.pivot = new Vector2(0.5f, 1f);
+            div.rectTransform.offsetMin = new Vector2(24f, -74f);
+            div.rectTransform.offsetMax = new Vector2(-18f, -71f);
+
+            // 人物档案正文（性格侧写、牌桌倾向与细微特征——绝不堆砌桌面可见的手牌/怀疑计数）
+            _dossierBodyText = UIStyleHelper.CreateText("DossierBody", _studentDossierRect, "", 13.6f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            _dossierBodyText.lineSpacing = 6f;
+            _dossierBodyText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _dossierBodyText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dossierBodyText.rectTransform.offsetMin = new Vector2(26f, 40f);
+            _dossierBodyText.rectTransform.offsetMax = new Vector2(-18f, -80f);
+
+            // 底部动态印象/近期话语（纯叙事，不含数字计数）
+            _dossierQuoteText = UIStyleHelper.CreateText("DossierQuote", _studentDossierRect, "", 12.6f, UIStyleHelper.TextMuted, TextAlignmentOptions.BottomLeft, useSerif: true);
+            _dossierQuoteText.enableWordWrapping = true;
+            _dossierQuoteText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _dossierQuoteText.rectTransform.anchorMax = new Vector2(1f, 0f);
+            _dossierQuoteText.rectTransform.pivot = new Vector2(0.5f, 0f);
+            _dossierQuoteText.rectTransform.offsetMin = new Vector2(26f, 12f);
+            _dossierQuoteText.rectTransform.offsetMax = new Vector2(-18f, 38f);
+
+            _studentDossierRoot.SetActive(false);
+        }
+
+        public void ShowStudentDossier(int seatId, string lastSpokenLine, bool isActiveTurn)
+        {
+            if (_studentDossierRoot == null || seatId < 1 || seatId > 3)
+            {
+                HideStudentDossier();
+                return;
+            }
+
+            _hoveredDossierSeat = seatId;
+            _displayedDossierSeat = seatId;
+
+            Color accent;
+            string nameLine;
+            string subLine;
+            string body;
+            string defaultWhisper;
+
+            if (seatId == 1)
+            {
+                accent = new Color(0.43f, 0.65f, 0.72f, 1f);
+                nameLine = "林浅   <size=13><color=#88BACB>档案 No.01 · 稳健调和派</color></size>";
+                subLine = "圣莉莉旧校舍 · 图书室常驻整理员";
+                body =
+                    "<color=#D9C193>性格侧写：</color>沉静克制，习惯逐条比对桌面公开线索。\n" +
+                    "<color=#D9C193>牌桌倾向：</color>优先稳固中央调和区，极少无凭据盲目怀疑。\n" +
+                    "<color=#D9C193>细微特征：</color>指尖常按在调查夹板边缘，神色越静越难看透。";
+                defaultWhisper = "◆ 正垂眸推演着桌面上的每一条线索…";
+            }
+            else if (seatId == 2)
+            {
+                accent = new Color(0.82f, 0.34f, 0.32f, 1f);
+                nameLine = "苏砚   <size=13><color=#E3817B>档案 No.02 · 激进怀疑派</color></size>";
+                subLine = "圣莉莉旧校舍 · 午夜巡查风纪骨干";
+                body =
+                    "<color=#D9C193>性格侧写：</color>锐利果决、压迫感极强，厌恶模棱两可的拖延。\n" +
+                    "<color=#D9C193>牌桌倾向：</color>热衷正面翻牌查验底细，果断向可疑之人施加怀疑。\n" +
+                    "<color=#D9C193>细微特征：</color>怀表与放大镜从不离身，目光总锁住神情犹疑者。";
+                defaultWhisper = "◆ 眼神犀利地扫视着牌桌上的细微破绽…";
+            }
+            else
+            {
+                accent = new Color(0.40f, 0.70f, 0.52f, 1f);
+                nameLine = "夏弥   <size=13><color=#84C99E>档案 No.03 · 狡猾搅局派</color></size>";
+                subLine = "圣莉莉旧校舍 · 保健室药剂值日生";
+                body =
+                    "<color=#D9C193>性格侧写：</color>笑意温软却难以捉摸，越是僵持混战越游刃有余。\n" +
+                    "<color=#D9C193>牌桌倾向：</color>频繁换牌搅乱全场记忆，极擅长伪装外星人反向设局。\n" +
+                    "<color=#D9C193>细微特征：</color>袖口带着淡淡药剂气味，出牌前总爱微偏过头轻笑。";
+                defaultWhisper = "◆ 唇角噙着若有若无的笑意，不知在盘算什么…";
+            }
+
+            if (_dossierAccentBar != null) _dossierAccentBar.color = accent;
+            if (_dossierNameText != null) _dossierNameText.text = nameLine;
+            if (_dossierSubText != null) _dossierSubText.text = subLine;
+            if (_dossierBodyText != null) _dossierBodyText.text = body;
+
+            if (_dossierQuoteText != null)
+            {
+                if (isActiveTurn)
+                {
+                    _dossierQuoteText.text = "<color=#E5C687>◆ 正在思索本回合出牌…</color>";
+                }
+                else if (!string.IsNullOrEmpty(lastSpokenLine))
+                {
+                    _dossierQuoteText.text = $"<color=#C7B99F>「{lastSpokenLine}」</color>";
+                }
+                else
+                {
+                    _dossierQuoteText.text = defaultWhisper;
+                }
+            }
+
+            if (!_studentDossierRoot.activeSelf) _studentDossierRoot.SetActive(true);
+            UpdateStudentDossierPosition(seatId, Mathf.Max(_dossierAlpha, 0.01f));
+        }
+
+        public void HideStudentDossier()
+        {
+            _hoveredDossierSeat = -1;
+        }
+
+        private void UpdateStudentDossierPosition(int seatId, float alpha)
+        {
+            if (_studentDossierRect == null || seatId < 1 || seatId > 3) return;
+            Camera cam = Camera.main;
+            var parentRect = transform as RectTransform;
+            if (cam == null || parentRect == null) return;
+
+            if (!SeatedStudentController.TryGetStudentHeadWorldPosition(seatId, out Vector3 headWorld)) return;
+            Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
+            if (screenPos.z <= 0.05f) return;
+
+            var canvas = GetComponentInParent<Canvas>();
+            Camera uiCam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) ? canvas.worldCamera : null;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt)) return;
+
+            // 锚定在人物内侧偏上（避开人物面容本身与顶部针筒）
+            Vector2 offset = seatId == 1
+                ? new Vector2(236f, 22f)   // 林浅右侧
+                : (seatId == 2
+                    ? new Vector2(244f, -18f) // 苏砚右侧
+                    : new Vector2(-236f, 22f)); // 夏弥左侧
+
+            float slideY = (1f - alpha) * -10f;
+            Vector2 targetPos = localPt + offset + new Vector2(0f, slideY);
+
+            Vector2 halfCanvas = parentRect.rect.size * 0.5f;
+            Vector2 halfCard = _studentDossierRect.sizeDelta * 0.5f;
+            const float padX = 24f;
+            const float padTop = 108f; // 留出顶部针筒与工具栏空间
+            const float padBottom = 24f;
+
+            targetPos.x = Mathf.Clamp(targetPos.x, -halfCanvas.x + halfCard.x + padX, halfCanvas.x - halfCard.x - padX);
+            targetPos.y = Mathf.Clamp(targetPos.y, -halfCanvas.y + halfCard.y + padBottom, halfCanvas.y - halfCard.y - padTop);
+            _studentDossierRect.anchoredPosition = targetPos;
+        }
+
         public void RefreshState(GameState state)
         {
             if (state == null) return;
@@ -542,41 +701,6 @@ namespace ColdHer.UI
             {
                 _targetSerumFill = Mathf.Clamp01((12f - remainingSteps) / 12f);
                 _preservationCounterText.text = $"距她醒来还剩 {remainingSteps} 步  ·  调和区 {presCount} 张 (目标 ≥ {state.PreservationThreshold} 点)";
-            }
-
-            for (int p = 0; p < GameState.PlayerCount; p++)
-            {
-                var seat = state.Players[p];
-                bool isTurn = _activeTurnSeat == p;
-
-                if (_seatActiveSeals[p] != null)
-                {
-                    _seatActiveSeals[p].color = isTurn ? Color.white : new Color(0.55f, 0.45f, 0.40f, 0.28f);
-                }
-                if (_seatBadges[p] != null)
-                {
-                    _seatBadges[p].color = isTurn
-                        ? new Color(1.10f, 1.04f, 0.94f, 0.99f)
-                        : new Color(0.92f, 0.90f, 0.87f, 0.86f);
-                }
-
-                string nameColor = isTurn ? "#E5C687" : "#F2E9D8";
-                string doubtStr = seat.DoubtCards.Count > 0
-                    ? $"<color=#E06C68>怀疑 {seat.DoubtCards.Count}</color>"
-                    : "怀疑 0";
-
-                if (p == 0)
-                {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>你</color></b>   <color=#BEB29E>手牌 {seat.Hand.Count}  ·  正面 {seat.FaceUpCards.Count}  ·</color>  {doubtStr}";
-                }
-                else if (p == 2)
-                {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>   <color=#BEB29E>手牌 {seat.Hand.Count} ·</color> {doubtStr}";
-                }
-                else
-                {
-                    _seatStatusTexts[p].text = $"<b><color={nameColor}>{seat.SeatName}</color></b>\n<size=14><color=#BEB29E>手牌 {seat.Hand.Count} ·</color> {doubtStr}</size>";
-                }
             }
         }
 
@@ -672,7 +796,7 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 怀疑选人模式便捷封装：激活 3 位对手学生证铭牌血红呼吸高亮。
+        /// 怀疑选人模式便捷封装（进入选人时自动收起悬停人物档案，保持画面清爽）。
         /// </summary>
         public void SetDoubtTargetSelectionMode(bool active)
         {
@@ -680,34 +804,20 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 统一选人模式（供风纪委员/大小姐/班长/共犯的 3D 人物点选及怀疑点选复用），
-        /// 同步点亮候选席位的学生证铭牌作为直观视觉联动与兜底点击入口（共犯转给自己时也可点击底部“你”铭牌）。
+        /// 统一选人模式（供风纪委员/大小姐/班长/共犯的 3D 人物点选及怀疑点选复用）；
+        /// 仅在候选人包含自己（Seat 0，如共犯转移怀疑牌给自己）时短暂显示底部「选择自己」按钮。
         /// </summary>
         public void SetPlayerTargetSelectionMode(bool active, IList<int> allowedSeats, bool isDoubtStyle)
         {
-            _isSelectingPlayerTarget = active;
-            _isTargetSelectionDoubtStyle = isDoubtStyle;
-
-            for (int p = 0; p < 4; p++)
+            if (active)
             {
-                bool allowed = active && allowedSeats != null && allowedSeats.Contains(p);
-                _selectableSeats[p] = allowed;
+                HideStudentDossier();
+            }
 
-                if (_seatBadges[p] != null)
-                {
-                    _seatBadges[p].raycastTarget = allowed;
-                    if (!allowed)
-                    {
-                        bool isTurn = _activeTurnSeat == p;
-                        _seatBadges[p].color = isTurn
-                            ? new Color(1.10f, 1.04f, 0.94f, 0.99f)
-                            : new Color(0.92f, 0.90f, 0.87f, 0.86f);
-                    }
-                }
-                if (_seatButtons[p] != null)
-                {
-                    _seatButtons[p].interactable = allowed;
-                }
+            if (_selfSelectBtnRoot != null)
+            {
+                bool showSelf = active && allowedSeats != null && allowedSeats.Contains(0);
+                _selfSelectBtnRoot.SetActive(showSelf);
             }
         }
     }

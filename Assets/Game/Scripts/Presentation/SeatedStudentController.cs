@@ -25,9 +25,9 @@ namespace ColdHer.Presentation
         [SerializeField] private bool startHoldingCards = false;
 
         [Header("坐姿与防裙摆穿模微调（Inspector 可实时微调）")]
-        [SerializeField] private float thighForwardDeg = 74f;
-        [SerializeField] private float thighSpreadDeg = 5f;
-        [SerializeField] private float kneeBendDeg = 76f;
+        [SerializeField] private float thighForwardDeg = 62f;
+        [SerializeField] private float thighSpreadDeg = 4f;
+        [SerializeField] private float kneeBendDeg = 64f;
         [SerializeField] private float baseTorsoLeanDeg = 1.6f;
 
         [Header("视线与微动作")]
@@ -49,21 +49,25 @@ namespace ColdHer.Presentation
         private bool _hasHips;
         private bool _seatHeightAdjusted;
 
-        // 裙摆骨骼缓存（防止落座屈腿时裙摆/围裙向上穿出桌面）
+        // 裙摆骨骼缓存（按层级深度与父骨骼归属精准整理，避免腿穿出裙面或裙摆顶穿桌沿）
         private struct SkirtBoneEntry
         {
             public Transform Tf;
             public Quaternion RestLocalRot;
             public int Kind; // 0=Front, 1=LeftSide, 2=RightSide, 3=Back
+            public int ChainDepth; // 0=裙链根骨, 1=中段, 2+=下摆
+            public bool IsUnderUpperLeg; // 是否挂在大腿骨骼下（已随大腿前倾）
         }
         private readonly List<SkirtBoneEntry> _skirtBones = new List<SkirtBoneEntry>();
 
-        // MToon 实例材质缓存（供悬停/点选轮廓高亮实时反馈）
+        // MToon 实例材质缓存（供悬停查看档案与选人轮廓高亮实时反馈）
         private readonly List<Material> _mtoonMaterials = new List<Material>();
         private StudentSelectTarget _selectTarget;
         private bool _isSelectionSelectable;
         private bool _isSelectionHovered;
+        private bool _isInspectHovered;
         private Color _selectionRimColor = new Color(0.95f, 0.78f, 0.36f, 1f);
+        private static readonly Color InspectHoverRimColor = new Color(0.88f, 0.78f, 0.56f, 1f);
 
         // 眨眼混合变形缓存
         private readonly List<(SkinnedMeshRenderer smr, int index)> _blinkTargets = new List<(SkinnedMeshRenderer, int)>();
@@ -217,11 +221,32 @@ namespace ColdHer.Presentation
             return false;
         }
 
+        public static bool TryGetStudentHeadWorldPosition(int targetSeatId, out Vector3 headWorldPos)
+        {
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st != null && st.seatId == targetSeatId)
+                {
+                    return st.TryGetHeadWorldPosition(out headWorldPos);
+                }
+            }
+            headWorldPos = Vector3.zero;
+            return false;
+        }
+
         public void SetSelectionHighlight(bool selectable, bool hovered, Color rimColor)
         {
             _isSelectionSelectable = selectable;
             _isSelectionHovered = hovered;
             _selectionRimColor = rimColor;
+            ApplyCurrentRimLighting();
+        }
+
+        public void SetInspectHover(bool hovered)
+        {
+            if (_isInspectHovered == hovered) return;
+            _isInspectHovered = hovered;
             ApplyCurrentRimLighting();
         }
 
@@ -324,6 +349,9 @@ namespace ColdHer.Presentation
         private void CacheSkirtBones()
         {
             _skirtBones.Clear();
+            _bones.TryGetValue(HumanBodyBones.LeftUpperLeg, out var leftUpperLeg);
+            _bones.TryGetValue(HumanBodyBones.RightUpperLeg, out var rightUpperLeg);
+
             var allTfs = GetComponentsInChildren<Transform>(includeInactive: true);
             for (int i = 0; i < allTfs.Length; i++)
             {
@@ -339,13 +367,28 @@ namespace ColdHer.Presentation
                 else if (low.Contains("_r_") || low.Contains("right")) kind = 2;
                 else kind = 0;
 
+                int depth = 0;
+                bool underUpperLeg = false;
+                Transform cur = tf.parent;
+                while (cur != null && cur != transform)
+                {
+                    if (IsSkirtBoneName(cur.name)) depth++;
+                    if (cur == leftUpperLeg || cur == rightUpperLeg) underUpperLeg = true;
+                    cur = cur.parent;
+                }
+
                 _skirtBones.Add(new SkirtBoneEntry
                 {
                     Tf = tf,
                     RestLocalRot = tf.localRotation,
-                    Kind = kind
+                    Kind = kind,
+                    ChainDepth = depth,
+                    IsUnderUpperLeg = underUpperLeg
                 });
             }
+
+            // 严格按父→子深度排序，确保子骨骼始终在父骨骼更新后再施加局部微调
+            _skirtBones.Sort((a, b) => a.ChainDepth.CompareTo(b.ChainDepth));
         }
 
         private void HarmonizeMToonForNocturnalRoom()
@@ -419,6 +462,13 @@ namespace ColdHer.Presentation
                 fresnel = 2.8f;
                 rimLift = 0.06f;
                 rimMix = 0.35f;
+            }
+            else if (_isInspectHovered)
+            {
+                targetRim = InspectHoverRimColor * 0.80f;
+                fresnel = 2.5f;
+                rimLift = 0.08f;
+                rimMix = 0.32f;
             }
 
             for (int i = 0; i < _mtoonMaterials.Count; i++)
@@ -631,15 +681,17 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.Chest, rUp, playTwist * 0.55f);
             RotateBoneWorld(HumanBodyBones.UpperChest, rRight, breath * 0.3f);
 
-            // 4. 双腿微向下倾自然落坐（远离桌底 apron），并主动整理裙摆骨骼向下垂贴膝盖杜绝穿模！
-            RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rRight, -thighForwardDeg);
+            // 4. 双腿自然斜下坐姿（兼容旧场景序列化值并限制在大腿安全倾角 ≤62° 内，让膝盖稳居桌沿之下）
+            float effThighFwd = Mathf.Clamp(thighForwardDeg, 45f, 62f);
+            float effKneeBend = Mathf.Clamp(kneeBendDeg, 48f, effThighFwd + 6f);
+            RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rRight, -effThighFwd);
             RotateBoneWorld(HumanBodyBones.LeftUpperLeg, rUp, -thighSpreadDeg);
-            RotateBoneWorld(HumanBodyBones.LeftLowerLeg, rRight, kneeBendDeg);
+            RotateBoneWorld(HumanBodyBones.LeftLowerLeg, rRight, effKneeBend);
             RotateBoneWorld(HumanBodyBones.LeftFoot, rRight, -6f);
 
-            RotateBoneWorld(HumanBodyBones.RightUpperLeg, rRight, -thighForwardDeg);
+            RotateBoneWorld(HumanBodyBones.RightUpperLeg, rRight, -effThighFwd);
             RotateBoneWorld(HumanBodyBones.RightUpperLeg, rUp, thighSpreadDeg);
-            RotateBoneWorld(HumanBodyBones.RightLowerLeg, rRight, kneeBendDeg);
+            RotateBoneWorld(HumanBodyBones.RightLowerLeg, rRight, effKneeBend);
             RotateBoneWorld(HumanBodyBones.RightFoot, rRight, -6f);
 
             PoseSkirtBonesCleanly(rRight, rFwd);
@@ -750,22 +802,55 @@ namespace ColdHer.Presentation
                 if (entry.Tf == null) continue;
                 entry.Tf.localRotation = entry.RestLocalRot;
 
-                // 前裙摆向下柔顺垂压覆盖膝盖（远低于 Y=0 桌面，彻底消除绿围裙/百褶裙穿出桌沿）
                 if (entry.Kind == 0)
                 {
-                    entry.Tf.rotation = Quaternion.AngleAxis(24f, rRight) * entry.Tf.rotation;
+                    // 前裙摆：挂在大腿骨骼下时已随大腿前倾，根骨微抬 -12° 腾出大腿覆面净空、杜绝大腿穿出裙面，
+                    // 仅在膝盖末节（depth>=2）顺势向下微垂 +18°，既不穿腿也不顶穿桌面！
+                    if (entry.IsUnderUpperLeg)
+                    {
+                        if (entry.ChainDepth == 0)
+                            entry.Tf.rotation = Quaternion.AngleAxis(-12f, rRight) * entry.Tf.rotation;
+                        else if (entry.ChainDepth >= 2)
+                            entry.Tf.rotation = Quaternion.AngleAxis(18f, rRight) * entry.Tf.rotation;
+                    }
+                    else
+                    {
+                        if (entry.ChainDepth == 0)
+                            entry.Tf.rotation = Quaternion.AngleAxis(-64f, rRight) * entry.Tf.rotation;
+                        else if (entry.ChainDepth >= 2)
+                            entry.Tf.rotation = Quaternion.AngleAxis(20f, rRight) * entry.Tf.rotation;
+                    }
                 }
-                else if (entry.Kind == 1)
+                else if (entry.Kind == 1 || entry.Kind == 2)
                 {
-                    entry.Tf.rotation = Quaternion.AngleAxis(-14f, rFwd) * entry.Tf.rotation;
-                }
-                else if (entry.Kind == 2)
-                {
-                    entry.Tf.rotation = Quaternion.AngleAxis(14f, rFwd) * entry.Tf.rotation;
+                    // 侧裙摆：如夏弥侧裙挂在 Hips 下，根骨需随大腿前摆 -46° 包裹坐姿大腿外侧（不再直垂露出大腿），
+                    // 且仅在根骨施加 6° 轻微外展，杜绝三节叠加 42° 向走道外翻。
+                    float sideSign = (entry.Kind == 1) ? -1f : 1f;
+                    if (!entry.IsUnderUpperLeg)
+                    {
+                        if (entry.ChainDepth == 0)
+                        {
+                            entry.Tf.rotation = Quaternion.AngleAxis(-46f, rRight) * entry.Tf.rotation;
+                            entry.Tf.rotation = Quaternion.AngleAxis(sideSign * 6f, rFwd) * entry.Tf.rotation;
+                        }
+                        else if (entry.ChainDepth >= 2)
+                        {
+                            entry.Tf.rotation = Quaternion.AngleAxis(14f, rRight) * entry.Tf.rotation;
+                        }
+                    }
+                    else if (entry.ChainDepth == 0)
+                    {
+                        entry.Tf.rotation = Quaternion.AngleAxis(4f, rRight) * entry.Tf.rotation;
+                        entry.Tf.rotation = Quaternion.AngleAxis(sideSign * 6f, rFwd) * entry.Tf.rotation;
+                    }
                 }
                 else
                 {
-                    entry.Tf.rotation = Quaternion.AngleAxis(-12f, rRight) * entry.Tf.rotation;
+                    // 后裙摆：仅根骨微向后贴合椅面
+                    if (entry.ChainDepth == 0)
+                    {
+                        entry.Tf.rotation = Quaternion.AngleAxis(20f, rRight) * entry.Tf.rotation;
+                    }
                 }
             }
         }
@@ -848,7 +933,7 @@ namespace ColdHer.Presentation
         {
             if (!_bones.TryGetValue(HumanBodyBones.Head, out var headTf) || headTf == null) return;
 
-            Vector3 lookTarget = _isSelectionHovered
+            Vector3 lookTarget = (_isSelectionHovered || _isInspectHovered)
                 ? new Vector3(0f, 0.86f, -1.98f)
                 : (_isPlayingCard ? _playTargetWorldPos : GetFocusWorldPosition(_currentActiveSeat));
 
