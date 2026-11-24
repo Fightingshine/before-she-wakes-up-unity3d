@@ -4,13 +4,14 @@ param(
     [ValidateSet(2, 3, 4)] [int[]] $HumanCounts = @(2, 3, 4),
     [switch] $Score,
     [switch] $ReplaceDisconnected,
-    [switch] $Timeout
+    [switch] $Timeout,
+    [switch] $Permissions
 )
 
 $ErrorActionPreference = 'Stop'
-if (($Score -and ($ReplaceDisconnected -or $Timeout)) -or ($ReplaceDisconnected -and $Timeout)) { throw '一次只运行一个专项场景。' }
-if ($Timeout) {
-    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '一分钟超时场景固定为两名真人。' }
+if ((@($Score, $ReplaceDisconnected, $Timeout, $Permissions) | Where-Object { $_.IsPresent }).Count -gt 1) { throw '一次只运行一个专项场景。' }
+if ($Timeout -or $Permissions) {
+    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '超时或权限场景固定为两名真人。' }
     $HumanCounts = @(2)
 }
 if ($ReplaceDisconnected) {
@@ -29,6 +30,7 @@ function Start-SmokePlayer([string] $role, [string] $nickname, [string] $runDire
     if ($Score) { $arguments += ' --coldher-lan-smoke-score' }
     if ($ReplaceDisconnected) { $arguments += ' --coldher-lan-smoke-replace' }
     if ($Timeout) { $arguments += ' --coldher-lan-smoke-timeout' }
+    if ($Permissions) { $arguments += ' --coldher-lan-smoke-permissions' }
     $process = Start-Process -FilePath $player -ArgumentList $arguments -WindowStyle Hidden -PassThru
     [pscustomobject]@{ Process = $process; Log = $log; Nickname = $nickname }
 }
@@ -49,7 +51,7 @@ foreach ($count in $HumanCounts) {
             if ($nickname -eq 'departing-player') { $departing = $entry }
         }
 
-        $seconds = if ($Score) { 285 } else { 185 }
+        $seconds = if ($Score) { 285 } elseif ($Permissions) { 45 } else { 185 }
         $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
         do {
             $remaining = 0
@@ -72,6 +74,18 @@ foreach ($count in $HumanCounts) {
         } while ($remaining -gt 0 -and [DateTime]::UtcNow -lt $deadline)
         if ($remaining -gt 0) { throw "等待 $count 真人席位的对战验收超时。" }
         if ($ReplaceDisconnected -and $null -eq $replacement) { throw '掉线后没有完成第一局并接纳新客机。' }
+
+        if ($Permissions) {
+            $hostLog = @(Get-Content -LiteralPath $players[0].Log)
+            $guestLog = @(Get-Content -LiteralPath $players[1].Log)
+            if ('LAN_SMOKE_PERMISSION_KICK' -notin $hostLog -or 'LAN_SMOKE_PERMISSION_BAN' -notin $hostLog -or
+                'LAN_SMOKE_PERMISSION_REJECTED' -notin $guestLog -or 'LAN_SMOKE_PERMISSION_RECREATED' -notin $guestLog -or
+                -not ($hostLog -match '^LAN_SMOKE_OK host ') -or -not ($guestLog -match '^LAN_SMOKE_OK guest ')) {
+                throw '缺少踢出、拉黑拒绝或重建房的实测记录。'
+            }
+            Write-Output '权限验证通过：未勾选允许改名重进，勾选拉黑仅当前房拒绝，重建后相同身份加入成功。'
+            continue
+        }
 
         $reference = $null
         $takeover = $null

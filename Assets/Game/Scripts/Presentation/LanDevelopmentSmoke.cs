@@ -14,7 +14,7 @@ using UnityEngine.UI;
 namespace ColdHer.Presentation
 {
     /// <summary>仅用于开发构建的多人冒烟入口，正常运行没有自动操作。</summary>
-    internal sealed class LanDevelopmentSmoke : MonoBehaviour
+    internal sealed partial class LanDevelopmentSmoke : MonoBehaviour
     {
         private const int SmokeScoreTarget = 3;
         private const string DepartingPlayer = "departing-player";
@@ -70,6 +70,7 @@ namespace ColdHer.Presentation
             t._scoreMode = Array.IndexOf(args, "--coldher-lan-smoke-score") >= 0;
             t._replacementRun = Array.IndexOf(args, "--coldher-lan-smoke-replace") >= 0;
             t._waitForTimeout = Array.IndexOf(args, "--coldher-lan-smoke-timeout") >= 0 && t._role == "guest";
+            t._checkPermissions = Array.IndexOf(args, "--coldher-lan-smoke-permissions") >= 0;
             t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
                 : t._role == "host" ? "验收房主" : "验收客机";
             if (t.IsReplacement) t._rounds = 1;
@@ -105,6 +106,11 @@ namespace ColdHer.Presentation
                 }
                 return;
             }
+            if (_checkPermissions)
+            {
+                UpdatePermissions();
+                return;
+            }
             if (!_session.HasRoom)
             {
                 if (Finished && _role == "guest" && _session.Status.Contains("房主已离线"))
@@ -116,12 +122,7 @@ namespace ColdHer.Presentation
                     return;
                 }
                 if (_role == "host") { Finish(false, _session.Status); return; }
-                if (_session.IsJoining) return;
-                var panel = FindObjectOfType<LanRoomPanel>();
-                var join = panel == null ? null : panel.GetComponentsInChildren<Button>().FirstOrDefault(button =>
-                    button.name == "加入" && button.interactable && button.transform.parent.GetComponentsInChildren<TMP_Text>()
-                        .Any(label => label.name == "Label" && label.text.StartsWith(_tag + " · ", StringComparison.Ordinal)));
-                if (join != null) join.onClick.Invoke();
+                ClickDiscoveredRoom(FindObjectOfType<LanRoomPanel>(), _tag);
                 return;
             }
             if (IsReplacement && !_verifiedReplacementJoin && !VerifyReplacementJoin()) return;
@@ -210,6 +211,15 @@ namespace ColdHer.Presentation
                 ?? decision.Options.FirstOrDefault(candidate => candidate.ActionType == (int)PlayActionType.FaceUpSkill)
                 ?? decision.Options.FirstOrDefault();
             if (option == null || !_session.SubmitChoice(option.OptionId)) Finish(false, "合法选择未提交");
+        }
+
+        private void ClickDiscoveredRoom(LanRoomPanel panel, string roomName)
+        {
+            if (_session.IsJoining || panel == null) return;
+            var join = panel.GetComponentsInChildren<Button>().FirstOrDefault(button =>
+                button.name == "加入" && button.interactable && button.transform.parent.GetComponentsInChildren<TMP_Text>()
+                    .Any(label => label.name == "Label" && label.text.StartsWith(roomName + " · ", StringComparison.Ordinal)));
+            join?.onClick.Invoke();
         }
 
         private bool HoldFirstTurnForTimeout(LanDecision decision)
