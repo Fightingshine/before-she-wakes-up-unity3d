@@ -777,15 +777,15 @@ namespace ColdHer.Presentation
         /// </summary>
         private void PoseHandsPinchFingers(float pickW, float reachW, float tapW)
         {
-            // 左手：轻柔贴合牌背底缘（低曲度微弯避免指尖回插穿透牌面）
+            // 左手：轻柔贴合牌背底缘，大拇指经精确欧拉角 (+X 50° / -Y 32° / +Z 16°) 完全内扣弯曲到牌后按住牌面内侧
             float lh = _holdHandBlend;
             PoseThumb(
                 HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
-                yOp: Mathf.Lerp(12f, 22f, lh),
-                zCurl: Mathf.Lerp(8f, 26f, lh),
-                xPitch: Mathf.Lerp(-4f, -12f, lh),
-                interDeg: Mathf.Lerp(8f, 16f, lh),
-                distDeg: Mathf.Lerp(6f, 12f, lh),
+                xBendIntoPalm: Mathf.Lerp(14f, 50f, lh),
+                yFoldAcross: Mathf.Lerp(10f, 32f, lh),
+                zCurl: Mathf.Lerp(6f, 16f, lh),
+                interDeg: Mathf.Lerp(8f, 22f, lh),
+                distDeg: Mathf.Lerp(6f, 16f, lh),
                 isLeft: true);
 
             CurlFinger(HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
@@ -797,15 +797,15 @@ namespace ColdHer.Presentation
             CurlFinger(HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
                 Mathf.Lerp(28f, 42f, lh), Mathf.Lerp(28f, 36f, lh), Mathf.Lerp(16f, 20f, lh), isLeft: true);
 
-            // 右手：平时自然放松；抽牌与送牌时轻捏单张牌，落桌轻压后逐渐松开
+            // 右手：平时自然放松；抽牌与送牌时大拇指与食中指对捏单张牌，落桌轻压后逐渐松开
             float pinchW = Mathf.Clamp01(Mathf.Max(pickW, reachW * (1f - tapW * 0.70f)));
             PoseThumb(
                 HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
-                yOp: Mathf.Lerp(12f, 28f, pinchW),
-                zCurl: Mathf.Lerp(8f, 24f, pinchW),
-                xPitch: Mathf.Lerp(-4f, -14f, pinchW),
-                interDeg: Mathf.Lerp(8f, 18f, pinchW),
-                distDeg: Mathf.Lerp(6f, 14f, pinchW),
+                xBendIntoPalm: Mathf.Lerp(14f, 52f, pinchW),
+                yFoldAcross: Mathf.Lerp(10f, 34f, pinchW),
+                zCurl: Mathf.Lerp(6f, 18f, pinchW),
+                interDeg: Mathf.Lerp(8f, 24f, pinchW),
+                distDeg: Mathf.Lerp(6f, 18f, pinchW),
                 isLeft: false);
 
             CurlFinger(HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
@@ -826,12 +826,14 @@ namespace ColdHer.Presentation
             ApplyLocalEulerOffset(dist, new Vector3(0f, 0f, sign * dDeg));
         }
 
-        private void PoseThumb(HumanBodyBones prox, HumanBodyBones inter, HumanBodyBones dist, float yOp, float zCurl, float xPitch, float interDeg, float distDeg, bool isLeft)
+        private void PoseThumb(HumanBodyBones prox, HumanBodyBones inter, HumanBodyBones dist, float xBendIntoPalm, float yFoldAcross, float zCurl, float interDeg, float distDeg, bool isLeft)
         {
-            float sign = isLeft ? 1f : -1f;
-            ApplyLocalEulerOffset(prox, new Vector3(xPitch, sign * yOp, sign * zCurl));
-            ApplyLocalEulerOffset(inter, new Vector3(0f, sign * interDeg * 0.55f, sign * interDeg * 0.65f));
-            ApplyLocalEulerOffset(dist, new Vector3(0f, sign * distDeg * 0.45f, sign * distDeg * 0.70f));
+            // Unity 左手系验证：+X 弯向掌心(-Y/牌后)，左手 -Y / 右手 +Y 向食指方向内收，消除大拇指外翘
+            float ySign = isLeft ? -1f : 1f;
+            float zSign = isLeft ? 1f : -1f;
+            ApplyLocalEulerOffset(prox, new Vector3(xBendIntoPalm, ySign * yFoldAcross, zSign * zCurl));
+            ApplyLocalEulerOffset(inter, new Vector3(interDeg * 0.72f, ySign * interDeg * 0.35f, zSign * interDeg * 0.45f));
+            ApplyLocalEulerOffset(dist, new Vector3(distDeg * 0.65f, 0f, zSign * distDeg * 0.50f));
         }
 
         private void ApplyLocalEulerOffset(HumanBodyBones bone, Vector3 localEuler)
