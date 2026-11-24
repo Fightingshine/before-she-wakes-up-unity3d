@@ -17,8 +17,9 @@ namespace ColdHer.Presentation
         [Header("席位配置（1=林浅左 / 2=苏砚顶 / 3=夏弥右）")]
         [SerializeField] private int seatId = 1;
         [SerializeField] private float personalityPhaseOffset = 0f;
-        [SerializeField] private float chairSeatSurfaceY = -0.364f;
-        [SerializeField] private float hipsToSeatPadding = 0.088f;
+        [SerializeField] private float chairSeatSurfaceY = -0.311f;
+        [SerializeField] private float hipsToSeatPadding = 0.095f;
+        [SerializeField] private bool startHoldingCards = false;
 
         [Header("坐姿与持牌微调（Inspector 可实时微调）")]
         [SerializeField] private float thighForwardDeg = 86f;
@@ -57,19 +58,22 @@ namespace ColdHer.Presentation
         private float _currentHeadYaw;
         private float _currentHeadPitch = 14f;
         private float _currentTurnLean;
-        private bool _isHoldingHandCards = true;
-        private float _holdHandBlend = 1f;
+        private bool _isHoldingHandCards = false;
+        private float _holdHandBlend = 0f;
 
         private bool _isPlayingCard;
         private float _playGestureElapsed;
         private float _playGestureDuration = 0.92f;
         private Vector3 _playTargetWorldPos;
 
-        public void ConfigureSeat(int seatIndex, float seatSurfaceY, float phaseOffset)
+        public void ConfigureSeat(int seatIndex, float seatSurfaceY, float phaseOffset, bool holdCardsOnStart = false)
         {
             seatId = seatIndex;
             chairSeatSurfaceY = seatSurfaceY;
             personalityPhaseOffset = phaseOffset;
+            startHoldingCards = holdCardsOnStart;
+            _isHoldingHandCards = holdCardsOnStart;
+            _holdHandBlend = holdCardsOnStart ? 1f : 0f;
         }
 
         public static void BroadcastActiveSeat(int activeSeatId)
@@ -147,9 +151,9 @@ namespace ColdHer.Presentation
                     basePos = new Vector3(tf.position.x, 0.14f, tf.position.z);
                 }
 
-                // 位于角色胸前略偏左手侧（-right * 0.14m）且高出桌面（y >= 0.18m），不挡下巴嘴部也绝不触碰桌面
-                anchorWorldPos = basePos + tf.forward * 0.27f - tf.right * 0.13f;
-                anchorWorldPos.y = Mathf.Max(0.185f, basePos.y + 0.09f);
+                // 压低至胸口偏左手侧（+forward 0.30m / -right 0.16m / Y ≈ 0.135m），远低于下巴与衣领，彻底杜绝牌扇糊脸！
+                anchorWorldPos = basePos + tf.forward * 0.30f - tf.right * 0.16f;
+                anchorWorldPos.y = 0.135f;
                 facingYawDeg = tf.eulerAngles.y;
                 return true;
             }
@@ -171,6 +175,8 @@ namespace ColdHer.Presentation
 
         private void Start()
         {
+            _isHoldingHandCards = startHoldingCards;
+            _holdHandBlend = startHoldingCards ? 1f : 0f;
             DisableConflictingVrmLookAt();
             CacheHumanoidBones();
             CacheBlinkBlendShapes();
@@ -445,14 +451,14 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.RightLowerLeg, rRight, kneeBendDeg);
             RotateBoneWorld(HumanBodyBones.RightFoot, rRight, -6f);
 
-            // 5. 左臂：持牌时在胸前微侧自然托起手牌扇，终局空手时平滑垂放休息
-            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.5f;
-            float lShYaw = Mathf.Lerp(0f, 6f, _holdHandBlend);
-            float lUpDrop = Mathf.Lerp(72f, 52f, _holdHandBlend);
-            float lUpFwd = Mathf.Lerp(-14f, -38f + holdBreath * 0.5f, _holdHandBlend);
-            float lUpYaw = Mathf.Lerp(14f, 24f, _holdHandBlend);
-            float lLowBend = Mathf.Lerp(-38f, -76f + holdBreath, _holdHandBlend);
-            float lLowYaw = Mathf.Lerp(26f, 44f, _holdHandBlend);
+            // 5. 左臂：封面/空手时自然垂落膝前绝不举手；对局持牌时低姿托举胸前偏左的小牌扇，绝不遮挡面部
+            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.2f;
+            float lShYaw = Mathf.Lerp(0f, 5f, _holdHandBlend);
+            float lUpDrop = Mathf.Lerp(74f, 61f, _holdHandBlend);
+            float lUpFwd = Mathf.Lerp(-12f, -28f + holdBreath * 0.4f, _holdHandBlend);
+            float lUpYaw = Mathf.Lerp(10f, 20f, _holdHandBlend);
+            float lLowBend = Mathf.Lerp(-32f, -58f + holdBreath, _holdHandBlend);
+            float lLowYaw = Mathf.Lerp(20f, 36f, _holdHandBlend);
 
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 6f);
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rUp, lShYaw);
@@ -461,15 +467,15 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, lUpYaw);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, lLowBend);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, lLowYaw);
-            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -14f, _holdHandBlend));
-            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 12f, _holdHandBlend));
+            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -10f, _holdHandBlend));
+            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 10f, _holdHandBlend));
 
-            // 6. 右臂：平时微抬待命；出牌时流畅执行 抽牌(pickW) → 伸臂落牌(reachW) → 轻压(tapW) → 收回
-            float rIdleDrop = -64f;
-            float rIdleFwd = -22f;
-            float rIdleYaw = -18f;
-            float rIdleElbowBend = -52f;
-            float rIdleElbowYaw = -30f;
+            // 6. 右臂：封面/平时安静自然垂放膝上；出牌时流畅执行 抽牌(pickW) → 伸臂落牌(reachW) → 轻压(tapW) → 收回
+            float rIdleDrop = Mathf.Lerp(-74f, -68f, _holdHandBlend);
+            float rIdleFwd = Mathf.Lerp(-12f, -18f, _holdHandBlend);
+            float rIdleYaw = Mathf.Lerp(-10f, -14f, _holdHandBlend);
+            float rIdleElbowBend = Mathf.Lerp(-32f, -44f, _holdHandBlend);
+            float rIdleElbowYaw = Mathf.Lerp(-20f, -26f, _holdHandBlend);
 
             float rDrop = rIdleDrop;
             float rFwdDeg = rIdleFwd;
@@ -556,10 +562,10 @@ namespace ColdHer.Presentation
 
             switch (activeSeat)
             {
-                case 0: return new Vector3(0f, 0.72f, -1.85f);    // 玩家落座平视眼神直视交汇
-                case 1: return new Vector3(-1.58f, 0.42f, 0.20f); // 林浅席
-                case 2: return new Vector3(0.02f, 0.42f, 1.15f);  // 苏砚席
-                case 3: return new Vector3(1.58f, 0.42f, 0.20f);  // 夏弥席
+                case 0: return new Vector3(0f, 0.84f, -1.96f);    // 玩家落座平视眼神直视交汇
+                case 1: return new Vector3(-1.66f, 0.54f, 0.22f); // 林浅席
+                case 2: return new Vector3(0.02f, 0.54f, 1.24f);  // 苏砚席
+                case 3: return new Vector3(1.66f, 0.54f, 0.22f);  // 夏弥席
                 default: return new Vector3(0f, 0.08f, 0.05f);
             }
         }

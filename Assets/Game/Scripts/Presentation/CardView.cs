@@ -190,7 +190,7 @@ namespace ColdHer.Presentation
             if (backBadgeText != null) backBadgeText.font = font;
         }
 
-        public void SnapTo(Vector3 position, Quaternion rotation, bool faceUp)
+        public void SnapTo(Vector3 position, Quaternion rotation, bool faceUp, float uniformScale = 1f)
         {
             if (_moveRoutine != null)
             {
@@ -204,6 +204,7 @@ namespace ColdHer.Presentation
             _isHovered = false;
             _isSelected = false;
             transform.SetPositionAndRotation(position, rotation);
+            transform.localScale = Vector3.one * uniformScale;
             RefreshHighlightVisual();
         }
 
@@ -213,7 +214,8 @@ namespace ColdHer.Presentation
             bool faceUp,
             float duration,
             float arcHeight,
-            AnimationCurve arcCurve)
+            AnimationCurve arcCurve,
+            float targetScale = 1f)
         {
             _isHovered = false;
             _isSelected = false;
@@ -222,6 +224,8 @@ namespace ColdHer.Presentation
 
             Vector3 startPos = transform.position;
             Quaternion startRot = transform.rotation;
+            Vector3 startScale = transform.localScale;
+            Vector3 endScale = Vector3.one * targetScale;
             _basePosition = targetPos;
             _baseRotation = targetRot;
             IsFaceUp = faceUp;
@@ -229,6 +233,7 @@ namespace ColdHer.Presentation
             if (duration <= 0.01f)
             {
                 transform.SetPositionAndRotation(targetPos, targetRot);
+                transform.localScale = endScale;
                 yield break;
             }
 
@@ -243,10 +248,12 @@ namespace ColdHer.Presentation
                 pos.y += arc * arcHeight;
                 transform.position = pos;
                 transform.rotation = Quaternion.Slerp(startRot, targetRot, smoothT);
+                transform.localScale = Vector3.Lerp(startScale, endScale, smoothT);
                 yield return null;
             }
 
             transform.SetPositionAndRotation(targetPos, targetRot);
+            transform.localScale = endScale;
         }
 
         public void SetHovered(bool hovered)

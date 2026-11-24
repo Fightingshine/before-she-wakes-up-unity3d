@@ -554,8 +554,9 @@ namespace ColdHer.Presentation
 
                     bool showFront = (p == 0);
                     slotLayout.GetCardTransform(CardZone.Hand, p, round, hand.Count, showFront, out var pos, out var rot);
+                    float targetScale = slotLayout.GetCardScale(CardZone.Hand, p, showFront);
                     AudioManager.EnsureInstance().PlayCardDeal();
-                    StartCoroutine(view.AnimateTo(pos, rot, showFront, dealDur, Config.MoveArcHeight * 0.7f, Config.MoveArcCurve));
+                    StartCoroutine(view.AnimateTo(pos, rot, showFront, dealDur, Config.MoveArcHeight * 0.7f, Config.MoveArcCurve, targetScale));
                     yield return new WaitForSeconds(0.06f / SpeedDivisor);
                 }
             }
@@ -628,11 +629,14 @@ namespace ColdHer.Presentation
                 view.CurrentZone = zone;
                 view.OwnerPlayerId = ownerId;
                 slotLayout.GetCardTransform(zone, ownerId, i, list.Count, faceUpOverride, out var targetPos, out var targetRot);
+                float targetScale = slotLayout.GetCardScale(zone, ownerId, faceUpOverride);
 
-                if ((view.transform.position - targetPos).sqrMagnitude > 0.0004f || view.IsFaceUp != faceUpOverride)
+                if ((view.transform.position - targetPos).sqrMagnitude > 0.0004f
+                    || view.IsFaceUp != faceUpOverride
+                    || Mathf.Abs(view.transform.localScale.x - targetScale) > 0.01f)
                 {
                     moved = true;
-                    StartCoroutine(view.AnimateTo(targetPos, targetRot, faceUpOverride, duration, Config.MoveArcHeight, Config.MoveArcCurve));
+                    StartCoroutine(view.AnimateTo(targetPos, targetRot, faceUpOverride, duration, Config.MoveArcHeight, Config.MoveArcCurve, targetScale));
                 }
             }
             return moved;
@@ -659,7 +663,8 @@ namespace ColdHer.Presentation
                 view.CurrentZone = zone;
                 view.OwnerPlayerId = ownerId;
                 slotLayout.GetCardTransform(zone, ownerId, i, list.Count, faceUp, out var pos, out var rot);
-                view.SnapTo(pos, rot, faceUp);
+                float targetScale = slotLayout.GetCardScale(zone, ownerId, faceUp);
+                view.SnapTo(pos, rot, faceUp, targetScale);
             }
         }
 
@@ -684,11 +689,12 @@ namespace ColdHer.Presentation
                 if (_cardViews.TryGetValue(c.InstanceId, out var view))
                 {
                     slotLayout.GetCardTransform(CardZone.Preservation, -1, i, Engine.State.PreservationZone.Count, true, out var pos, out var rot);
-                    if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                    float s = slotLayout.GetCardScale(CardZone.Preservation, -1, true);
+                    if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true, s);
                     else
                     {
                         AudioManager.EnsureInstance().PlayCardFlip();
-                        StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.14f, Config.MoveArcCurve));
+                        StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.14f, Config.MoveArcCurve, s));
                         yield return WaitSkippable(0.18f / SpeedDivisor);
                     }
                 }
@@ -703,11 +709,12 @@ namespace ColdHer.Presentation
                     if (_cardViews.TryGetValue(doubts[i].InstanceId, out var view))
                     {
                         slotLayout.GetCardTransform(CardZone.Doubt, p, i, doubts.Count, true, out var pos, out var rot);
-                        if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true);
+                        float s = slotLayout.GetCardScale(CardZone.Doubt, p, true);
+                        if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true, s);
                         else
                         {
                             AudioManager.EnsureInstance().PlayCardFlip();
-                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.12f, Config.MoveArcCurve));
+                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.12f, Config.MoveArcCurve, s));
                             yield return WaitSkippable(0.14f / SpeedDivisor);
                         }
                     }
@@ -723,17 +730,18 @@ namespace ColdHer.Presentation
                     if (_cardViews.TryGetValue(hand[i].InstanceId, out var view))
                     {
                         slotLayout.GetCardTransform(CardZone.Hand, p, i, hand.Count, true, out var pos, out var rot);
+                        float s = slotLayout.GetCardScale(CardZone.Hand, p, true);
                         SeatedStudentController.BroadcastHoldingCards(p, false);
                         if (_skipEndgameAnimRequested)
                         {
-                            view.SnapTo(pos, rot, true);
+                            view.SnapTo(pos, rot, true, s);
                         }
                         else
                         {
                             SeatedStudentController.TriggerPlayCardGesture(p, pos, 0.86f / SpeedDivisor);
                             yield return WaitSkippable(0.20f / SpeedDivisor);
                             AudioManager.EnsureInstance().PlayReveal();
-                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve));
+                            StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve, s));
                             yield return WaitSkippable(0.32f / SpeedDivisor);
                         }
                     }

@@ -19,8 +19,8 @@ namespace ColdHer.Presentation
         [SerializeField] private Transform peekCameraTransform;
 
         [Header("视角参数（Inspector 可调）")]
-        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.78f, -1.92f);
-        [SerializeField] private Vector3 normalCamEuler = new Vector3(18f, 0f, 0f);
+        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.88f, -2.02f);
+        [SerializeField] private Vector3 normalCamEuler = new Vector3(16f, 0f, 0f);
         [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.38f, -1.18f);
         [SerializeField] private Vector3 endgameCamEuler = new Vector3(46f, 0f, 0f);
         [SerializeField] private float cameraLerpSpeed = 2.4f;

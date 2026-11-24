@@ -623,7 +623,7 @@ namespace ColdHer.Editor
             string idleClipPath = AnimationsDir + "/Cam_NormalTable.anim";
             string endClipPath = AnimationsDir + "/Cam_EndgameFocus.anim";
 
-            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 0.78f, -1.92f), new Vector3(18f, 0f, 0f), 0.010f);
+            AnimationClip idleClip = CreateCameraClip(idleClipPath, new Vector3(0f, 0.88f, -2.02f), new Vector3(16f, 0f, 0f), 0.010f);
             AnimationClip endgameClip = CreateCameraClip(endClipPath, new Vector3(0f, 1.38f, -1.18f), new Vector3(46f, 0f, 0f), 0.008f);
 
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
@@ -825,15 +825,16 @@ namespace ColdHer.Editor
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.028f, 0.042f, 0.075f, 1f);
             cam.fieldOfView = 48f;
-            camGo.transform.position = new Vector3(-0.36f, 0.74f, -1.84f);
-            camGo.transform.LookAt(new Vector3(0.22f, 0.34f, 0.65f));
+            camGo.transform.position = new Vector3(-0.36f, 0.86f, -1.96f);
+            camGo.transform.LookAt(new Vector3(0.20f, 0.44f, 0.65f));
 
-            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true);
+            // 封面场景中人物安静垂手入座，绝不空举左手
+            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true, holdCardsOnStart: false);
             var envAtmo = new GameObject("AtmosphereController").AddComponent<TableAtmosphereController>();
             envAtmo.BindReferences(room.DeskLampLight, room.OilLampLight, null, null);
             envAtmo.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, null, allowTabPeek: false);
 
-            // 在桌面右侧错落摆放静态氛围展示牌（移除 CardView 运行时脚本，彻底消除归零抽搐与 Z-fighting）
+            // 在桌面右侧错落摆放静态氛围展示牌（同步缩至精致 0.78x 桌面卡尺寸）
             var cardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsDir + "/CardView.prefab");
             if (cardPrefab != null)
             {
@@ -855,6 +856,7 @@ namespace ColdHer.Editor
                     PrefabUtility.UnpackPrefabInstance(deco, PrefabUnpackMode.OutermostRoot, InteractionMode.AutomatedAction);
                     deco.name = $"MenuDecoCard_{i}";
                     deco.transform.SetPositionAndRotation(decoPos[i], Quaternion.Euler(decoRot[i]));
+                    deco.transform.localScale = Vector3.one * 0.78f;
 
                     // 纯静态装饰物：移除 CardView 与 BoxCollider，杜绝任何抽搐或射线干扰
                     var cv = deco.GetComponent<CardView>();
@@ -881,7 +883,7 @@ namespace ColdHer.Editor
 
             // 父级 CameraRig 承载 Animator（第一人称落座平视 NormalTable <-> 俯身结案 EndgameFocus），子级 Main Camera 支持按住 Tab 临时俯视全局牌桌
             GameObject camRig = new GameObject("CameraRig");
-            camRig.transform.SetPositionAndRotation(new Vector3(0f, 0.78f, -1.92f), Quaternion.Euler(18f, 0f, 0f));
+            camRig.transform.SetPositionAndRotation(new Vector3(0f, 0.88f, -2.02f), Quaternion.Euler(16f, 0f, 0f));
             var camAnim = camRig.AddComponent<Animator>();
             camAnim.runtimeAnimatorController = camController;
 
@@ -893,9 +895,9 @@ namespace ColdHer.Editor
             var cam = camGo.GetComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.028f, 0.042f, 0.075f, 1f);
-            cam.fieldOfView = 55f;
+            cam.fieldOfView = 54f;
 
-            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true);
+            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true, holdCardsOnStart: true);
 
             // 系统管理器根物体
             GameObject systems = new GameObject("TabletopSystems");

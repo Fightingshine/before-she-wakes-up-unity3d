@@ -41,7 +41,7 @@ namespace ColdHer.Editor
         private const float WinMinY = 0.12f;
         private const float WinMaxY = 2.38f;
 
-        public static RoomAtmosphereBindings BuildRoom(bool includePreservationMat)
+        public static RoomAtmosphereBindings BuildRoom(bool includePreservationMat, bool holdCardsOnStart = false)
         {
             EnsureRoomMaterialFolder();
             ConfigureRoomLightingGlobals();
@@ -59,7 +59,7 @@ namespace ColdHer.Editor
             BuildMoonlightWindowAndExterior(envRoot.transform, out bindings.WindowBranchPivot);
 
             // 4. Poly Haven CC0 写实家具、药剂标本瓶集群、柜顶暖烛与三席桌角微叙事小物
-            BuildFurnitureAndProps(envRoot.transform, out bindings.CabinetCandleLight);
+            BuildFurnitureAndProps(envRoot.transform, holdCardsOnStart, out bindings.CabinetCandleLight);
 
             // 5. 室内轻柔空气微尘（横跨台灯暖区与窗口冷月区）
             BuildFloatingDustParticles(envRoot.transform);
@@ -642,18 +642,18 @@ namespace ColdHer.Editor
 
         #region 4. CC0 写实家具、发光药剂标本瓶与三席桌角小物
 
-        private static void BuildFurnitureAndProps(Transform parent, out Light cabinetCandleLight)
+        private static void BuildFurnitureAndProps(Transform parent, bool holdCardsOnStart, out Light cabinetCandleLight)
         {
             GameObject propRoot = new GameObject("RoomFurnitureAndProps");
             propRoot.transform.SetParent(parent, false);
 
-            // --- A. 三把围桌复古木椅 + 三位落座校园 3D 同学（退开至舒适肘部与膝盖净空，彻底消除桌面穿模） ---
-            const float chairHeight = 0.95f;
-            const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.364m
+            // --- A. 三把围桌复古木椅 + 自适应放大比例的三位落座校园同学（匹配 2.68m 大木桌体量，舒展大气） ---
+            const float chairHeight = 1.06f;
+            const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.311m
 
-            Vector2 chair1Pos = new Vector2(-1.64f, 0.20f);
-            Vector2 chair2Pos = new Vector2(0.02f, 1.22f);
-            Vector2 chair3Pos = new Vector2(1.64f, 0.20f);
+            Vector2 chair1Pos = new Vector2(-1.72f, 0.22f);
+            Vector2 chair2Pos = new Vector2(0.02f, 1.28f);
+            Vector2 chair3Pos = new Vector2(1.72f, 0.22f);
 
             PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
                 targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 96f,
@@ -667,7 +667,7 @@ namespace ColdHer.Editor
                 targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -96f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
-            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f);
+            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f, holdCardsOnStart);
 
             // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 古籍堆 + 远角旧课桌椅） ---
             PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
@@ -768,14 +768,16 @@ namespace ColdHer.Editor
             float chairSeatSurfaceY,
             Vector2 chair1Pos, float yaw1,
             Vector2 chair2Pos, float yaw2,
-            Vector2 chair3Pos, float yaw3)
+            Vector2 chair3Pos, float yaw3,
+            bool holdCardsOnStart)
         {
             GameObject group = new GameObject("SeatedStudents");
             group.transform.SetParent(parent, false);
 
-            PlaceSeatedVrmStudent(group.transform, 1, "Student_Seat1_LinQian", "Assets/Game/Characters/Seat1_LinQian", chair1Pos, yaw1, 1.56f, chairSeatSurfaceY, 0.0f);
-            PlaceSeatedVrmStudent(group.transform, 2, "Student_Seat2_SuYan",   "Assets/Game/Characters/Seat2_SuYan",   chair2Pos, yaw2, 1.59f, chairSeatSurfaceY, 2.1f);
-            PlaceSeatedVrmStudent(group.transform, 3, "Student_Seat3_XiaMi",   "Assets/Game/Characters/Seat3_XiaMi",   chair3Pos, yaw3, 1.52f, chairSeatSurfaceY, 4.3f);
+            // 与 2.68m 大木桌按 1.23x 协调比例放大人物（1.88~1.96m），上身与面容在平视镜头下舒展立体、不被桌面压小
+            PlaceSeatedVrmStudent(group.transform, 1, "Student_Seat1_LinQian", "Assets/Game/Characters/Seat1_LinQian", chair1Pos, yaw1, 1.92f, chairSeatSurfaceY, 0.0f, holdCardsOnStart);
+            PlaceSeatedVrmStudent(group.transform, 2, "Student_Seat2_SuYan",   "Assets/Game/Characters/Seat2_SuYan",   chair2Pos, yaw2, 1.96f, chairSeatSurfaceY, 2.1f, holdCardsOnStart);
+            PlaceSeatedVrmStudent(group.transform, 3, "Student_Seat3_XiaMi",   "Assets/Game/Characters/Seat3_XiaMi",   chair3Pos, yaw3, 1.88f, chairSeatSurfaceY, 4.3f, holdCardsOnStart);
         }
 
         private static void PlaceSeatedVrmStudent(
@@ -787,7 +789,8 @@ namespace ColdHer.Editor
             float yawDeg,
             float targetStandingHeight,
             float chairSeatSurfaceY,
-            float phaseOffset)
+            float phaseOffset,
+            bool holdCardsOnStart)
         {
             string prefabPath = baseAssetPath + ".prefab";
             string vrmPath = baseAssetPath + ".vrm";
@@ -816,10 +819,10 @@ namespace ColdHer.Editor
             StripAllColliders(inst);
 
             wrapper.transform.rotation = rot;
-            NormalizeModelToHeightAndBottomY(wrapper, targetStandingHeight, FloorY, seatXZ, maxFootprintXZ: 1.9f);
+            NormalizeModelToHeightAndBottomY(wrapper, targetStandingHeight, FloorY, seatXZ, maxFootprintXZ: 2.2f);
 
             var controller = wrapper.AddComponent<SeatedStudentController>();
-            controller.ConfigureSeat(seatId, chairSeatSurfaceY, phaseOffset);
+            controller.ConfigureSeat(seatId, chairSeatSurfaceY, phaseOffset, holdCardsOnStart);
         }
 
         private static void BuildSeatTrinkets(Transform parent)

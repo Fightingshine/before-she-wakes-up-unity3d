@@ -11,11 +11,16 @@ namespace ColdHer.Presentation
     {
         [Header("桌面基准参数（Inspector 可微调）")]
         [SerializeField] private float tableSurfaceY = 0.014f;
-        [SerializeField] private float humanHandY = 0.27f;
+        [SerializeField] private float humanHandY = 0.205f;
         [SerializeField] private float humanHandZ = -1.06f;
-        [SerializeField] private float humanHandSpacing = 0.195f;
-        [SerializeField] private float humanHandPitch = -70f;
+        [SerializeField] private float humanHandSpacing = 0.156f;
+        [SerializeField] private float humanHandPitch = -68f;
         [SerializeField] private float cardStackThickness = 0.0155f;
+
+        [Header("分区自适应卡牌缩放（杜绝牌过大糊脸与遮挡调和阵）")]
+        [SerializeField] private float playerHandCardScale = 0.72f;
+        [SerializeField] private float opponentHandCardScale = 0.56f;
+        [SerializeField] private float tabletopCardScale = 0.78f;
 
         [Header("对手怀疑区 3D 标靶（左=1 / 上=2 / 右=3）")]
         [SerializeField] private DoubtZoneTarget[] opponentDoubtTargets = new DoubtZoneTarget[3];
@@ -41,18 +46,34 @@ namespace ColdHer.Presentation
 
         private void Awake()
         {
-            // 防止旧场景序列化残留的过小堆叠间距（如 0.009）或旧俯视手牌参数覆盖新版手持参数
+            // 防止旧场景序列化残留的参数覆盖新版精致比例与手持位置
             if (cardStackThickness < 0.0155f) cardStackThickness = 0.0155f;
             if (tableSurfaceY < 0.014f) tableSurfaceY = 0.014f;
-            if (humanHandZ > -0.95f)
+            if (humanHandSpacing > 0.17f || humanHandY > 0.23f)
             {
-                humanHandY = 0.27f;
+                humanHandY = 0.205f;
                 humanHandZ = -1.06f;
-                humanHandSpacing = 0.195f;
-                humanHandPitch = -70f;
+                humanHandSpacing = 0.156f;
+                humanHandPitch = -68f;
             }
+            if (playerHandCardScale <= 0.1f) playerHandCardScale = 0.72f;
+            if (opponentHandCardScale <= 0.1f) opponentHandCardScale = 0.56f;
+            if (tabletopCardScale <= 0.1f) tabletopCardScale = 0.78f;
 
             EnsureAndSyncDoubtHitboxes();
+        }
+
+        /// <summary>
+        /// 返回不同区域的自适应卡牌缩放：对手手中精巧不糊脸、玩家手里清晰不遮阵、落桌后规整易读。
+        /// </summary>
+        public float GetCardScale(CardZone zone, int ownerPlayerId, bool faceUp)
+        {
+            if (zone == CardZone.Hand)
+            {
+                if (ownerPlayerId == 0) return playerHandCardScale;
+                return faceUp ? tabletopCardScale : opponentHandCardScale;
+            }
+            return tabletopCardScale;
         }
 
         private void EnsureAndSyncDoubtHitboxes()
@@ -268,15 +289,15 @@ namespace ColdHer.Presentation
             Vector3 seatRight = seatFacing * Vector3.right;
             Vector3 seatForward = seatFacing * Vector3.forward;
 
-            // 紧致扇形错开（沿自身右向展开 7.8cm、前后错开 8mm 防闪烁、边缘微垂弧度）
+            // 精巧紧致扇形错开（匹配 0.56x 精巧卡面：间距 5.4cm、前后错开 7mm 防闪烁、微垂弧度，彻底远离下巴）
             pos = anchor
-                + seatRight * (centerOffset * 0.078f)
-                - seatForward * (idx * 0.0085f)
-                + Vector3.down * (Mathf.Abs(centerOffset) * 0.012f);
+                + seatRight * (centerOffset * 0.054f)
+                - seatForward * (idx * 0.007f)
+                + Vector3.down * (Mathf.Abs(centerOffset) * 0.009f);
 
             // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上
-            float fanRoll = -centerOffset * 7.5f;
-            rot = seatFacing * Quaternion.Euler(-76f, 0f, fanRoll);
+            float fanRoll = -centerOffset * 6.5f;
+            rot = seatFacing * Quaternion.Euler(-74f, 0f, fanRoll);
         }
 
         private void GetFaceUpTransform(int seatId, int idx, int count, out Vector3 pos, out Quaternion rot)
