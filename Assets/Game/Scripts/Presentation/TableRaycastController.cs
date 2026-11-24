@@ -94,16 +94,16 @@ namespace ColdHer.Presentation
             if (IsSelectingPlayerTarget)
             {
                 ClearInspectStudentHover();
-                UpdatePlayerTargetRaycast(ray);
+                UpdatePlayerTargetRaycast(ray, Input.GetMouseButtonDown(0));
             }
             else if (IsSelectingDoubtZone)
             {
                 ClearInspectStudentHover();
-                UpdateDoubtZoneRaycast(ray);
+                UpdateDoubtZoneRaycast(ray, Input.GetMouseButtonDown(0));
             }
             else
             {
-                UpdateCardRaycast(ray);
+                UpdateCardRaycast(ray, Input.GetMouseButtonDown(0));
                 // 卡牌检视优先：仅当未悬停在 3D 卡牌上时才触发人物档案悬停，避免两个面板叠压
                 if (_hoveredCard != null)
                 {
@@ -133,7 +133,7 @@ namespace ColdHer.Presentation
             }
         }
 
-        private void UpdateCardRaycast(Ray ray)
+        internal void UpdateCardRaycast(Ray ray, bool clicked)
         {
             CardView hitCard = null;
             if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, cardLayerMask))
@@ -152,7 +152,7 @@ namespace ColdHer.Presentation
                 OnCardHovered?.Invoke(_hoveredCard);
             }
 
-            if (Input.GetMouseButtonDown(0))
+            if (clicked)
             {
                 if (_hoveredCard != null && _hoveredCard.IsInteractable)
                 {
@@ -165,7 +165,7 @@ namespace ColdHer.Presentation
             }
         }
 
-        private void UpdatePlayerTargetRaycast(Ray ray)
+        internal void UpdatePlayerTargetRaycast(Ray ray, bool clicked)
         {
             StudentSelectTarget hitStudent = null;
             if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, doubtZoneLayerMask))
@@ -184,13 +184,13 @@ namespace ColdHer.Presentation
                 if (_hoveredStudent != null) _hoveredStudent.SetHovered(true);
             }
 
-            if (Input.GetMouseButtonDown(0) && _hoveredStudent != null)
+            if (clicked && _hoveredStudent != null)
             {
                 OnPlayerTargetClicked?.Invoke(_hoveredStudent.SeatId);
             }
         }
 
-        private void UpdateDoubtZoneRaycast(Ray ray)
+        internal void UpdateDoubtZoneRaycast(Ray ray, bool clicked)
         {
             if (_hoveredCard != null)
             {
@@ -225,7 +225,7 @@ namespace ColdHer.Presentation
                 if (_hoveredStudent != null) _hoveredStudent.SetHovered(true);
             }
 
-            if (Input.GetMouseButtonDown(0))
+            if (clicked)
             {
                 if (_hoveredStudent != null)
                 {

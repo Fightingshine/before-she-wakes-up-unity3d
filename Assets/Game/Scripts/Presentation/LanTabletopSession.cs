@@ -28,9 +28,14 @@ namespace ColdHer.Presentation
         private ActionLogPanel _logs;
         private GameConfigSO _config;
         private GameObject _cardPrefab;
-        private RectTransform _hud, _journal;
+        private RectTransform _hud, _journal, _targetActions;
         private TMP_Text _journalText;
-        private Button _face, _preserve, _doubt;
+        private Button _face, _preserve, _doubt, _cancelTarget;
+        private DoubtZoneTarget[] _doubtZones;
+        private LanDecision _targetDecision;
+        private LanDecisionOption[] _targetOptions;
+        private bool _targetIsDoubt;
+        private string _targetPrompt;
         private LanSeatView _lastView;
         private LanDecision _lastDecision;
         private int _selectedSlot = -1;
@@ -51,6 +56,7 @@ namespace ColdHer.Presentation
             _modal = modal;
             _ending = ending;
             _logs = logs;
+            _doubtZones = FindObjectsOfType<DoubtZoneTarget>(true);
             _cardPrefab = ResourceLoader.LoadCardViewPrefab();
             Transform canvas = hud != null ? hud.transform : FindObjectOfType<Canvas>().transform;
             BuildHud(canvas);
@@ -60,6 +66,8 @@ namespace ColdHer.Presentation
                 _raycast.OnCardHovered += HoverCard;
                 _raycast.OnStudentHovered += HoverStudent;
                 _raycast.OnCancelRequested += ClearSelection;
+                _raycast.OnDoubtZoneClicked += SelectDisplayTarget;
+                _raycast.OnPlayerTargetClicked += SelectDisplayTarget;
             }
             _session.TableChanged += Refresh;
             _session.Changed += Refresh;
@@ -79,6 +87,11 @@ namespace ColdHer.Presentation
             _face = Button("正面技能", _hud, 0f, .06f, .32f, .94f, () => Play(PlayActionType.FaceUpSkill));
             _preserve = Button("投入调和", _hud, .34f, .06f, .66f, .94f, () => Play(PlayActionType.Preservation));
             _doubt = Button("扣置怀疑", _hud, .68f, .06f, 1f, .94f, () => Play(PlayActionType.Doubt));
+            _targetActions = UIStyleHelper.CreateRect("LanTargetActions", canvas);
+            Span(_targetActions, .69f, .035f, .98f, .112f);
+            Button("名单选人", _targetActions, .0f, .06f, .48f, .94f, OpenTargetList);
+            _cancelTarget = Button("取消怀疑", _targetActions, .52f, .06f, 1f, .94f, ClearSelection);
+            _targetActions.gameObject.SetActive(false);
             _journal = UIStyleHelper.CreateObsidianModal("LanPrivateJournal", canvas, 1f).rectTransform;
             Span(_journal, .18f, .20f, .82f, .81f);
             _journalText = Text("Entries", _journal, "", .07f, .18f, .93f, .93f);
@@ -111,6 +124,8 @@ namespace ColdHer.Presentation
                     _avatars[seat.SeatId] = seat.AvatarId;
                     MatchAvatarPresenter.ApplySeat(DisplaySeat(seat.SeatId), seat.AvatarId, _names.Players[seat.SeatId].SeatName);
                 }
+                foreach (var zone in _doubtZones)
+                    zone.SetOwnerDisplayName(_names.Players[LogicalSeat(zone.TargetPlayerId)].SeatName);
                 if (view.HasPublicEvent)
                 {
                     _logs?.AppendLog(view.PublicEvent.Message);
@@ -128,6 +143,7 @@ namespace ColdHer.Presentation
             var current = _session.CurrentDecision;
             if (!ReferenceEquals(current, _lastDecision))
             {
+                EndTargetSelection();
                 _lastDecision = current;
                 _selectedSlot = -1;
                 foreach (var card in _cards.Values) card.SetSelected(false);
@@ -138,7 +154,7 @@ namespace ColdHer.Presentation
                     if (current.Kind != LanDecisionKind.TurnAction) PresentChoice(current);
                 }
             }
-            if (_raycast != null) _raycast.InputEnabled = current?.Kind == LanDecisionKind.TurnAction;
+            if (_raycast != null) _raycast.InputEnabled = current?.Kind == LanDecisionKind.TurnAction || _targetDecision != null;
             if (_lastView?.HasEndgame == true && _session.Lobby?.People != null)
                 _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
                     .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
@@ -224,6 +240,16 @@ namespace ColdHer.Presentation
 
         private void ClearSelection()
         {
+            if (_targetDecision != null)
+            {
+                if (_targetIsDoubt)
+                {
+                    EndTargetSelection();
+                    _modal?.Hide();
+                    UpdateButtons();
+                }
+                return;
+            }
             _selectedSlot = -1;
             foreach (var card in _cards.Values) card.SetSelected(false);
             UpdateButtons();
@@ -232,7 +258,7 @@ namespace ColdHer.Presentation
         private void HoverStudent(int displaySeat)
         {
             _hoveredSeat = displaySeat;
-            if (_lastView == null || displaySeat <= 0 || _lastView.HasEndgame)
+            if (_lastView == null || displaySeat <= 0 || _lastView.HasEndgame || _targetDecision != null)
             {
                 _gameHud?.HideStudentDossier();
                 return;
@@ -248,7 +274,7 @@ namespace ColdHer.Presentation
             var prompt = _session.CurrentDecision;
             var options = prompt?.Kind == LanDecisionKind.TurnAction
                 ? prompt.Options.Where(option => option.SlotIndex == _selectedSlot).ToArray() : Array.Empty<LanDecisionOption>();
-            _hud.gameObject.SetActive(prompt?.Kind == LanDecisionKind.TurnAction);
+            _hud.gameObject.SetActive(prompt?.Kind == LanDecisionKind.TurnAction && _targetDecision == null);
             _face.interactable = options.Any(option => option.ActionType == (int)PlayActionType.FaceUpSkill);
             _preserve.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Preservation);
             _doubt.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Doubt);
@@ -261,9 +287,67 @@ namespace ColdHer.Presentation
             var options = prompt.Options.Where(option => option.SlotIndex == _selectedSlot && option.ActionType == (int)action).ToArray();
             if (options.Length == 0) return;
             if (action == PlayActionType.Doubt)
-                _modal.ShowSelectTarget(_names, "请选择怀疑的对象：", options.Select(option => option.TargetSeat).ToList(),
-                    target => _session.SubmitChoice(options.First(option => option.TargetSeat == target).OptionId));
+                BeginTargetSelection(prompt, options, "请选择怀疑的对象：", isDoubt: true);
             else _session.SubmitChoice(options[0].OptionId);
+        }
+
+        private void BeginTargetSelection(LanDecision decision, LanDecisionOption[] options, string prompt, bool isDoubt)
+        {
+            _targetDecision = decision;
+            _targetOptions = options;
+            _targetIsDoubt = isDoubt;
+            _targetPrompt = prompt;
+            var seats = options.Select(option => DisplaySeat(option.TargetSeat)).ToList();
+            SeatedStudentController.BroadcastSelectableTargets(seats, isDoubt);
+            foreach (var zone in _doubtZones) zone.SetSelectable(isDoubt && seats.Contains(zone.TargetPlayerId));
+            if (_raycast != null)
+            {
+                _raycast.InputEnabled = true;
+                _raycast.SetDoubtZoneSelectionMode(isDoubt);
+                _raycast.SetPlayerTargetSelectionMode(!isDoubt);
+            }
+            _gameHud?.HideStudentDossier();
+            _gameHud?.ShowToast(prompt);
+            _cancelTarget.gameObject.SetActive(isDoubt);
+            _targetActions.gameObject.SetActive(true);
+            UpdateButtons();
+            if (_raycast == null || seats.All(seat => seat == 0)) OpenTargetList();
+        }
+
+        private void OpenTargetList()
+        {
+            var decision = _targetDecision;
+            if (decision == null || !ReferenceEquals(decision, _session.CurrentDecision)) return;
+            _modal?.ShowSelectTarget(_names, _targetPrompt, _targetOptions.Select(option => option.TargetSeat).ToList(),
+                seat => { if (ReferenceEquals(decision, _targetDecision)) SubmitTarget(seat); });
+        }
+
+        private void SelectDisplayTarget(int displaySeat)
+        {
+            if (displaySeat >= 0 && displaySeat < GameState.PlayerCount) SubmitTarget(LogicalSeat(displaySeat));
+        }
+
+        private void SubmitTarget(int logicalSeat)
+        {
+            if (_targetDecision == null || !ReferenceEquals(_targetDecision, _session.CurrentDecision)) return;
+            var option = _targetOptions.FirstOrDefault(item => item.TargetSeat == logicalSeat);
+            if (option != null) _session.SubmitChoice(option.OptionId);
+        }
+
+        private void EndTargetSelection()
+        {
+            if (_targetDecision == null) return;
+            _targetDecision = null;
+            _targetOptions = null;
+            _targetActions.gameObject.SetActive(false);
+            _gameHud?.HideToast();
+            SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
+            foreach (var zone in _doubtZones) zone.SetSelectable(false);
+            if (_raycast != null)
+            {
+                _raycast.SetDoubtZoneSelectionMode(false);
+                _raycast.SetPlayerTargetSelectionMode(false);
+            }
         }
 
         private void PresentChoice(LanDecision prompt)
@@ -274,8 +358,7 @@ namespace ColdHer.Presentation
             switch (prompt.Kind)
             {
                 case LanDecisionKind.TargetPlayer:
-                    _modal.ShowSelectTarget(_names, prompt.Prompt, options.Select(o => o.TargetSeat).ToList(),
-                        seat => _session.SubmitChoice(options.First(o => o.TargetSeat == seat).OptionId));
+                    BeginTargetSelection(prompt, options, prompt.Prompt, isDoubt: false);
                     break;
                 case LanDecisionKind.HandCard:
                     var state = GameState.CreateEmpty();
@@ -348,6 +431,8 @@ namespace ColdHer.Presentation
                 _raycast.OnCardHovered -= HoverCard;
                 _raycast.OnStudentHovered -= HoverStudent;
                 _raycast.OnCancelRequested -= ClearSelection;
+                _raycast.OnDoubtZoneClicked -= SelectDisplayTarget;
+                _raycast.OnPlayerTargetClicked -= SelectDisplayTarget;
             }
         }
 

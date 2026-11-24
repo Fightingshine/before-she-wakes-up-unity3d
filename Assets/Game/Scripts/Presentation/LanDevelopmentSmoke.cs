@@ -6,6 +6,7 @@ using ColdHer.Core;
 using ColdHer.Lan;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace ColdHer.Presentation
 {
@@ -19,6 +20,9 @@ namespace ColdHer.Presentation
         private int _rounds;
         private bool _done;
         private float _nextAction, _deadline;
+        private string _targetRound;
+        private int _pendingTarget = -1;
+        private int _targetChecks;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Activate()
@@ -55,13 +59,25 @@ namespace ColdHer.Presentation
                 if (_rounds >= 2 && _role == "guest" && _session.Status.Contains("房主已离线"))
                 {
                     if (scene == "MainMenuScene" && FindObjectOfType<ColdHer.UI.LanRoomPanel>() != null)
-                        Finish(true, "双局通过，房主关闭后客机回列表");
+                        Finish(_targetChecks == 2, "双局结束，客机已返回列表，三维选人检查：" + _targetChecks);
                     return;
                 }
                 if (_role == "host") { Finish(false, _session.Status); return; }
                 var found = _session.Rooms.FirstOrDefault(room => room.Announcement.RoomName == _tag);
                 if (found != null && !_session.IsJoining) _session.JoinRoom(found, "验收客机");
                 return;
+            }
+            if (_pendingTarget >= 0)
+            {
+                var played = _session.CurrentView?.PublicEvent;
+                if (played?.Kind == LanPublicEventKind.CardPlayed && played.ActorSeat == _session.LocalSeat)
+                {
+                    if (played.ActionType != (int)PlayActionType.Doubt || played.TargetSeat != _pendingTarget)
+                    { Finish(false, "三维点击未命中房主裁定的逻辑座位"); return; }
+                    Debug.Log($"LAN_SMOKE_TARGET round={_rounds + 1} local={_session.LocalSeat} target={played.TargetSeat}");
+                    _targetChecks++;
+                    _pendingTarget = -1;
+                }
             }
             if (_session.CurrentView?.HasEndgame == true && _session.Lobby.Phase == (int)LanRoomPhase.Waiting
                 && _endingRound != _session.CurrentView.RoundId)
@@ -103,9 +119,74 @@ namespace ColdHer.Presentation
                 if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                     ScreenCapture.CaptureScreenshot(Path.Combine(_output, $"{_role}-{_rounds + 1}.png"));
             }
-            var option = decision.Options.FirstOrDefault(candidate => candidate.ActionType == (int)PlayActionType.FaceUpSkill)
+            if (_role == "guest" && _targetRound != decision.RoundId && decision.Kind == LanDecisionKind.TurnAction)
+            {
+                _targetRound = decision.RoundId;
+                ProbeDoubtTarget(decision);
+                return;
+            }
+            if (_role == "guest" && decision.Kind == LanDecisionKind.TargetPlayer && ProbeSkillTarget(decision)) return;
+            var option = decision.Options.FirstOrDefault(candidate => candidate.ActionType == (int)PlayActionType.FaceUpSkill &&
+                (candidate.CardType == (int)CardType.Monitor || candidate.CardType == (int)CardType.YoungLady || candidate.CardType == (int)CardType.Discipline))
+                ?? decision.Options.FirstOrDefault(candidate => candidate.ActionType == (int)PlayActionType.FaceUpSkill)
                 ?? decision.Options.FirstOrDefault();
             if (option == null || !_session.SubmitChoice(option.OptionId)) Finish(false, "合法选择未提交");
+        }
+
+        private void ProbeDoubtTarget(LanDecision decision)
+        {
+            var raycast = FindObjectOfType<TableRaycastController>();
+            var button = FindObjectsOfType<Button>().SingleOrDefault(candidate => candidate.name == "扣置怀疑");
+            if (raycast == null || button == null || Camera.main == null)
+            { Finish(false, "缺少三维选牌或怀疑入口"); return; }
+            Physics.SyncTransforms();
+            var camera = Camera.main.transform.position;
+            Ray At(Vector3 point) => new Ray(camera, point - camera);
+            foreach (var card in FindObjectsOfType<CardView>().Where(card => card.OwnerPlayerId == 0 && card.IsInteractable))
+            {
+                raycast.UpdateCardRaycast(At(card.transform.position), clicked: true);
+                if (button.interactable) break;
+            }
+            if (!button.interactable) { Finish(false, "实际牌桌射线没有选中可怀疑的手牌"); return; }
+            int remaining = _session.SecondsRemaining;
+            button.onClick.Invoke();
+            if (!raycast.IsSelectingDoubtZone) { Finish(false, "怀疑未开启三维目标模式"); return; }
+            var cancel = FindObjectsOfType<Button>().SingleOrDefault(candidate => candidate.name == "取消怀疑");
+            if (cancel == null) { Finish(false, "缺少取消怀疑入口"); return; }
+            cancel.onClick.Invoke();
+            if (raycast.IsSelectingDoubtZone || !ReferenceEquals(_session.CurrentDecision, decision)
+                || _session.SecondsRemaining > remaining || !button.interactable)
+            { Finish(false, "取消怀疑改变了决策窗口或倒计时"); return; }
+            button.onClick.Invoke();
+
+            const int hostSeat = 0;
+            int display = (hostSeat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            Collider target = _rounds == 0
+                ? FindObjectsOfType<StudentSelectTarget>().Single(student => student.SeatId == display)
+                    .transform.Find("StudentSelectHitbox").GetComponent<Collider>()
+                : FindObjectsOfType<DoubtZoneTarget>().Single(zone => zone.TargetPlayerId == display).GetComponent<Collider>();
+            _pendingTarget = hostSeat;
+            Physics.SyncTransforms();
+            raycast.UpdateDoubtZoneRaycast(At(target.bounds.center), clicked: true);
+            if (ReferenceEquals(_session.CurrentDecision, decision)) Finish(false, "三维怀疑目标未提交");
+        }
+
+        private bool ProbeSkillTarget(LanDecision decision)
+        {
+            var option = decision.Options.FirstOrDefault(item => item.TargetSeat >= 0 && item.TargetSeat != _session.LocalSeat);
+            if (option == null) return false;
+            var raycast = FindObjectOfType<TableRaycastController>();
+            int display = (option.TargetSeat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            var target = FindObjectsOfType<StudentSelectTarget>().SingleOrDefault(student => student.SeatId == display);
+            var collider = target != null ? target.transform.Find("StudentSelectHitbox")?.GetComponent<Collider>() : null;
+            if (raycast == null || !raycast.IsSelectingPlayerTarget || target == null || !target.IsSelectable || collider == null || Camera.main == null)
+            { Finish(false, "技能目标的三维标靶未启用"); return true; }
+            var camera = Camera.main.transform.position;
+            Physics.SyncTransforms();
+            raycast.UpdatePlayerTargetRaycast(new Ray(camera, collider.bounds.center - camera), clicked: true);
+            if (ReferenceEquals(_session.CurrentDecision, decision)) Finish(false, "三维技能目标未提交");
+            else Debug.Log($"LAN_SMOKE_SKILL_TARGET local={_session.LocalSeat} target={option.TargetSeat}");
+            return true;
         }
 
         private void Finish(bool valid, string detail)
