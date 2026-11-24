@@ -26,10 +26,11 @@ namespace ColdHer.UI
         private TMP_Text _unreadBadgeText;
         private int _unreadCount;
 
-        // 展开态：泛黄横线手账记录页
+        // 展开态：泛黄横线手账记录页（横线与 TMP 真实行距逐像素对齐）
         private GameObject _expandedJournalRoot;
         private UIMotionJuice _expandedJournalJuice;
         private TMP_Text _logContentText;
+        private readonly List<RectTransform> _ruledLines = new List<RectTransform>();
         private bool _isExpanded;
         private readonly List<string> _logs = new List<string>();
 
@@ -98,28 +99,37 @@ namespace ColdHer.UI
 
             _collapsedJournalRoot = tabRt.gameObject;
 
-            // 1b. 左下角展开态「泛黄横线牛皮纸调查手账页」
-            var pageImg = UIStyleHelper.CreateJournalPage("ActionLogJournalPage", transform, 0.98f);
+            // 1b. 左下角展开态「泛黄牛皮纸调查手账页」（改用无烘焙横线的纯净旧纸底 + 程序化逐行对齐横线与红竖栏线）
+            var pageImg = UIStyleHelper.CreateDossierPage("ActionLogJournalPage", transform, 0.98f);
             var prt = pageImg.rectTransform;
             prt.anchorMin = new Vector2(0f, 0f);
             prt.anchorMax = new Vector2(0f, 0f);
             prt.pivot = new Vector2(0f, 0f);
             prt.anchoredPosition = new Vector2(22f, 20f);
-            prt.sizeDelta = new Vector2(416f, 308f);
+            prt.sizeDelta = new Vector2(424f, 316f);
             _expandedJournalJuice = prt.gameObject.AddComponent<UIMotionJuice>();
             _expandedJournalJuice.HoverScale = 1f;
+
+            // 左侧手账暗红竖向装订/边栏线（严格位于文字左侧 12px 处，绝不压字）
+            var marginLine = UIStyleHelper.CreatePanel("JournalMarginRule", prt, new Color(0.68f, 0.24f, 0.22f, 0.38f), addOutline: false);
+            marginLine.raycastTarget = false;
+            marginLine.rectTransform.anchorMin = new Vector2(0f, 0f);
+            marginLine.rectTransform.anchorMax = new Vector2(0f, 1f);
+            marginLine.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            marginLine.rectTransform.anchoredPosition = new Vector2(34f, 0f);
+            marginLine.rectTransform.sizeDelta = new Vector2(1.5f, -32f);
 
             var header = UIStyleHelper.CreateRect("JournalHeader", prt);
             header.anchorMin = new Vector2(0f, 1f);
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
-            header.anchoredPosition = new Vector2(0f, -10f);
-            header.sizeDelta = new Vector2(0f, 38f);
+            header.anchoredPosition = new Vector2(0f, -12f);
+            header.sizeDelta = new Vector2(0f, 34f);
 
             var title = UIStyleHelper.CreateText("LogTitle", header, "圣莉莉旧校舍 · 调查手账", 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Left, bold: true, useSerif: true);
             title.rectTransform.anchorMin = new Vector2(0f, 0f);
-            title.rectTransform.anchorMax = new Vector2(0.74f, 1f);
-            title.rectTransform.offsetMin = new Vector2(44f, 0f);
+            title.rectTransform.anchorMax = new Vector2(0.76f, 1f);
+            title.rectTransform.offsetMin = new Vector2(46f, 0f);
             title.rectTransform.offsetMax = Vector2.zero;
 
             var closeBtn = UIStyleHelper.CreatePillButton("CloseJournalBtn", header, "合上", 13.5f, Color.white, ToggleDrawer);
@@ -128,13 +138,58 @@ namespace ColdHer.UI
             cbrt.anchorMax = new Vector2(1f, 0.5f);
             cbrt.pivot = new Vector2(1f, 0.5f);
             cbrt.anchoredPosition = new Vector2(-18f, 0f);
-            cbrt.sizeDelta = new Vector2(64f, 28f);
+            cbrt.sizeDelta = new Vector2(64f, 26f);
 
-            _logContentText = UIStyleHelper.CreateText("LogText", prt, "等待发牌…", 15f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
+            // 标题栏下方暗红双横线（清晰隔开标题与正文手账横格）
+            var headRuleTop = UIStyleHelper.CreatePanel("HeaderRuleTop", prt, new Color(0.58f, 0.18f, 0.16f, 0.44f), addOutline: false);
+            headRuleTop.raycastTarget = false;
+            headRuleTop.rectTransform.anchorMin = new Vector2(0f, 1f);
+            headRuleTop.rectTransform.anchorMax = new Vector2(1f, 1f);
+            headRuleTop.rectTransform.pivot = new Vector2(0.5f, 1f);
+            headRuleTop.rectTransform.anchoredPosition = new Vector2(0f, -49f);
+            headRuleTop.rectTransform.sizeDelta = new Vector2(-36f, 1.5f);
+
+            var headRuleSub = UIStyleHelper.CreatePanel("HeaderRuleSub", prt, new Color(0.58f, 0.18f, 0.16f, 0.24f), addOutline: false);
+            headRuleSub.raycastTarget = false;
+            headRuleSub.rectTransform.anchorMin = new Vector2(0f, 1f);
+            headRuleSub.rectTransform.anchorMax = new Vector2(1f, 1f);
+            headRuleSub.rectTransform.pivot = new Vector2(0.5f, 1f);
+            headRuleSub.rectTransform.anchoredPosition = new Vector2(0f, -52f);
+            headRuleSub.rectTransform.sizeDelta = new Vector2(-36f, 1f);
+
+            _logContentText = UIStyleHelper.CreateText("LogText", prt, "等待发牌…", 14.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
+            _logContentText.lineSpacing = 14f;
+            _logContentText.paragraphSpacing = 0f;
+            _logContentText.overflowMode = TextOverflowModes.Truncate;
             _logContentText.rectTransform.anchorMin = Vector2.zero;
             _logContentText.rectTransform.anchorMax = Vector2.one;
             _logContentText.rectTransform.offsetMin = new Vector2(46f, 18f);
-            _logContentText.rectTransform.offsetMax = new Vector2(-20f, -54f);
+            _logContentText.rectTransform.offsetMax = new Vector2(-20f, -60f);
+
+            // 预创建手账正文细横线池（挂在正文同级底层，按 TMP 实测基线与行距动态精确对齐）
+            var rulesLayer = UIStyleHelper.CreateRect("JournalRuledLines", prt);
+            rulesLayer.anchorMin = Vector2.zero;
+            rulesLayer.anchorMax = Vector2.one;
+            rulesLayer.offsetMin = new Vector2(46f, 18f);
+            rulesLayer.offsetMax = new Vector2(-20f, -60f);
+            rulesLayer.SetSiblingIndex(_logContentText.transform.GetSiblingIndex());
+
+            _ruledLines.Clear();
+            for (int r = 0; r < 14; r++)
+            {
+                var lineImg = UIStyleHelper.CreatePanel($"RuleLine_{r}", rulesLayer, new Color(0.42f, 0.34f, 0.25f, 0.24f), addOutline: false);
+                lineImg.raycastTarget = false;
+                var lrt = lineImg.rectTransform;
+                lrt.anchorMin = new Vector2(0f, 0.5f);
+                lrt.anchorMax = new Vector2(1f, 0.5f);
+                lrt.pivot = new Vector2(0.5f, 0.5f);
+                // 横线横向向左延展越过红竖线至纸面左缘，还原真实手账本通栏横格
+                lrt.offsetMin = new Vector2(-28f, 0f);
+                lrt.offsetMax = new Vector2(2f, 0f);
+                lrt.sizeDelta = new Vector2(lrt.sizeDelta.x, 1f);
+                lineImg.gameObject.SetActive(false);
+                _ruledLines.Add(lrt);
+            }
 
             _expandedJournalRoot = prt.gameObject;
             _isExpanded = false;
@@ -213,6 +268,7 @@ namespace ColdHer.UI
             {
                 _unreadCount = 0;
                 RefreshUnreadBadge();
+                RefreshLogText();
                 _expandedJournalJuice?.PlayPopIn(0.88f);
             }
         }
@@ -250,12 +306,102 @@ namespace ColdHer.UI
         {
             if (_logContentText == null) return;
             var sb = new StringBuilder();
-            int start = Mathf.Max(0, _logs.Count - 8);
+            int start = Mathf.Max(0, _logs.Count - 9);
             for (int i = start; i < _logs.Count; i++)
             {
-                sb.Append("<color=#94211D>◆</color> ").AppendLine(_logs[i]);
+                sb.Append("<color=#94211D>◆</color> ").Append(_logs[i]);
+                if (i < _logs.Count - 1) sb.Append('\n');
             }
-            _logContentText.text = sb.ToString();
+            string fullText = sb.Length > 0 ? sb.ToString() : "等待发牌…";
+            _logContentText.text = fullText;
+
+            if (_expandedJournalRoot != null && _expandedJournalRoot.activeInHierarchy)
+            {
+                // 若最新几条记录因自动换行超出纸面高度，自动从最早一条裁起确保最新记录完整落在横线上
+                _logContentText.ForceMeshUpdate(true, true);
+                while (start < _logs.Count - 1 && _logContentText.isTextTruncated)
+                {
+                    start++;
+                    sb.Clear();
+                    for (int i = start; i < _logs.Count; i++)
+                    {
+                        sb.Append("<color=#94211D>◆</color> ").Append(_logs[i]);
+                        if (i < _logs.Count - 1) sb.Append('\n');
+                    }
+                    _logContentText.text = sb.ToString();
+                    _logContentText.ForceMeshUpdate(true, true);
+                }
+                SyncRuledLinesToText();
+            }
+        }
+
+        /// <summary>
+        /// 按 TMP 实际排版基线与行距精确放置每条手账横线，确保无论单行还是自动折行，文字始终稳稳落在横线之上。
+        /// </summary>
+        private void SyncRuledLinesToText()
+        {
+            if (_logContentText == null || _ruledLines.Count == 0) return;
+
+            Canvas.ForceUpdateCanvases();
+            _logContentText.ForceMeshUpdate(true, true);
+            var textInfo = _logContentText.textInfo;
+            if (textInfo == null || textInfo.lineCount <= 0) return;
+
+            // 以基线 baseline 为锚点（不受「◆」或标点下延波动影响），保证每行字脚整齐落在横线上方
+            float baselineOffset = _logContentText.fontSize * 0.34f;
+            float firstRuleY = textInfo.lineInfo[0].baseline - baselineOffset;
+            float lineStep;
+
+            if (textInfo.lineCount >= 2)
+            {
+                lineStep = Mathf.Abs(textInfo.lineInfo[0].baseline - textInfo.lineInfo[1].baseline);
+            }
+            else
+            {
+                // 仅有一行日志时用临时两行精准测出 TMP 真实行步长，再立即还原
+                string saved = _logContentText.text;
+                _logContentText.text = saved + "\n测";
+                _logContentText.ForceMeshUpdate(true, true);
+                lineStep = (_logContentText.textInfo != null && _logContentText.textInfo.lineCount >= 2)
+                    ? Mathf.Abs(_logContentText.textInfo.lineInfo[0].baseline - _logContentText.textInfo.lineInfo[1].baseline)
+                    : 24f;
+                _logContentText.text = saved;
+                _logContentText.ForceMeshUpdate(true, true);
+            }
+
+            if (lineStep < 12f) lineStep = 24f;
+
+            Rect textRect = _logContentText.rectTransform.rect;
+            float minY = textRect.yMin + 2f;
+            int actualLines = _logContentText.textInfo != null ? _logContentText.textInfo.lineCount : 0;
+            float lastActualRuleY = firstRuleY;
+
+            for (int r = 0; r < _ruledLines.Count; r++)
+            {
+                var lrt = _ruledLines[r];
+                if (lrt == null) continue;
+                float y;
+                if (r < actualLines)
+                {
+                    y = _logContentText.textInfo.lineInfo[r].baseline - baselineOffset;
+                    lastActualRuleY = y;
+                }
+                else
+                {
+                    int extra = actualLines > 0 ? (r - actualLines + 1) : r;
+                    y = (actualLines > 0 ? lastActualRuleY : firstRuleY) - extra * lineStep;
+                }
+
+                if (y < minY)
+                {
+                    lrt.gameObject.SetActive(false);
+                }
+                else
+                {
+                    lrt.gameObject.SetActive(true);
+                    lrt.anchoredPosition = new Vector2(lrt.anchoredPosition.x, y);
+                }
+            }
         }
 
         public void ShowBubble(int seatId, string seatName, string message)
