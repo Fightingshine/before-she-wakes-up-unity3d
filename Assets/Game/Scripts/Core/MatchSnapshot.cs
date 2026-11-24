@@ -79,6 +79,7 @@ namespace ColdHer.Core
                 {
                     PlayerId = srcSeat.PlayerId,
                     SeatName = srcSeat.SeatName,
+                    AvatarId = srcSeat.AvatarId,
                     IsHuman = srcSeat.IsHuman,
                     Personality = srcSeat.Personality
                 };

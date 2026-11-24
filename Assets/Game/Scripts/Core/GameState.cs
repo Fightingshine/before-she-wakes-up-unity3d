@@ -8,6 +8,7 @@ namespace ColdHer.Core
     {
         public int PlayerId;
         public string SeatName;
+        public string AvatarId;
         public bool IsHuman;
         public AIPersonality Personality;
         public List<CardInstance> Hand = new List<CardInstance>();

@@ -37,6 +37,14 @@ namespace ColdHer.Presentation
         public int SeatId => seatId;
         public bool IsSelectable => _isSelectable;
 
+        public void SetDisplayName(string displayName)
+        {
+            if (string.IsNullOrWhiteSpace(displayName)) return;
+            seatDisplayName = displayName;
+            if (_labelText != null)
+                _labelText.text = _isDoubtStyle ? $"怀疑 · {seatDisplayName}" : $"选择 · {seatDisplayName}";
+        }
+
         public void Initialize(int seatIndex, SeatedStudentController controller)
         {
             seatId = seatIndex;

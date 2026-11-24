@@ -151,7 +151,8 @@ namespace ColdHer.Presentation
                 seed: Config.FixedSeedOverride,
                 preservationThreshold: Config.PreservationThreshold,
                 maxTurnLimit: Config.MaxTurnLimit,
-                autoRunFirstTurn: true);
+                autoRunFirstTurn: true,
+                identities: MatchAvatarPresenter.CreateSoloIdentities());
         }
 
         public void ToggleFastSpeedMode()
@@ -466,6 +467,7 @@ namespace ColdHer.Presentation
             switch (evt.EventType)
             {
                 case GameEventType.MatchStarted:
+                    ApplyMatchAvatars();
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: false);
                     SyncAllHUD();
@@ -474,6 +476,7 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.MatchRestored:
+                    ApplyMatchAvatars();
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: true);
                     SyncAllHUD();
@@ -611,6 +614,15 @@ namespace ColdHer.Presentation
             }
 
             onContinue?.Invoke();
+        }
+
+        private void ApplyMatchAvatars()
+        {
+            foreach (var seat in Engine.State.Players)
+                MatchAvatarPresenter.ApplySeat(seat.PlayerId, seat.AvatarId, seat.SeatName);
+            foreach (var target in FindObjectsOfType<DoubtZoneTarget>(true))
+                if (target.TargetPlayerId >= 0 && target.TargetPlayerId < Engine.State.Players.Length)
+                    target.SetOwnerDisplayName(Engine.State.Players[target.TargetPlayerId].SeatName);
         }
 
         private IEnumerator SpawnAndDealCardsRoutine(bool instant)
@@ -926,7 +938,7 @@ namespace ColdHer.Presentation
             {
                 if (_aiAgents[i] != null)
                 {
-                    lines.Add($"{_aiAgents[i].Profile.DisplayName}（{_aiAgents[i].Profile.RoleTag}）：{_aiAgents[i].LastReasoningHint}");
+                    lines.Add($"{Engine.State.Players[i + 1].SeatName}：{_aiAgents[i].LastReasoningHint}");
                 }
             }
             actionLogPanel.ShowDemoReasoning(string.Join("\n", lines));

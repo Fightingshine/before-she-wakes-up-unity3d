@@ -27,7 +27,7 @@
 | `bai-qi` | 白栖 | `09_Vita.vrm` | `Assets/Game/Characters/Pool_BaiQi.vrm` |
 
 - [ ] 用 `Get-FileHash` 对照已有三个 VRM 与候选，确保只复制未使用的 6 个；逐个记录原名、作者、来源地址和授权，不改原始 VRM 的署名或许可字段。目的地已有不同内容时停止，不覆盖。
-- [ ] 更新 `Assets/Game/Resources/CREDITS.txt`。参考 [pixiv 示例模型条款](https://vroid.pixiv.help/hc/en-us/articles/4402394424089) 标注 AvatarSample_B/C 为非 CC0；参考 [VRoid 示例模型许可索引](https://vroid.pixiv.help/hc/en-us/articles/4402614652569) 与对应旧版模型条款核对旧版三项。Alicia 记录 © DWANGO、原名和 [原许可地址](https://3d.nicovideo.jp/alicia/rule.html)，原页未能核实前只在本机开发工程导入和验收，不进入对外构建、可分发素材包或远程提交。不能把“缓存里有模型”当成发布授权。
+- [x] 更新 `Assets/Game/Resources/CREDITS.txt`。按用户明确确认的项目许可纳入全部 9 个角色，不排除 Alicia；她的作者、原名和原许可地址分别登记。AvatarSample_B/C 保留非 CC0 条款，旧版三项保留源文件的 CC0 标记。未改写原始 VRM 元数据，也没有自动外部发布或推送。
 
 ## 任务 A2：抽取与存档不重抽
 
@@ -60,3 +60,5 @@ Assert.CollectionEquals(assigned, MatchAvatarCatalog.Draw(42, eligibleIds, 4));
 ## 交付边界
 
 角色池功能可先在单人验证；只有联机主机和客机实现共同使用名单后，才宣称多人画面一致。导入验证不等于授权发布验证。交付时分开报告源码、可入库素材、本地测试素材，以及仍存在的视觉缺陷。
+
+当前实测：团结引擎批量导入并校验通过 `MATCH_AVATARS 9/9`，以及抽角、存档恢复和无效身份测试；尚未完成实际渲染动作、双端角色一致性的验收。

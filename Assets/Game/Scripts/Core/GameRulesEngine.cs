@@ -29,7 +29,11 @@ namespace ColdHer.Core
         private bool _isCancelled;
         private RulesDecisionCheckpoint _pendingDecision;
         private Action<object> _pendingDecisionContinuation;
+        private object _pendingHandChoiceBatch;
         public RulesDecisionCheckpoint PendingDecision => _pendingDecision?.Clone();
+        public bool HasPendingHandChoiceBatch => _pendingHandChoiceBatch != null;
+        /// <summary>联机层用该入口在同一个时间窗口内登记一批私人选牌请求；单人留空。</summary>
+        public Action<Action> DispatchHandChoiceBatch { get; set; }
 
         public void Cancel()
         {
@@ -37,6 +41,7 @@ namespace ColdHer.Core
             _stepQueue.Clear();
             _pendingDecision = null;
             _pendingDecisionContinuation = null;
+            _pendingHandChoiceBatch = null;
         }
 
         public void StartNewMatch(
@@ -44,10 +49,16 @@ namespace ColdHer.Core
             int seed = -1,
             int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold,
             int maxTurnLimit = 60,
-            bool autoRunFirstTurn = true)
+            bool autoRunFirstTurn = true,
+            IReadOnlyList<MatchSeatIdentity> identities = null)
         {
             if (agents == null || agents.Length != GameState.PlayerCount)
                 throw new ArgumentException("必须提供 4 名玩家代理。");
+            if (identities != null && (identities.Count != GameState.PlayerCount
+                || identities.Any(identity => identity == null || string.IsNullOrWhiteSpace(identity.DisplayName)
+                    || MatchAvatarCatalog.Find(identity.AvatarId) == null)
+                || identities.Select(identity => identity.AvatarId).Distinct(StringComparer.Ordinal).Count() != GameState.PlayerCount))
+                throw new ArgumentException("座位信息不完整，或包含无效、重复角色。", nameof(identities));
 
             _isCancelled = false;
             _stepQueue.Clear();
@@ -55,12 +66,24 @@ namespace ColdHer.Core
             _pendingDecisionContinuation = null;
             _agents = agents;
             AutoAdvanceTurns = autoRunFirstTurn;
+            _pendingHandChoiceBatch = null;
             LastEndgameResult = null;
 
             int actualSeed = seed >= 0 ? seed : Environment.TickCount ^ Guid.NewGuid().GetHashCode();
             _rng = new Random(actualSeed);
 
             State = GameState.CreateEmpty(preservationThreshold, maxTurnLimit);
+            if (identities != null)
+                for (int i = 0; i < identities.Count; i++)
+                {
+                    var identity = identities[i];
+                    var seat = State.Players[i];
+                    seat.SeatName = identity.DisplayName;
+                    seat.AvatarId = identity.AvatarId;
+                    seat.IsHuman = identity.IsHuman;
+                    if (identity.IsHuman) seat.Personality = AIPersonality.Human;
+                    else if (seat.Personality == AIPersonality.Human) seat.Personality = AIPersonality.SteadyHarmonizer;
+                }
             State.MatchSeed = actualSeed;
             State.Phase = GamePhase.InProgress;
             Knowledge = new PlayerKnowledgeTracker();
@@ -116,6 +139,7 @@ namespace ColdHer.Core
             _pendingDecision = null;
             _pendingDecisionContinuation = null;
             State = customState;
+            _pendingHandChoiceBatch = null;
             Knowledge = customKnowledge ?? new PlayerKnowledgeTracker();
             _agents = agents;
             _rng = new Random(seed);
@@ -167,6 +191,7 @@ namespace ColdHer.Core
             _pendingDecision = null;
             _pendingDecisionContinuation = null;
             State = restoredState;
+            _pendingHandChoiceBatch = null;
             Knowledge = restoredKnowledge ?? new PlayerKnowledgeTracker();
             _agents = agents;
             _rng = new Random(rngSeed);
@@ -283,7 +308,7 @@ namespace ColdHer.Core
 
         public void StepSingleTurn()
         {
-            if (State == null || State.Phase != GamePhase.InProgress) return;
+            if (State == null || State.Phase != GamePhase.InProgress || HasPendingHandChoiceBatch) return;
             bool prevAuto = AutoAdvanceTurns;
             AutoAdvanceTurns = false;
             EnqueueStep(BeginCurrentTurn);
@@ -292,7 +317,7 @@ namespace ColdHer.Core
 
         public void RunToCompletion()
         {
-            if (State == null || State.Phase != GamePhase.InProgress) return;
+            if (State == null || State.Phase != GamePhase.InProgress || HasPendingHandChoiceBatch) return;
             AutoAdvanceTurns = true;
             EnqueueStep(BeginCurrentTurn);
         }
@@ -786,6 +811,13 @@ namespace ColdHer.Core
                     var targetHandIds = GetHandIds(targetId);
 
                     string actorPrompt = $"【班长】请选择 1 张手牌背面交给 {State.Players[targetId].SeatName}：";
+                    if (DispatchHandChoiceBatch != null)
+                    {
+                        string prompt = $"【班长】{State.Players[actorId].SeatName} 指定与你换牌，请选择 1 张手牌交给对方：";
+                        RequestParallelHandChoices(new[] { actorId, targetId }, new[] { actorHandIds, targetHandIds },
+                            new[] { actorPrompt, prompt }, picks => CompleteMonitorSwap(actorId, targetId, picks[0], picks[1]));
+                        return;
+                    }
                     var actorHandCheckpoint = new RulesDecisionCheckpoint
                     {
                         Kind = "MonitorActorHand",
@@ -826,43 +858,7 @@ namespace ColdHer.Core
                                     {
                                         if (!targetHandIds.Contains(targetCardId)) targetCardId = targetHandIds[0];
 
-                                        var cardFromActor = State.Players[actorId].FindHandCard(actorCardId);
-                                        var cardFromTarget = State.Players[targetId].FindHandCard(targetCardId);
-
-                                        State.Players[actorId].Hand.Remove(cardFromActor);
-                                        State.Players[targetId].Hand.Remove(cardFromTarget);
-
-                                        cardFromActor.OwnerPlayerId = targetId;
-                                        cardFromTarget.OwnerPlayerId = actorId;
-                                        State.Players[targetId].Hand.Add(cardFromActor);
-                                        State.Players[actorId].Hand.Add(cardFromTarget);
-
-                                        // 交换双方知道交换的两张牌，其他旁观者只忘记这两张牌。
-                                        Knowledge.ObserveCard(actorId, cardFromTarget);
-                                        Knowledge.ObserveCard(actorId, cardFromActor);
-                                        Knowledge.ObserveCard(targetId, cardFromActor);
-                                        Knowledge.ObserveCard(targetId, cardFromTarget);
-                                        Knowledge.ForgetCardForAllExcept(cardFromActor.InstanceId, actorId, targetId);
-                                        Knowledge.ForgetCardForAllExcept(cardFromTarget.InstanceId, actorId, targetId);
-                                        Knowledge.RecordHiddenHandDeparture(actorId, cardFromActor.Type, targetId);
-                                        Knowledge.RecordHiddenHandDeparture(targetId, cardFromTarget.Type, actorId);
-                                        Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand, targetId);
-                                        Knowledge.InvalidateHandMemoriesForOthers(targetId, State.Players[targetId].Hand, actorId);
-
-                                        string swapMsg = $"{State.Players[actorId].SeatName} 与 {State.Players[targetId].SeatName} 背面互换了 1 张手牌。";
-                                        State.AddLog(swapMsg);
-
-                                        EmitEvent(new GameEvent
-                                        {
-                                            EventType = GameEventType.CardsSwapped,
-                                            ActorPlayerId = actorId,
-                                            TargetPlayerId = targetId,
-                                            CardInstanceId = cardFromActor.InstanceId,
-                                            SecondaryCardInstanceId = cardFromTarget.InstanceId,
-                                            FromZone = CardZone.Hand,
-                                            ToZone = CardZone.Hand,
-                                            Message = swapMsg
-                                        }, FinishTurn);
+                                        CompleteMonitorSwap(actorId, targetId, actorCardId, targetCardId);
                                     });
                             };
 
@@ -884,6 +880,78 @@ namespace ColdHer.Core
                         });
                     });
             });
+        }
+
+        private void CompleteMonitorSwap(int actorId, int targetId, int actorCardId, int targetCardId)
+        {
+            var cardFromActor = State.Players[actorId].FindHandCard(actorCardId);
+            var cardFromTarget = State.Players[targetId].FindHandCard(targetCardId);
+            State.Players[actorId].Hand.Remove(cardFromActor);
+            State.Players[targetId].Hand.Remove(cardFromTarget);
+            cardFromActor.OwnerPlayerId = targetId;
+            cardFromTarget.OwnerPlayerId = actorId;
+            State.Players[targetId].Hand.Add(cardFromActor);
+            State.Players[actorId].Hand.Add(cardFromTarget);
+
+            Knowledge.ObserveCard(actorId, cardFromTarget);
+            Knowledge.ObserveCard(actorId, cardFromActor);
+            Knowledge.ObserveCard(targetId, cardFromActor);
+            Knowledge.ObserveCard(targetId, cardFromTarget);
+            Knowledge.ForgetCardForAllExcept(cardFromActor.InstanceId, actorId, targetId);
+            Knowledge.ForgetCardForAllExcept(cardFromTarget.InstanceId, actorId, targetId);
+            Knowledge.RecordHiddenHandDeparture(actorId, cardFromActor.Type, targetId);
+            Knowledge.RecordHiddenHandDeparture(targetId, cardFromTarget.Type, actorId);
+            Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand, targetId);
+            Knowledge.InvalidateHandMemoriesForOthers(targetId, State.Players[targetId].Hand, actorId);
+
+            string message = $"{State.Players[actorId].SeatName} 与 {State.Players[targetId].SeatName} 背面互换了 1 张手牌。";
+            State.AddLog(message);
+            EmitEvent(new GameEvent
+            {
+                EventType = GameEventType.CardsSwapped,
+                ActorPlayerId = actorId,
+                TargetPlayerId = targetId,
+                CardInstanceId = cardFromActor.InstanceId,
+                SecondaryCardInstanceId = cardFromTarget.InstanceId,
+                FromZone = CardZone.Hand,
+                ToZone = CardZone.Hand,
+                Message = message
+            }, FinishTurn);
+        }
+
+        private void RequestParallelHandChoices(int[] seats, List<int>[] candidateCards, string[] prompts, Action<int[]> onPicked)
+        {
+            var batch = new object();
+            _pendingHandChoiceBatch = batch;
+            var choices = new int[seats.Length];
+            var received = new bool[seats.Length];
+            int remaining = seats.Length;
+            bool dispatching = true;
+            void Complete()
+            {
+                if (dispatching || remaining != 0 || !ReferenceEquals(batch, _pendingHandChoiceBatch)) return;
+                _pendingHandChoiceBatch = null;
+                onPicked(choices);
+            }
+            DispatchHandChoiceBatch(() =>
+            {
+                for (int i = 0; i < seats.Length; i++)
+                {
+                    int index = i;
+                    var candidates = new List<int>(candidateCards[index]);
+                    _agents[seats[index]].RequestSelectHandCard(State, Knowledge, prompts[index], candidates,
+                        allowSkip: false, chosen =>
+                        {
+                            if (_isCancelled || !ReferenceEquals(batch, _pendingHandChoiceBatch) || received[index]) return;
+                            choices[index] = candidateCards[index].Contains(chosen) ? chosen : candidateCards[index][0];
+                            received[index] = true;
+                            remaining--;
+                            Complete();
+                        });
+                }
+            });
+            dispatching = false;
+            Complete();
         }
 
         private void ResolveTopStudent(int actorId, CardInstance playedCard)
@@ -1157,6 +1225,14 @@ namespace ColdHer.Core
                 Message = announceMsg
             }, () =>
             {
+                if (DispatchHandChoiceBatch != null)
+                {
+                    var prompts = participants.Select((_, index) =>
+                        $"【新闻部】请选择 1 张手牌传给左手边的 {State.Players[participants[(index + 1) % participants.Count]].SeatName}：").ToArray();
+                    RequestParallelHandChoices(participants.ToArray(), participants.Select(GetHandIds).ToArray(), prompts,
+                        picks => CollectNewsChoiceRecursive(actorId, playedCard, participants, participants.Count, picks));
+                    return;
+                }
                 var chosenCardIds = new int[participants.Count];
                 CollectNewsChoiceRecursive(actorId, playedCard, participants, 0, chosenCardIds);
             });

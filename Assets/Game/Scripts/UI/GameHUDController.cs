@@ -618,7 +618,16 @@ namespace ColdHer.UI
             string body;
             string defaultWhisper;
 
-            if (seatId == 1)
+            var avatar = MatchAvatarCatalog.Find(_director?.Engine?.State?.Players[seatId].AvatarId);
+            if (avatar != null)
+            {
+                accent = new Color(0.63f, 0.53f, 0.36f, 1f);
+                nameLine = avatar.DisplayName + "   <size=13><color=#D9C193>参赛者档案</color></size>";
+                subLine = "圣莉莉旧校舍 · 本局同桌";
+                body = "人物外观与底牌无关。请根据公开行动和查验线索推断身份。";
+                defaultWhisper = "◆ 正观察桌上的变化…";
+            }
+            else if (seatId == 1)
             {
                 accent = new Color(0.43f, 0.65f, 0.72f, 1f);
                 nameLine = "林浅   <size=13><color=#88BACB>档案 No.01 · 稳健调和派</color></size>";
