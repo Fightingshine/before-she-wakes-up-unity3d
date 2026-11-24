@@ -161,7 +161,8 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 向 TableSlotLayout 提供精确贴合角色左手捏牌指尖的牌扇锚点，消除手与牌之间的悬空缝隙。
+        /// 向 TableSlotLayout 提供精确位于“拇指(内侧)与食中指(外侧)捏合缝隙”处的牌扇锚点：
+        /// 锚点沿卡牌上方向抬升半卡高，使卡牌底缘紧贴指关节上方，彻底杜绝手掌/手腕/指骨穿插卡面。
         /// </summary>
         public static bool TryGetHandFanAnchor(int targetSeatId, out Vector3 anchorWorldPos, out float facingYawDeg)
         {
@@ -173,18 +174,30 @@ namespace ColdHer.Presentation
                 Transform tf = st.transform;
                 facingYawDeg = tf.eulerAngles.y;
 
-                // 优先直接锚定到左手手掌/食指捏合点，让卡牌下缘紧贴拇指与食指之间
+                // 优先取左手食指近节关节作为捏合基准：
+                // - 沿 -forward 内缩 2.4cm（恰好落在食中指外侧与拇指内侧的夹缝中，所有堆叠牌再向内错开，绝不穿出指背）
+                // - 沿 +up 抬升 8.2cm（0.56x 牌半高 8.8cm，使牌底缘恰好轻卡在指根捏合处，完全离开手掌与手腕！）
+                if (st._bones.TryGetValue(HumanBodyBones.LeftIndexProximal, out var idxBone) && idxBone != null)
+                {
+                    anchorWorldPos = idxBone.position
+                        - tf.forward * 0.024f
+                        + Vector3.up * 0.082f
+                        + tf.right * 0.026f;
+                    return true;
+                }
+
                 if (st._bones.TryGetValue(HumanBodyBones.LeftHand, out var lHand) && lHand != null)
                 {
-                    Vector3 handPos = lHand.position;
-                    anchorWorldPos = handPos + tf.forward * 0.048f + Vector3.up * 0.068f + tf.right * 0.015f;
-                    anchorWorldPos.y = Mathf.Clamp(anchorWorldPos.y, 0.115f, 0.175f);
+                    anchorWorldPos = lHand.position
+                        - tf.forward * 0.016f
+                        + Vector3.up * 0.115f
+                        + tf.right * 0.018f;
                     return true;
                 }
 
                 Vector3 basePos = new Vector3(tf.position.x, 0.14f, tf.position.z);
                 anchorWorldPos = basePos + tf.forward * 0.28f - tf.right * 0.16f;
-                anchorWorldPos.y = 0.135f;
+                anchorWorldPos.y = 0.175f;
                 return true;
             }
 
@@ -621,14 +634,13 @@ namespace ColdHer.Presentation
 
             PoseSkirtBonesCleanly(rRight, rFwd);
 
-            // 5. 左臂：封面/空手时自然垂落膝前绝不举手；对局持牌时以自然“捏牌”角度低姿托举胸前偏左小牌扇
-            float holdBreath = Mathf.Sin(t * 1.45f + 0.6f) * 1.1f;
-            float lShYaw = Mathf.Lerp(0f, 6f, _holdHandBlend);
-            float lUpDrop = Mathf.Lerp(75f, 62f, _holdHandBlend);
-            float lUpFwd = Mathf.Lerp(-12f, -30f + holdBreath * 0.35f, _holdHandBlend);
-            float lUpYaw = Mathf.Lerp(10f, 18f, _holdHandBlend);
-            float lLowBend = Mathf.Lerp(-32f, -56f + holdBreath * 0.8f, _holdHandBlend);
-            float lLowYaw = Mathf.Lerp(18f, 34f, _holdHandBlend);
+            // 5. 左臂：封面/空手自然垂放膝前；对局持牌时将左手腕稳置于胸前低位，并用精确世界基向量对齐捏牌平面
+            float lShYaw = Mathf.Lerp(0f, 5f, _holdHandBlend);
+            float lUpDrop = Mathf.Lerp(75f, 66f, _holdHandBlend);
+            float lUpFwd = Mathf.Lerp(-12f, -26f, _holdHandBlend);
+            float lUpYaw = Mathf.Lerp(10f, 16f, _holdHandBlend);
+            float lLowBend = Mathf.Lerp(-32f, -54f, _holdHandBlend);
+            float lLowYaw = Mathf.Lerp(18f, 30f, _holdHandBlend);
 
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rFwd, 6f);
             RotateBoneWorld(HumanBodyBones.LeftShoulder, rUp, lShYaw);
@@ -637,10 +649,20 @@ namespace ColdHer.Presentation
             RotateBoneWorld(HumanBodyBones.LeftUpperArm, rUp, lUpYaw);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, lLowBend);
             RotateBoneWorld(HumanBodyBones.LeftLowerArm, rUp, lLowYaw);
-            // 手腕微向内旋（掌心轻托卡面内侧、指背与食中指捏住卡背下角，彻底告别僵硬平掌）
-            RotateBoneWorld(HumanBodyBones.LeftHand, rRight, Mathf.Lerp(0f, -16f, _holdHandBlend));
-            RotateBoneWorld(HumanBodyBones.LeftHand, rFwd, Mathf.Lerp(0f, 24f, _holdHandBlend));
-            RotateBoneWorld(HumanBodyBones.LeftHand, rUp, Mathf.Lerp(0f, 16f, _holdHandBlend));
+
+            // 关键防穿模：持牌时直接构造与牌面严格平行的手掌世界朝向
+            // VRM 左手基准：-X=指尖方向, +Y=手背(朝向玩家 +rFwd), -Y=掌心(朝向人物自己 -rFwd), +Z=拇指方向
+            if (_holdHandBlend > 0.001f && _bones.TryGetValue(HumanBodyBones.LeftHand, out var lHandTf) && lHandTf != null)
+            {
+                Quaternion relaxedHandRot = lHandTf.rotation;
+                Vector3 palmBackDir = (rFwd * 0.96f - rUp * 0.28f).normalized; // 手背 (+Y) 严格平行卡背朝向桌心
+                Vector3 fingersUpDir = (rUp * 0.94f + rRight * 0.28f + rFwd * 0.18f).normalized; // 四指 (-X) 向上微倾贴住牌背底缘
+                Vector3 localX = -fingersUpDir;
+                Vector3 localZ = Vector3.Cross(localX, palmBackDir).normalized;
+                Vector3 orthoY = Vector3.Cross(localZ, localX).normalized;
+                Quaternion pinchHandRot = Quaternion.LookRotation(localZ, orthoY);
+                lHandTf.rotation = Quaternion.Slerp(relaxedHandRot, pinchHandRot, _holdHandBlend);
+            }
 
             // 6. 右臂：封面/平时安静自然垂放膝上；出牌时流畅执行 抽牌 → 捏牌伸臂落桌 → 松指轻压 → 收回
             float rIdleDrop = Mathf.Lerp(-75f, -68f, _holdHandBlend);
@@ -727,51 +749,51 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 使用完整 30 根 Humanoid 指骨实现细腻“捏牌手势”：
-        /// - 左手：拇指内扣压住牌面下缘，食/中指微曲捏住牌背，无名指与小指自然蜷托底部；
-        /// - 右手：平时自然微曲放松；出牌时拇指+食/中指捏紧单张牌送出，落桌轻压瞬间顺势松指。
+        /// 使用完整 30 根 Humanoid 指骨实现零穿模“轻捏牌缘”手势：
+        /// - 左手：食/中指微舒展贴在牌背下缘外侧，拇指微内扣轻压在牌面内侧形成夹缝，无名指与小指在牌底下方自然收拢，绝不反折穿牌；
+        /// - 右手：平时自然微曲放松；出牌时拇指与食中指轻捏送出，落桌轻压后顺势舒展。
         /// </summary>
         private void PoseHandsPinchFingers(float pickW, float reachW, float tapW)
         {
-            // 左手：在“自然放松微曲 (0)”与“捏住牌扇 (1)”之间平滑过渡
+            // 左手：轻柔贴合牌背底缘（低曲度微弯避免指尖回插穿透牌面）
             float lh = _holdHandBlend;
             PoseThumb(
                 HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
-                yOp: Mathf.Lerp(14f, 34f, lh),
-                zCurl: Mathf.Lerp(10f, 22f, lh),
-                xPitch: Mathf.Lerp(-6f, -18f, lh),
-                interDeg: Mathf.Lerp(10f, 24f, lh),
-                distDeg: Mathf.Lerp(8f, 18f, lh),
+                yOp: Mathf.Lerp(12f, 22f, lh),
+                zCurl: Mathf.Lerp(8f, 26f, lh),
+                xPitch: Mathf.Lerp(-4f, -12f, lh),
+                interDeg: Mathf.Lerp(8f, 16f, lh),
+                distDeg: Mathf.Lerp(6f, 12f, lh),
                 isLeft: true);
 
             CurlFinger(HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
-                Mathf.Lerp(16f, 40f, lh), Mathf.Lerp(20f, 38f, lh), Mathf.Lerp(12f, 24f, lh), isLeft: true);
+                Mathf.Lerp(14f, 14f, lh), Mathf.Lerp(18f, 16f, lh), Mathf.Lerp(10f, 10f, lh), isLeft: true);
             CurlFinger(HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
-                Mathf.Lerp(22f, 48f, lh), Mathf.Lerp(24f, 44f, lh), Mathf.Lerp(14f, 28f, lh), isLeft: true);
+                Mathf.Lerp(18f, 18f, lh), Mathf.Lerp(20f, 18f, lh), Mathf.Lerp(12f, 12f, lh), isLeft: true);
             CurlFinger(HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal,
-                Mathf.Lerp(28f, 66f, lh), Mathf.Lerp(30f, 62f, lh), Mathf.Lerp(18f, 38f, lh), isLeft: true);
+                Mathf.Lerp(24f, 34f, lh), Mathf.Lerp(26f, 30f, lh), Mathf.Lerp(14f, 18f, lh), isLeft: true);
             CurlFinger(HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
-                Mathf.Lerp(34f, 74f, lh), Mathf.Lerp(34f, 68f, lh), Mathf.Lerp(20f, 42f, lh), isLeft: true);
+                Mathf.Lerp(28f, 42f, lh), Mathf.Lerp(28f, 36f, lh), Mathf.Lerp(16f, 20f, lh), isLeft: true);
 
-            // 右手：平时自然放松；抽牌与送牌时捏紧单张牌，落桌轻压后逐渐松开
+            // 右手：平时自然放松；抽牌与送牌时轻捏单张牌，落桌轻压后逐渐松开
             float pinchW = Mathf.Clamp01(Mathf.Max(pickW, reachW * (1f - tapW * 0.70f)));
             PoseThumb(
                 HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
-                yOp: Mathf.Lerp(14f, 40f, pinchW),
-                zCurl: Mathf.Lerp(10f, 26f, pinchW),
-                xPitch: Mathf.Lerp(-6f, -20f, pinchW),
-                interDeg: Mathf.Lerp(10f, 26f, pinchW),
-                distDeg: Mathf.Lerp(8f, 22f, pinchW),
+                yOp: Mathf.Lerp(12f, 28f, pinchW),
+                zCurl: Mathf.Lerp(8f, 24f, pinchW),
+                xPitch: Mathf.Lerp(-4f, -14f, pinchW),
+                interDeg: Mathf.Lerp(8f, 18f, pinchW),
+                distDeg: Mathf.Lerp(6f, 14f, pinchW),
                 isLeft: false);
 
             CurlFinger(HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
-                Mathf.Lerp(16f, 46f, pinchW), Mathf.Lerp(20f, 44f, pinchW), Mathf.Lerp(12f, 28f, pinchW), isLeft: false);
+                Mathf.Lerp(14f, 28f, pinchW), Mathf.Lerp(18f, 26f, pinchW), Mathf.Lerp(10f, 16f, pinchW), isLeft: false);
             CurlFinger(HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
-                Mathf.Lerp(22f, 52f, pinchW), Mathf.Lerp(24f, 48f, pinchW), Mathf.Lerp(14f, 30f, pinchW), isLeft: false);
+                Mathf.Lerp(18f, 34f, pinchW), Mathf.Lerp(20f, 30f, pinchW), Mathf.Lerp(12f, 18f, pinchW), isLeft: false);
             CurlFinger(HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
-                Mathf.Lerp(28f, 72f, pinchW), Mathf.Lerp(30f, 68f, pinchW), Mathf.Lerp(18f, 42f, pinchW), isLeft: false);
+                Mathf.Lerp(24f, 52f, pinchW), Mathf.Lerp(26f, 46f, pinchW), Mathf.Lerp(14f, 26f, pinchW), isLeft: false);
             CurlFinger(HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal,
-                Mathf.Lerp(34f, 80f, pinchW), Mathf.Lerp(34f, 74f, pinchW), Mathf.Lerp(20f, 46f, pinchW), isLeft: false);
+                Mathf.Lerp(28f, 60f, pinchW), Mathf.Lerp(28f, 52f, pinchW), Mathf.Lerp(16f, 30f, pinchW), isLeft: false);
         }
 
         private void CurlFinger(HumanBodyBones prox, HumanBodyBones inter, HumanBodyBones dist, float pDeg, float iDeg, float dDeg, bool isLeft)

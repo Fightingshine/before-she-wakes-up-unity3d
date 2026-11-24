@@ -289,14 +289,14 @@ namespace ColdHer.Presentation
             Vector3 seatRight = seatFacing * Vector3.right;
             Vector3 seatForward = seatFacing * Vector3.forward;
 
-            // 精巧紧致扇形错开（匹配 0.56x 精巧卡面：间距 5.4cm、前后错开 7mm 防闪烁、微垂弧度，彻底远离下巴）
+            // 精巧薄扇错开（匹配 0.56x 卡面与手指捏合夹缝：间距 4.8cm、单张厚度错开 4.5mm 既防闪烁又完整纳入拇指与食中指之间）
             pos = anchor
-                + seatRight * (centerOffset * 0.054f)
-                - seatForward * (idx * 0.007f)
-                + Vector3.down * (Mathf.Abs(centerOffset) * 0.009f);
+                + seatRight * (centerOffset * 0.048f)
+                - seatForward * (idx * 0.0045f)
+                + Vector3.down * (Mathf.Abs(centerOffset) * 0.007f);
 
-            // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上
-            float fanRoll = -centerOffset * 6.5f;
+            // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上，倾角与手背平面严格平行 (-74°)
+            float fanRoll = -centerOffset * 5.8f;
             rot = seatFacing * Quaternion.Euler(-74f, 0f, fanRoll);
         }
 
