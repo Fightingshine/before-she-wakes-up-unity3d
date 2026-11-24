@@ -51,6 +51,10 @@ namespace ColdHer.UI
         private static readonly Vector4 BorderTornNote = new Vector4(36f, 24f, 36f, 24f);
         private static readonly Vector4 BorderComicBubble = new Vector4(56f, 42f, 56f, 42f);
         private static readonly Vector4 BorderComicNameTag = new Vector4(24f, 14f, 24f, 14f);
+        private static readonly Vector4 BorderObsidianModal = new Vector4(56f, 56f, 56f, 56f);
+        private static readonly Vector4 BorderVelvetTray = new Vector4(32f, 32f, 32f, 32f);
+        private static readonly Vector4 BorderSuspectPlate = new Vector4(36f, 36f, 36f, 36f);
+        private static readonly Vector4 BorderChunkyBtn = new Vector4(36f, 26f, 36f, 26f);
         private static readonly Vector4 BorderPaperTag = new Vector4(86f, 22f, 92f, 22f);
         private static readonly Vector4 BorderPanel = new Vector4(28f, 28f, 28f, 28f);
         private static readonly Vector4 BorderPill = new Vector4(34f, 16f, 34f, 16f);
@@ -132,6 +136,45 @@ namespace ColdHer.UI
         }
 
         /// <summary>
+        /// 暗夜卡牌主弹窗底板（杀戮尖塔2 × 邪恶铭刻 × 炉石风格：暗黑曜石皮革 + 雕刻做旧黄铜双框 + 四角铆钉）。
+        /// </summary>
+        public static Image CreateObsidianModal(string name, Transform parent, float alpha = 0.99f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_obsidian_modal", BorderObsidianModal, 1.0f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), PanelBg);
+        }
+
+        /// <summary>
+        /// 嵌入式暗夜天鹅绒牌槽托盘（用于紧致承托查验卡牌、嫌疑人状态牌与规则条目，消除大面积空白）。
+        /// </summary>
+        public static Image CreateVelvetTray(string name, Transform parent, float alpha = 0.97f)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_velvet_tray", BorderVelvetTray, 1.0f, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)), new Color(0.06f, 0.045f, 0.04f, alpha));
+        }
+
+        /// <summary>
+        /// 可着色雕花金属边状态卡/卡牌底座（用于嫌疑人查凶铭板、手牌选择卡框、规则条目卡）。
+        /// </summary>
+        public static Image CreateSuspectPlate(string name, Transform parent, Color tint)
+        {
+            return CreateSlicedSpritePanel(name, parent, "ui_suspect_plate", BorderSuspectPlate, 1.0f, tint, tint);
+        }
+
+        /// <summary>
+        /// 艺术字标题横幅（生图金属雕刻书法 PNG，悬浮压在弹窗黄铜顶框之上，彻底消除普通系统字标题的违和感）。
+        /// </summary>
+        public static Image CreateArtTitleBanner(string name, Transform parent, string spriteName)
+        {
+            var rt = CreateRect(name, parent);
+            var img = rt.gameObject.AddComponent<Image>();
+            var sp = ResourceLoader.LoadUISprite(spriteName);
+            if (sp != null) img.sprite = sp;
+            img.preserveAspect = true;
+            img.color = Color.white;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>
         /// 漫画对话框左上/右上角角色铭牌标签（深墨底 + 浅纸外框 + 复古暗金内细线）。
         /// </summary>
         public static Image CreateComicNameTag(string name, Transform parent, float alpha = 0.99f)
@@ -209,7 +252,7 @@ namespace ColdHer.UI
             return img;
         }
 
-        // ==================== 双字体排版 ====================
+        // ==================== 双字体雕刻排版（融入暗夜卡牌质感，杜绝贴图漂浮违和感） ====================
 
         public static TextMeshProUGUI CreateText(
             string name,
@@ -232,7 +275,42 @@ namespace ColdHer.UI
             txt.enableWordWrapping = true;
             txt.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
             txt.raycastTarget = false;
+
+            ApplyCardGameTypography(txt, color, fontSize, bold, useSerif);
             return txt;
+        }
+
+        /// <summary>
+        /// 参照杀戮尖塔2 / 炉石 / 小丑牌的文字融合规范：
+        /// 暗底浅字自动加柔和深墨投影与微距字间，衬线大标题自动附加香槟金立体纵渐变，让文字牢牢“刻”进 UI 材质中。
+        /// </summary>
+        private static void ApplyCardGameTypography(TextMeshProUGUI txt, Color baseColor, float fontSize, bool bold, bool useSerif)
+        {
+            float lum = baseColor.r * 0.299f + baseColor.g * 0.587f + baseColor.b * 0.114f;
+            if (lum > 0.42f)
+            {
+                var shadow = txt.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0.02f, 0.015f, 0.01f, 0.88f);
+                shadow.effectDistance = fontSize >= 20f ? new Vector2(1.8f, -2.2f) : new Vector2(1.2f, -1.5f);
+
+                if (useSerif)
+                {
+                    txt.characterSpacing = fontSize >= 20f ? 2.6f : 1.1f;
+                }
+
+                if (bold && useSerif && fontSize >= 18f)
+                {
+                    // 顶部暖香槟高光 → 底部沉稳古铜，呈现经典卡牌游戏金属浮雕字感
+                    Color topCol = Color.Lerp(baseColor, new Color(1f, 0.97f, 0.88f, baseColor.a), 0.34f);
+                    Color botCol = Color.Lerp(baseColor, new Color(baseColor.r * 0.72f, baseColor.g * 0.66f, baseColor.b * 0.56f, baseColor.a), 0.55f);
+                    txt.enableVertexGradient = true;
+                    txt.colorGradient = new VertexGradient(topCol, topCol, botCol, botCol);
+                }
+            }
+            else if (useSerif && bold)
+            {
+                txt.characterSpacing = 1.4f;
+            }
         }
 
         // ==================== 实体拟物交互按钮（内置 UIMotionJuice 物理回弹手感） ====================
@@ -352,7 +430,7 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 暗铜圆角实体按钮（适用于案卷底部主操作与目标选择）。
+        /// 炉石 / 杀戮尖塔2 质感「立体斜边金属嵌框实体按钮」（适用于弹窗确认、分支抉择与主操作）。
         /// </summary>
         public static Button CreateButton(
             string name,
@@ -363,14 +441,14 @@ namespace ColdHer.UI
             UnityEngine.Events.UnityAction onClick = null,
             bool useSerif = true)
         {
-            var img = CreateRoundedPanel(name, parent, bgColor);
+            var img = CreateSlicedSpritePanel(name, parent, "ui_chunky_btn", BorderChunkyBtn, 1.0f, bgColor, bgColor);
             var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
 
             var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: useSerif);
-            StretchFull(txt.rectTransform, 14f, 4f);
+            StretchFull(txt.rectTransform, 18f, 6f);
 
             var juice = img.gameObject.AddComponent<UIMotionJuice>();
-            juice.HoverScale = 1.045f;
+            juice.HoverScale = 1.05f;
             juice.PressScale = 0.94f;
             return btn;
         }

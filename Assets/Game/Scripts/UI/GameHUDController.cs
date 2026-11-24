@@ -402,70 +402,120 @@ namespace ColdHer.UI
 
         private void BuildQuickRulesOverlay()
         {
-            var bg = UIStyleHelper.CreatePanel("QuickRulesOverlay", transform, new Color(0.03f, 0.022f, 0.018f, 0.78f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("QuickRulesOverlay", transform, new Color(0.025f, 0.018f, 0.015f, 0.82f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
             _quickRulesOverlay = bg.gameObject;
 
-            var win = UIStyleHelper.CreateDossierPage("RulesWindow", bg.transform, 0.99f).rectTransform;
+            var win = UIStyleHelper.CreateObsidianModal("RulesWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(960f, 634f);
+            win.sizeDelta = new Vector2(1040f, 620f);
             _quickRulesJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _quickRulesJuice.HoverScale = 1f;
 
-            var seal = UIStyleHelper.CreateIcon("RulesSeal", win, "ui_wax_seal");
-            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
-            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
-            seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-24f, -18f);
-            seal.rectTransform.sizeDelta = new Vector2(68f, 68f);
+            // 顶部破框艺术字「调查守则」
+            var artTitle = UIStyleHelper.CreateArtTitleBanner("RulesArtTitle", win, "ui_arttitle_rules");
+            artTitle.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            artTitle.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            artTitle.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            artTitle.rectTransform.anchoredPosition = new Vector2(0f, 8f);
+            artTitle.rectTransform.sizeDelta = new Vector2(360f, 168f);
 
-            var title = UIStyleHelper.CreateText("Title", win, "《冰冷的她醒来之前》调查守则与胜负优先链", 27f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            title.rectTransform.anchorMin = new Vector2(0.06f, 0.88f);
-            title.rectTransform.anchorMax = new Vector2(0.90f, 0.955f);
-            title.rectTransform.offsetMin = Vector2.zero;
-            title.rectTransform.offsetMax = Vector2.zero;
+            var divider = UIStyleHelper.CreateGoldDivider("RulesDivider", win, 0.70f);
+            divider.rectTransform.anchorMin = new Vector2(0.10f, 1f);
+            divider.rectTransform.anchorMax = new Vector2(0.90f, 1f);
+            divider.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            divider.rectTransform.anchoredPosition = new Vector2(0f, -68f);
+            divider.rectTransform.sizeDelta = new Vector2(0f, 6f);
 
-            var ruleLine = UIStyleHelper.CreatePanel("RulesLine", win, new Color(0.58f, 0.14f, 0.13f, 0.52f), addOutline: false);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.865f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.869f);
-            ruleLine.rectTransform.offsetMin = Vector2.zero;
-            ruleLine.rectTransform.offsetMax = Vector2.zero;
-            ruleLine.raycastTarget = false;
+            // 左栏：核心流程 + 终局双指标（两块紧致暗夜牌槽，无大段平铺留白）
+            var leftTray = UIStyleHelper.CreateVelvetTray("LeftRulesTray", win, 0.96f);
+            leftTray.raycastTarget = false;
+            leftTray.rectTransform.anchorMin = new Vector2(0.04f, 0.165f);
+            leftTray.rectTransform.anchorMax = new Vector2(0.535f, 0.858f);
+            leftTray.rectTransform.offsetMin = Vector2.zero;
+            leftTray.rectTransform.offsetMax = Vector2.zero;
 
-            string rulesText =
-                "<b><color=#94211D>【官方 4 人局核心流程】</color></b>\n" +
-                "· 全 25 张牌中移出 1 张【图书委员】共 <b>24 张</b>，开局每人 <b>6 张手牌</b>，持有<b>【学生会长】</b>者先手；<b>最终留下的最后 1 张底牌</b>决定你的真实身份！\n" +
-                "· 每回合选 1 张非【犯人】手牌执行其一：<b>正面发动技能</b> / <b>扣入调和区</b> / <b>扣入他人怀疑区</b>。\n" +
-                "· <b>手牌锁定</b>：回合结束时仅剩 1 张底牌者暂时离场（不再轮到回合，且不受【班长】【大小姐】【新闻部】等移动手牌技能影响，但仍可被施加怀疑牌；仅剩 2 张时打出【感染者】不触发回收）。全员均剩 1 张时立刻结案。\n\n" +
-                "<b><color=#24506B>【终局双指标（公式：目标 = 12 - 人数）】</color></b>\n" +
-                "· <b>调和成功</b>：中央调和区卡牌手掌点数之和 <b>≥ 8</b>（< 8 则为调和失败）。\n" +
-                "· <b>被监禁</b>：每人面前怀疑牌点数之和低于 0 按 0 计；最高者被监禁，<b>局部平票则并列最高者一并监禁</b>，仅当 <b>4 人全部同分</b> 时无人被监禁。\n\n" +
-                "<b><color=#94211D>【胜负优先顺序（1 → 5，命中高优先级即停止，监禁者仍参与判定）】</color></b>\n" +
-                "  <b>优先 1 · 外星人 (-1)</b>：自己被监禁即独胜。\n" +
-                "  <b>优先 2 · 感染者 (0)</b>：调和失败即独胜。\n" +
-                "  <b>优先 3 · 犯人 (0) & 共犯 (0)</b>：犯人未被监禁则犯人（及共犯）胜。\n" +
-                "  <b>优先 4 · 学生阵营 (1~3)</b>：调和成功则所有学生共同获胜。\n" +
-                "  <b>优先 5 · 归宅部 (0)</b>：上述 1~4 均无人获胜则所有归宅部获胜。\n\n" +
-                "<color=#5C4B3B>提示：悬停卡牌可右侧放大检视；悬停同学可查阅人物档案；左下皮面手账本可翻阅日志；按住 Tab 键可俯身鸟瞰全局牌桌。</color>";
+            string leftText =
+                "<b><color=#EBC986>◆ 官方 4 人局核心流程</color></b>\n" +
+                "<size=15.5><color=#EAE0CE>· 全 25 张牌移出 1 张【图书委员】共 <b>24 张</b>，开局每人 <b>6 张手牌</b>，持<b>【学生会长】</b>者先手；<b>最终留下的 1 张底牌</b>决定你的真实身份。\n" +
+                "· 每回合选 1 张非【犯人】手牌执行：<b>正面技能</b> / <b>扣入调和区</b> / <b>扣入他人怀疑区</b>。\n" +
+                "· <b>手牌锁定</b>：仅剩 1 张底牌者暂时离场（不再行动，免疫【班长】【大小姐】【新闻部】移牌，但仍受怀疑与【风纪委员】查验；2 张手牌时打【感染者】不触发回收）。全员剩 1 张即结案。</color></size>\n\n" +
+                "<b><color=#7CC4D4>◆ 终局双指标（公式：目标 = 12 - 人数）</color></b>\n" +
+                "<size=15.5><color=#EAE0CE>· <b>调和成功</b>：中央调和区手掌点数之和 <b>≥ 8</b>（否则失败）。\n" +
+                "· <b>被监禁</b>：怀疑点数低于 0 按 0 计；最高者被监禁，<b>局部平票一并监禁</b>，仅当 <b>4 人全部同分</b> 无人监禁（监禁者仍参与胜负判定）。</color></size>";
 
-            var body = UIStyleHelper.CreateText("Body", win, rulesText, 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
-            body.rectTransform.anchorMin = new Vector2(0.06f, 0.155f);
-            body.rectTransform.anchorMax = new Vector2(0.94f, 0.845f);
-            body.rectTransform.offsetMin = Vector2.zero;
-            body.rectTransform.offsetMax = Vector2.zero;
+            var leftBody = UIStyleHelper.CreateText("LeftBody", leftTray.transform, leftText, 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            leftBody.lineSpacing = 4.5f;
+            UIStyleHelper.StretchFull(leftBody.rectTransform, 20f, 16f);
 
-            var closeBtn = UIStyleHelper.CreatePillButton("CloseRulesBtn", win, "合上守则档案", 18f, Color.white, () =>
+            // 右栏：1 → 5 胜负优先阶梯卡片（类杀戮尖塔2 / 小丑牌清晰阵营色阶）
+            var rightTray = UIStyleHelper.CreateVelvetTray("RightPriorityTray", win, 0.96f);
+            rightTray.raycastTarget = false;
+            rightTray.rectTransform.anchorMin = new Vector2(0.555f, 0.165f);
+            rightTray.rectTransform.anchorMax = new Vector2(0.96f, 0.858f);
+            rightTray.rectTransform.offsetMin = Vector2.zero;
+            rightTray.rectTransform.offsetMax = Vector2.zero;
+
+            var prioHeader = UIStyleHelper.CreateText("PrioHeader", rightTray.transform, "◆ 胜负优先阶梯（1 → 5 命中即停）", 17f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            prioHeader.rectTransform.anchorMin = new Vector2(0.04f, 0.86f);
+            prioHeader.rectTransform.anchorMax = new Vector2(0.96f, 0.97f);
+            prioHeader.rectTransform.offsetMin = Vector2.zero;
+            prioHeader.rectTransform.offsetMax = Vector2.zero;
+
+            var tierCol = UIStyleHelper.CreateRect("TierCol", rightTray.transform);
+            tierCol.anchorMin = new Vector2(0.045f, 0.04f);
+            tierCol.anchorMax = new Vector2(0.955f, 0.85f);
+            tierCol.offsetMin = Vector2.zero;
+            tierCol.offsetMax = Vector2.zero;
+            var tvlg = tierCol.gameObject.AddComponent<VerticalLayoutGroup>();
+            tvlg.spacing = 8f;
+            tvlg.childControlWidth = true;
+            tvlg.childControlHeight = true;
+            tvlg.childForceExpandHeight = true;
+
+            (string titleStr, string descStr, Color tint)[] tiers =
+            {
+                ("优先 1 · 外星人 (-1)", "自己被监禁即可独自获胜", new Color(0.34f, 0.22f, 0.44f, 0.96f)),
+                ("优先 2 · 感染者 (0)", "中央调和失败（< 8 点）即独胜", new Color(0.18f, 0.36f, 0.28f, 0.96f)),
+                ("优先 3 · 犯人 & 共犯 (0)", "犯人未被监禁则犯人与共犯获胜", new Color(0.46f, 0.17f, 0.18f, 0.96f)),
+                ("优先 4 · 学生阵营 (1~3)", "调和成功（≥ 8 点）全体学生同胜", new Color(0.19f, 0.30f, 0.44f, 0.96f)),
+                ("优先 5 · 归宅部 (0)", "上述 1~4 均无人获胜则归宅部同胜", new Color(0.40f, 0.32f, 0.18f, 0.96f))
+            };
+
+            for (int t = 0; t < tiers.Length; t++)
+            {
+                var card = UIStyleHelper.CreateSuspectPlate($"Tier_{t + 1}", tierCol, tiers[t].tint);
+                card.raycastTarget = false;
+                var txt = UIStyleHelper.CreateText(
+                    "Txt",
+                    card.transform,
+                    $"<b><color=#F7E8C8>{tiers[t].titleStr}</color></b>\n<size=13.5><color=#DED4C3>{tiers[t].descStr}</color></size>",
+                    15.5f,
+                    UIStyleHelper.TextPrimary,
+                    TextAlignmentOptions.MidlineLeft,
+                    useSerif: true);
+                UIStyleHelper.StretchFull(txt.rectTransform, 16f, 4f);
+            }
+
+            // 底部操作小贴士 + 厚重金属确认按钮
+            var tipTxt = UIStyleHelper.CreateText("Tip", win, "悬停卡牌右侧放大 · 悬停同学阅览人物档案 · 按住 Tab 俯身鸟瞰全局牌桌", 13.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            tipTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.108f);
+            tipTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.155f);
+            tipTxt.rectTransform.offsetMin = Vector2.zero;
+            tipTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var closeBtn = UIStyleHelper.CreateButton("CloseRulesBtn", win, "合上调查守则", 18f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _quickRulesOverlay.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.042f);
-            crt.anchorMax = new Vector2(0.5f, 0.042f);
+            crt.anchorMin = new Vector2(0.5f, 0.028f);
+            crt.anchorMax = new Vector2(0.5f, 0.028f);
             crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(214f, 44f);
+            crt.sizeDelta = new Vector2(236f, 46f);
 
             _quickRulesOverlay.SetActive(false);
         }

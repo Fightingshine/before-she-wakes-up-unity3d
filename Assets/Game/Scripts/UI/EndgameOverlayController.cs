@@ -8,15 +8,16 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 「圣莉莉旧校舍 · 终局结案报告」：
-    /// 泛黄档案夹承托四位嫌疑人最终底牌证物、顶部哥特暗红卷轴裁决横幅、右上官方红蜡结案章与红笔 1 → 5 优先顺序判定链。
+    /// 「圣莉莉旧校舍 · 终局结案台」：
+    /// 采用杀戮尖塔2 × 邪恶铭刻 × 炉石暗夜雕金卡牌风格，顶部破框展示生图雕刻艺术字（结案胜利 / 结案落败），
+    /// 嵌入暗夜天鹅绒牌槽展示四位嫌疑人最终底牌与 1 → 5 优先判定链，彻底消除大面积留白。
     /// </summary>
     public class EndgameOverlayController : MonoBehaviour
     {
         private GameObject _root;
         private UIMotionJuice _windowJuice;
         private UIMotionJuice _sealJuice;
-        private TMP_Text _personalBannerText;
+        private Image _artTitleImg;
         private TMP_Text _headlineText;
         private TMP_Text _metricsText;
         private TMP_Text _priorityBreakdownText;
@@ -31,84 +32,92 @@ namespace ColdHer.UI
 
         private void BuildUI()
         {
-            var bg = UIStyleHelper.CreatePanel("EndgameBackdrop", transform, new Color(0.03f, 0.022f, 0.018f, 0.84f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("EndgameBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.86f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
             _root = bg.gameObject;
 
-            var win = UIStyleHelper.CreateDossierPage("EndgameWindow", bg.transform, 0.99f).rectTransform;
+            var win = UIStyleHelper.CreateObsidianModal("EndgameWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1176f, 780f);
+            win.sizeDelta = new Vector2(1140f, 742f);
             _windowJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _windowJuice.HoverScale = 1f;
 
-            // 顶部哥特暗红卷轴结案裁决横幅
-            var ribbon = UIStyleHelper.CreateIcon("VerdictRibbon", win, "ui_ribbon_scroll", preserveAspect: false);
-            ribbon.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            ribbon.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            ribbon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            ribbon.rectTransform.anchoredPosition = new Vector2(0f, -22f);
-            ribbon.rectTransform.sizeDelta = new Vector2(680f, 118f);
-
-            _personalBannerText = UIStyleHelper.CreateText("PersonalResult", ribbon.transform, "", 30f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            _personalBannerText.rectTransform.anchorMin = new Vector2(0.14f, 0.16f);
-            _personalBannerText.rectTransform.anchorMax = new Vector2(0.86f, 0.84f);
-            _personalBannerText.rectTransform.offsetMin = Vector2.zero;
-            _personalBannerText.rectTransform.offsetMax = Vector2.zero;
+            // 顶部破框金属雕刻艺术字横幅（胜利 / 落败动态切换）
+            _artTitleImg = UIStyleHelper.CreateArtTitleBanner("VerdictArtTitle", win, "ui_arttitle_victory");
+            var artRt = _artTitleImg.rectTransform;
+            artRt.anchorMin = new Vector2(0.5f, 1f);
+            artRt.anchorMax = new Vector2(0.5f, 1f);
+            artRt.pivot = new Vector2(0.5f, 0.5f);
+            artRt.anchoredPosition = new Vector2(0f, 8f);
+            artRt.sizeDelta = new Vector2(400f, 186f);
 
             // 右上红蜡「结案」官方印章（带盖章落点动画）
             var seal = UIStyleHelper.CreateIcon("CaseClosedSeal", win, "ui_wax_seal");
             seal.rectTransform.anchorMin = new Vector2(1f, 1f);
             seal.rectTransform.anchorMax = new Vector2(1f, 1f);
             seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            seal.rectTransform.anchoredPosition = new Vector2(-64f, -64f);
-            seal.rectTransform.sizeDelta = new Vector2(92f, 92f);
+            seal.rectTransform.anchoredPosition = new Vector2(-58f, -54f);
+            seal.rectTransform.sizeDelta = new Vector2(82f, 82f);
             _sealJuice = seal.gameObject.AddComponent<UIMotionJuice>();
             _sealJuice.HoverScale = 1f;
             _sealJuice.SetRestTilt(-10f);
 
-            _headlineText = UIStyleHelper.CreateText("Headline", win, "", 21.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            _headlineText.rectTransform.anchorMin = new Vector2(0.06f, 0.805f);
-            _headlineText.rectTransform.anchorMax = new Vector2(0.90f, 0.878f);
+            var divider = UIStyleHelper.CreateGoldDivider("EndDivider", win, 0.72f);
+            divider.rectTransform.anchorMin = new Vector2(0.10f, 1f);
+            divider.rectTransform.anchorMax = new Vector2(0.90f, 1f);
+            divider.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            divider.rectTransform.anchoredPosition = new Vector2(0f, -72f);
+            divider.rectTransform.sizeDelta = new Vector2(0f, 6f);
+
+            _headlineText = UIStyleHelper.CreateText("Headline", win, "", 20.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _headlineText.rectTransform.anchorMin = new Vector2(0.06f, 0.818f);
+            _headlineText.rectTransform.anchorMax = new Vector2(0.90f, 0.892f);
             _headlineText.rectTransform.offsetMin = Vector2.zero;
             _headlineText.rectTransform.offsetMax = Vector2.zero;
 
             var metricsPill = UIStyleHelper.CreateBrassPill("MetricsPill", win, 0.96f);
-            metricsPill.rectTransform.anchorMin = new Vector2(0.11f, 0.728f);
-            metricsPill.rectTransform.anchorMax = new Vector2(0.89f, 0.790f);
+            metricsPill.rectTransform.anchorMin = new Vector2(0.10f, 0.742f);
+            metricsPill.rectTransform.anchorMax = new Vector2(0.90f, 0.806f);
             metricsPill.rectTransform.offsetMin = Vector2.zero;
             metricsPill.rectTransform.offsetMax = Vector2.zero;
             metricsPill.raycastTarget = false;
 
-            _metricsText = UIStyleHelper.CreateText("Metrics", metricsPill.transform, "", 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center);
+            _metricsText = UIStyleHelper.CreateText("Metrics", metricsPill.transform, "", 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
             UIStyleHelper.StretchFull(_metricsText.rectTransform, 18f, 2f);
 
-            var idRow = UIStyleHelper.CreateRect("IdentitiesRow", win);
-            idRow.anchorMin = new Vector2(0.04f, 0.315f);
-            idRow.anchorMax = new Vector2(0.96f, 0.708f);
-            idRow.offsetMin = Vector2.zero;
-            idRow.offsetMax = Vector2.zero;
+            // 中央嵌入式暗夜天鹅绒牌槽：承托 4 位嫌疑人最终底牌
+            var tray = UIStyleHelper.CreateVelvetTray("IdentitiesTray", win, 0.96f);
+            tray.raycastTarget = false;
+            tray.rectTransform.anchorMin = new Vector2(0.038f, 0.304f);
+            tray.rectTransform.anchorMax = new Vector2(0.962f, 0.722f);
+            tray.rectTransform.offsetMin = Vector2.zero;
+            tray.rectTransform.offsetMax = Vector2.zero;
+
+            var idRow = UIStyleHelper.CreateRect("IdentitiesRow", tray.transform);
+            UIStyleHelper.StretchFull(idRow, 16f, 12f);
             var hlg = idRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 20f;
+            hlg.spacing = 18f;
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
             _identitiesRow = idRow;
 
-            var prioCard = UIStyleHelper.CreateDossierSubcard("PriorityCard", win, new Color(1f, 0.99f, 0.96f, 0.94f));
-            prioCard.rectTransform.anchorMin = new Vector2(0.06f, 0.140f);
-            prioCard.rectTransform.anchorMax = new Vector2(0.94f, 0.298f);
+            // 下方 1 → 5 优先判定链（嵌入式暗金铭槽）
+            var prioCard = UIStyleHelper.CreateVelvetTray("PriorityCard", win, 0.94f);
+            prioCard.rectTransform.anchorMin = new Vector2(0.055f, 0.140f);
+            prioCard.rectTransform.anchorMax = new Vector2(0.945f, 0.284f);
             prioCard.rectTransform.offsetMin = Vector2.zero;
             prioCard.rectTransform.offsetMax = Vector2.zero;
             prioCard.raycastTarget = false;
 
-            _priorityBreakdownText = UIStyleHelper.CreateText("PriorityBreakdown", prioCard.transform, "", 16.5f, UIStyleHelper.InkMuted, TextAlignmentOptions.Center);
-            UIStyleHelper.StretchFull(_priorityBreakdownText.rectTransform, 16f, 8f);
+            _priorityBreakdownText = UIStyleHelper.CreateText("PriorityBreakdown", prioCard.transform, "", 15.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            UIStyleHelper.StretchFull(_priorityBreakdownText.rectTransform, 18f, 8f);
 
             var btnRow = UIStyleHelper.CreateRect("ButtonsRow", win);
-            btnRow.anchorMin = new Vector2(0.20f, 0.032f);
-            btnRow.anchorMax = new Vector2(0.80f, 0.122f);
+            btnRow.anchorMin = new Vector2(0.18f, 0.032f);
+            btnRow.anchorMax = new Vector2(0.82f, 0.120f);
             btnRow.offsetMin = Vector2.zero;
             btnRow.offsetMax = Vector2.zero;
             var bhlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -117,11 +126,11 @@ namespace ColdHer.UI
             bhlg.childControlWidth = false;
             bhlg.childControlHeight = false;
 
-            var replayBtn = UIStyleHelper.CreatePillButton("ReplayBtn", btnRow, "再开一局", 20f, UIStyleHelper.ButtonAccentJade, () => _director?.RestartNewMatch(), useBrassStyle: false);
-            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(236f, 50f);
+            var replayBtn = UIStyleHelper.CreateButton("ReplayBtn", btnRow, "再开一局", 19.5f, new Color(0.18f, 0.39f, 0.32f, 0.98f), () => _director?.RestartNewMatch());
+            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
 
-            var menuBtn = UIStyleHelper.CreatePillButton("BackMenuBtn", btnRow, "返回主菜单", 20f, Color.white, () => _director?.ReturnToMainMenu());
-            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(236f, 50f);
+            var menuBtn = UIStyleHelper.CreateButton("BackMenuBtn", btnRow, "返回主菜单", 19.5f, new Color(0.32f, 0.25f, 0.19f, 0.98f), () => _director?.ReturnToMainMenu());
+            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
         }
 
         public void Show(GameState state, EndgameResult result, TabletopDirector director)
@@ -129,9 +138,13 @@ namespace ColdHer.UI
             _director = director;
             bool humanWon = result.IsWinner(0);
 
-            _personalBannerText.text = humanWon ? "◆ 结案 · 你获得了胜利 ◆" : "— 结案 · 本局落败 —";
-            _personalBannerText.color = humanWon ? UIStyleHelper.AccentGold : new Color(0.96f, 0.72f, 0.68f, 1f);
-            _headlineText.text = $"{result.Headline}   <size=17><color=#5C4B3B>{result.DetailReason}</color></size>";
+            if (_artTitleImg != null)
+            {
+                var sp = ResourceLoader.LoadUISprite(humanWon ? "ui_arttitle_victory" : "ui_arttitle_defeat");
+                if (sp != null) _artTitleImg.sprite = sp;
+            }
+
+            _headlineText.text = $"{result.Headline}   <size=16.5><color=#D8CCB8>{result.DetailReason}</color></size>";
 
             string prisonStr;
             if (result.ImprisonedPlayerIds != null && result.ImprisonedPlayerIds.Count > 0)
@@ -149,8 +162,8 @@ namespace ColdHer.UI
             {
                 prisonStr = "无人被监禁";
             }
-            string presStatus = result.IsPreservationSuccess ? "<color=#6FD48B>调和成功</color>" : "<color=#E86E68>调和失败</color>";
-            _metricsText.text = $"中央调和值  <b>{result.PreservationSum} / {result.PreservationThreshold}</b>（{presStatus}）    ·    监禁结果  <b>{prisonStr}</b>";
+            string presStatus = result.IsPreservationSuccess ? "<color=#7EE09B>调和成功</color>" : "<color=#EE7872>调和失败</color>";
+            _metricsText.text = $"中央调和值  <b><color=#F2D396>{result.PreservationSum} / {result.PreservationThreshold}</color></b>（{presStatus}）    ·    监禁结果  <b><color=#F2D396>{prisonStr}</color></b>";
 
             UIStyleHelper.ClearChildren(_identitiesRow);
             for (int p = 0; p < GameState.PlayerCount; p++)
@@ -161,14 +174,15 @@ namespace ColdHer.UI
                 bool isImprisoned = result.IsImprisoned(p);
 
                 Color tint = isWin
-                    ? new Color(1.04f, 1.02f, 0.94f, 1f)
-                    : new Color(0.95f, 0.93f, 0.89f, 0.94f);
-                var box = UIStyleHelper.CreateDossierSubcard($"Identity_{p}", _identitiesRow, tint);
-                box.rectTransform.sizeDelta = new Vector2(240f, 276f);
+                    ? new Color(0.42f, 0.34f, 0.21f, 0.98f)
+                    : (isImprisoned ? new Color(0.36f, 0.17f, 0.18f, 0.96f) : new Color(0.22f, 0.20f, 0.22f, 0.95f));
+                var box = UIStyleHelper.CreateSuspectPlate($"Identity_{p}", _identitiesRow, tint);
+                box.rectTransform.sizeDelta = new Vector2(236f, 276f);
+                box.raycastTarget = false;
 
                 var artRt = UIStyleHelper.CreateRect("Art", box.transform);
-                artRt.anchorMin = new Vector2(0.12f, 0.30f);
-                artRt.anchorMax = new Vector2(0.88f, 0.95f);
+                artRt.anchorMin = new Vector2(0.11f, 0.30f);
+                artRt.anchorMax = new Vector2(0.89f, 0.94f);
                 artRt.offsetMin = Vector2.zero;
                 artRt.offsetMax = Vector2.zero;
                 var art = artRt.gameObject.AddComponent<Image>();
@@ -186,16 +200,16 @@ namespace ColdHer.UI
                     winSeal.rectTransform.sizeDelta = new Vector2(44f, 44f);
                 }
 
-                string badges = (isWin ? "<color=#94211D>[胜]</color> " : "") + (isImprisoned ? "<color=#24506B>[监禁]</color>" : "");
-                string caption = $"<b>{state.Players[p].SeatName}</b> {badges}\n{spec.DisplayName}（优先 {spec.VictoryPriority}）\n<size=13.5><color=#5C4B3B>怀疑值：{result.DoubtSums[p]}</color></size>";
-                var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, 15.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, useSerif: true);
-                txt.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
+                string badges = (isWin ? "<color=#F7D57E>[胜]</color> " : "") + (isImprisoned ? "<color=#F0867E>[监禁]</color>" : "");
+                string caption = $"<b><color=#FAF0DC>{state.Players[p].SeatName}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size=13><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size=13><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
+                var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+                txt.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
                 txt.rectTransform.anchorMax = new Vector2(0.96f, 0.29f);
                 txt.rectTransform.offsetMin = Vector2.zero;
                 txt.rectTransform.offsetMax = Vector2.zero;
             }
 
-            var sb = new StringBuilder("<b><color=#231B16>1 → 5 优先顺序结案判定链</color></b>\n");
+            var sb = new StringBuilder("<b><color=#E7CA8E>1 → 5 优先顺序结案判定链</color></b>\n");
             string[] labels =
             {
                 "优先 1 · 外星人（被监禁）",
@@ -208,9 +222,9 @@ namespace ColdHer.UI
             {
                 int prio = i + 1;
                 if (result.WinningPriority == prio)
-                    sb.Append($"<color=#94211D><b>★ {labels[i]} [命中]</b></color>   ");
+                    sb.Append($"<color=#F8C86C><b>★ {labels[i]} [命中]</b></color>   ");
                 else
-                    sb.Append($"{labels[i]}   ");
+                    sb.Append($"<color=#9C9182>{labels[i]}</color>   ");
                 if (i == 2) sb.Append('\n');
             }
             _priorityBreakdownText.text = sb.ToString();

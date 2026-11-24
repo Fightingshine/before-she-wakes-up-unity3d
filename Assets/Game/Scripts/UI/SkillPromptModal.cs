@@ -10,15 +10,25 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 统一承接全部 13 种角色技能的人机交互弹窗（第二层泛黄牛皮纸「机密查验案卷」风格）。
+    /// 统一承接全部 13 种角色技能的人机交互弹窗（杀戮尖塔2 × 邪恶铭刻 × 炉石暗夜雕金卡牌风格）：
+    /// - 按内容动态紧凑定宽定高，彻底消除大面积空白
+    /// - 顶部采用生图雕刻书法艺术字横幅（秘密查凶 / 机密查验 / 抉择手牌 / 暗影伪装），融入暗夜黑曜石黄铜台框
+    /// - 优等生查凶展示 3 位同学可视化回应状态铭板（猩红「秘密回应」/ 沉夜「闭目沉默」），一眼读懂全场
     /// </summary>
     public class SkillPromptModal : MonoBehaviour
     {
+        private static readonly string[] DefaultSeatNames = { "你", "林浅", "苏砚", "夏弥" };
+
         private GameObject _backdrop;
+        private RectTransform _windowRect;
         private UIMotionJuice _windowJuice;
-        private TMP_Text _titleText;
+        private Image _artTitleImg;
+        private TMP_Text _fallbackTitleText;
         private TMP_Text _bodyText;
+        private RectTransform _trayRect;
         private Transform _contentContainer;
+        private TMP_Text _hintStripText;
+        private RectTransform _footerRect;
         private Transform _footerContainer;
 
         private void Awake()
@@ -29,70 +39,89 @@ namespace ColdHer.UI
 
         private void BuildModalUI()
         {
-            var bgImg = UIStyleHelper.CreatePanel("SkillModalBackdrop", transform, new Color(0.03f, 0.022f, 0.018f, 0.76f), addOutline: false);
+            // 暗夜聚焦暗幕（与旧校舍烛光色调统一，聚焦视线而不割裂 3D 氛围）
+            var bgImg = UIStyleHelper.CreatePanel("SkillModalBackdrop", transform, new Color(0.025f, 0.018f, 0.015f, 0.78f), addOutline: false);
             UIStyleHelper.StretchFull(bgImg.rectTransform);
             _backdrop = bgImg.gameObject;
 
-            var card = UIStyleHelper.CreateDossierPage("ModalWindow", _backdrop.transform, 0.99f).rectTransform;
-            card.anchorMin = new Vector2(0.5f, 0.5f);
-            card.anchorMax = new Vector2(0.5f, 0.5f);
-            card.pivot = new Vector2(0.5f, 0.5f);
-            card.sizeDelta = new Vector2(1080f, 596f);
-            _windowJuice = card.gameObject.AddComponent<UIMotionJuice>();
+            var winImg = UIStyleHelper.CreateObsidianModal("ModalWindow", _backdrop.transform, 0.99f);
+            _windowRect = winImg.rectTransform;
+            _windowRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _windowRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _windowRect.pivot = new Vector2(0.5f, 0.5f);
+            _windowRect.sizeDelta = new Vector2(820f, 440f);
+            _windowJuice = _windowRect.gameObject.AddComponent<UIMotionJuice>();
             _windowJuice.HoverScale = 1f;
 
-            var seal = UIStyleHelper.CreateIcon("CaseSeal", card, "ui_wax_seal");
-            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
-            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
-            seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-24f, -18f);
-            seal.rectTransform.sizeDelta = new Vector2(70f, 70f);
+            // 顶部破框悬浮的生图金属雕刻书法艺术字（参考杀戮尖塔2 / 炉石标题压框结构）
+            _artTitleImg = UIStyleHelper.CreateArtTitleBanner("ArtTitleBanner", _windowRect, "ui_arttitle_secret_inspect");
+            var artRt = _artTitleImg.rectTransform;
+            artRt.anchorMin = new Vector2(0.5f, 1f);
+            artRt.anchorMax = new Vector2(0.5f, 1f);
+            artRt.pivot = new Vector2(0.5f, 0.5f);
+            artRt.anchoredPosition = new Vector2(0f, 6f);
+            artRt.sizeDelta = new Vector2(360f, 168f);
 
-            _titleText = UIStyleHelper.CreateText("Title", card, "机密技能查验", 28f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            _titleText.rectTransform.anchorMin = new Vector2(0.06f, 0.875f);
-            _titleText.rectTransform.anchorMax = new Vector2(0.90f, 0.955f);
-            _titleText.rectTransform.offsetMin = Vector2.zero;
-            _titleText.rectTransform.offsetMax = Vector2.zero;
+            // 兜底标题（仅当艺术字贴图缺失时显示）
+            _fallbackTitleText = UIStyleHelper.CreateText("FallbackTitle", _windowRect, "", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _fallbackTitleText.rectTransform.anchorMin = new Vector2(0.08f, 1f);
+            _fallbackTitleText.rectTransform.anchorMax = new Vector2(0.92f, 1f);
+            _fallbackTitleText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _fallbackTitleText.rectTransform.anchoredPosition = new Vector2(0f, -20f);
+            _fallbackTitleText.rectTransform.sizeDelta = new Vector2(0f, 40f);
+            _fallbackTitleText.gameObject.SetActive(false);
 
-            var ruleLine = UIStyleHelper.CreatePanel("ModalRule", card, new Color(0.58f, 0.14f, 0.13f, 0.52f), addOutline: false);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.860f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.864f);
-            ruleLine.rectTransform.offsetMin = Vector2.zero;
-            ruleLine.rectTransform.offsetMax = Vector2.zero;
-            ruleLine.raycastTarget = false;
+            // 精致复古古铜分割线（位于艺术字下方）
+            var divider = UIStyleHelper.CreateGoldDivider("HeaderDivider", _windowRect, 0.72f);
+            divider.rectTransform.anchorMin = new Vector2(0.12f, 1f);
+            divider.rectTransform.anchorMax = new Vector2(0.88f, 1f);
+            divider.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            divider.rectTransform.anchoredPosition = new Vector2(0f, -66f);
+            divider.rectTransform.sizeDelta = new Vector2(0f, 6f);
 
-            _bodyText = UIStyleHelper.CreateText("Body", card, "", 19.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center);
-            _bodyText.rectTransform.anchorMin = new Vector2(0.06f, 0.725f);
-            _bodyText.rectTransform.anchorMax = new Vector2(0.94f, 0.848f);
-            _bodyText.rectTransform.offsetMin = Vector2.zero;
-            _bodyText.rectTransform.offsetMax = Vector2.zero;
+            // 精炼氛围引导文案（紧贴分割线下方，高对比暖象牙字带深墨微阴影）
+            _bodyText = UIStyleHelper.CreateText("Body", _windowRect, "", 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: false, useSerif: true);
+            _bodyText.rectTransform.anchorMin = new Vector2(0.06f, 1f);
+            _bodyText.rectTransform.anchorMax = new Vector2(0.94f, 1f);
+            _bodyText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _bodyText.rectTransform.anchoredPosition = new Vector2(0f, -76f);
+            _bodyText.rectTransform.sizeDelta = new Vector2(0f, 46f);
 
-            var contentRt = UIStyleHelper.CreateRect("ContentRow", card);
-            contentRt.anchorMin = new Vector2(0.04f, 0.18f);
-            contentRt.anchorMax = new Vector2(0.96f, 0.71f);
-            contentRt.offsetMin = Vector2.zero;
-            contentRt.offsetMax = Vector2.zero;
+            // 嵌入式暗夜天鹅绒牌槽托盘（紧包卡牌或嫌疑人状态板，彻底杜绝大空白）
+            var trayImg = UIStyleHelper.CreateVelvetTray("ContentTray", _windowRect, 0.96f);
+            trayImg.raycastTarget = false;
+            _trayRect = trayImg.rectTransform;
+            _trayRect.anchorMin = new Vector2(0f, 0f);
+            _trayRect.anchorMax = new Vector2(1f, 1f);
+            _trayRect.offsetMin = new Vector2(36f, 92f);
+            _trayRect.offsetMax = new Vector2(-36f, -128f);
 
-            var hlg = contentRt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 18f;
-            hlg.childAlignment = TextAnchor.MiddleCenter;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
-            hlg.childForceExpandWidth = false;
-            hlg.childForceExpandHeight = false;
+            var contentRt = UIStyleHelper.CreateRect("ContentContainer", _trayRect);
+            UIStyleHelper.StretchFull(contentRt, 16f, 12f);
             _contentContainer = contentRt;
 
-            var footerRt = UIStyleHelper.CreateRect("FooterRow", card);
-            footerRt.anchorMin = new Vector2(0.10f, 0.04f);
-            footerRt.anchorMax = new Vector2(0.90f, 0.15f);
-            footerRt.offsetMin = Vector2.zero;
-            footerRt.offsetMax = Vector2.zero;
-            var fhlg = footerRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            // 托盘下方细语推论提示行（无额外提示时自动隐藏）
+            _hintStripText = UIStyleHelper.CreateText("HintStrip", _windowRect, "", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
+            _hintStripText.rectTransform.anchorMin = new Vector2(0.06f, 0f);
+            _hintStripText.rectTransform.anchorMax = new Vector2(0.94f, 0f);
+            _hintStripText.rectTransform.pivot = new Vector2(0.5f, 0f);
+            _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, 84f);
+            _hintStripText.rectTransform.sizeDelta = new Vector2(0f, 26f);
+            _hintStripText.gameObject.SetActive(false);
+
+            // 底部厚重金属雕边确认/跳过按钮行
+            _footerRect = UIStyleHelper.CreateRect("FooterRow", _windowRect);
+            _footerRect.anchorMin = new Vector2(0.08f, 0f);
+            _footerRect.anchorMax = new Vector2(0.92f, 0f);
+            _footerRect.pivot = new Vector2(0.5f, 0f);
+            _footerRect.anchoredPosition = new Vector2(0f, 22f);
+            _footerRect.sizeDelta = new Vector2(0f, 54f);
+            var fhlg = _footerRect.gameObject.AddComponent<HorizontalLayoutGroup>();
             fhlg.spacing = 24f;
             fhlg.childAlignment = TextAnchor.MiddleCenter;
             fhlg.childControlWidth = false;
             fhlg.childControlHeight = false;
-            _footerContainer = footerRt;
+            _footerContainer = _footerRect;
         }
 
         public void Hide()
@@ -102,20 +131,23 @@ namespace ColdHer.UI
 
         public void ShowSelectTarget(GameState state, string prompt, List<int> candidates, Action<int> onChosen)
         {
-            Prepare("指定调查对象", prompt);
+            int count = candidates != null ? candidates.Count : 0;
+            float modalW = Mathf.Clamp(count * 226f + 120f, 560f, 840f);
+            Prepare("ui_arttitle_secret_inspect", "指定调查对象", prompt, modalW, 344f, showFooter: false, hintText: null);
+            ConfigureHorizontalLayout(spacing: 18f);
 
-            for (int i = 0; i < candidates.Count; i++)
+            for (int i = 0; i < count; i++)
             {
                 int pid = candidates[i];
                 var seat = state.Players[pid];
-                string label = $"{seat.SeatName}\n<size=15><color=#D2C5AE>手牌 {seat.Hand.Count} 张 · 怀疑 {seat.DoubtCards.Count} 张</color></size>";
-                var btn = UIStyleHelper.CreateButton($"Target_{pid}", _contentContainer, label, 22f, UIStyleHelper.ButtonNormal, () =>
+                string label = $"<b>{seat.SeatName}</b>\n<size=14><color=#CFC1A9>手牌 {seat.Hand.Count} 张 · 怀疑 {seat.DoubtCards.Count} 张</color></size>";
+                var btn = UIStyleHelper.CreateButton($"Target_{pid}", _contentContainer, label, 21f, new Color(0.28f, 0.22f, 0.18f, 0.98f), () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
                     Hide();
                     onChosen?.Invoke(pid);
                 });
-                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(258f, 136f);
+                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(204f, 128f);
             }
         }
 
@@ -127,18 +159,30 @@ namespace ColdHer.UI
             bool allowSkip,
             Action<int> onChosen)
         {
-            Prepare("选择 1 张手牌", prompt);
-
-            for (int i = 0; i < candidateCardIds.Count; i++)
+            var validCards = new List<CardInstance>();
+            if (candidateCardIds != null)
             {
-                int cid = candidateCardIds[i];
-                var card = state.Players[playerId].FindHandCard(cid);
-                if (card == null) continue;
+                for (int i = 0; i < candidateCardIds.Count; i++)
+                {
+                    var card = state.Players[playerId].FindHandCard(candidateCardIds[i]);
+                    if (card != null) validCards.Add(card);
+                }
+            }
 
+            ConfigureCardModalLayout("ui_arttitle_select_card", "选择 1 张手牌", prompt, validCards.Count, allowSkip, hintText: null, out float cardW, out float cardH);
+
+            for (int i = 0; i < validCards.Count; i++)
+            {
+                var card = validCards[i];
+                int cid = card.InstanceId;
+                float tilt = validCards.Count > 1 ? Mathf.Lerp(-1.6f, 1.6f, i / (float)(validCards.Count - 1)) : 0f;
                 CreateVisualCardButton(
                     card.Type,
                     showFront: true,
-                    subtitle: $"手掌 {card.Value} 点",
+                    subtitle: $"手掌 {card.Value} · 优先 {card.VictoryPriority}",
+                    cardW: cardW,
+                    cardH: cardH,
+                    restTilt: tilt,
                     onClick: () =>
                     {
                         AudioManager.EnsureInstance().PlayUiClick();
@@ -149,7 +193,7 @@ namespace ColdHer.UI
 
             if (allowSkip)
             {
-                AddFooterButton("放弃 / 跳过", UIStyleHelper.ButtonNormal, () =>
+                AddFooterButton("放弃 / 跳过本次交换", new Color(0.30f, 0.24f, 0.20f, 0.98f), () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
                     Hide();
@@ -164,14 +208,14 @@ namespace ColdHer.UI
             bool allowSkip,
             Action<int> onChosen)
         {
-            string title = context.Kind == ZonePickKind.PreservationSlot
+            string fallbackTitle = context.Kind == ZonePickKind.PreservationSlot
                 ? "选择调和区卡牌"
                 : (context.Kind == ZonePickKind.AnyDoubtCard ? "选择要转移的怀疑牌" : "选择要拾取的正面牌");
 
-            Prepare(title, context.Prompt);
+            int count = context.Options != null ? context.Options.Count : 0;
+            ConfigureCardModalLayout("ui_arttitle_select_card", fallbackTitle, context.Prompt, count, allowSkip, hintText: null, out float cardW, out float cardH);
 
-            int maxShow = Mathf.Min(context.Options.Count, 6);
-            for (int i = 0; i < maxShow; i++)
+            for (int i = 0; i < count; i++)
             {
                 var opt = context.Options[i];
                 int cid = opt.CardInstanceId;
@@ -182,13 +226,17 @@ namespace ColdHer.UI
                     ? $"{state.Players[opt.OwnerPlayerId].SeatName} · 第{opt.SlotIndex + 1}张"
                     : $"调和区 · 第{opt.SlotIndex + 1}张";
                 string knownTag = opt.KnownTypeForViewer.HasValue
-                    ? $"{CardSpec.Get(opt.KnownTypeForViewer.Value).DisplayName}({CardSpec.Get(opt.KnownTypeForViewer.Value).Value})"
-                    : "未知暗牌";
+                    ? $"<color=#E6C98B>{CardSpec.Get(opt.KnownTypeForViewer.Value).DisplayName} ({CardSpec.Get(opt.KnownTypeForViewer.Value).Value})</color>"
+                    : "<color=#A99B88>未知暗牌</color>";
 
+                float tilt = count > 1 && count <= 6 ? Mathf.Lerp(-1.4f, 1.4f, i / (float)(count - 1)) : 0f;
                 CreateVisualCardButton(
                     displayType,
                     showFront: showArt,
                     subtitle: $"{ownerLabel}\n{knownTag}",
+                    cardW: cardW,
+                    cardH: cardH,
+                    restTilt: tilt,
                     onClick: () =>
                     {
                         AudioManager.EnsureInstance().PlayUiClick();
@@ -199,7 +247,7 @@ namespace ColdHer.UI
 
             if (allowSkip)
             {
-                AddFooterButton("放弃 / 跳过", UIStyleHelper.ButtonNormal, () =>
+                AddFooterButton("放弃 / 跳过", new Color(0.30f, 0.24f, 0.20f, 0.98f), () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
                     Hide();
@@ -210,42 +258,88 @@ namespace ColdHer.UI
 
         public void ShowAlienBluffPrompt(string topStudentUserName, Action<bool> onChosen)
         {
-            Prepare(
-                "【外星人】秘密伪装抉择",
-                $"{topStudentUserName} 发动了【优等生】正在秘密查凶！\n你当前持有【外星人】（被监禁即可优先 1 获胜），是否伪装成【犯人】向对方秘密回应？");
+            string prompt = $"{topStudentUserName} 发动了【优等生】秘密查凶！你正持有【外星人】（被监禁即优先 1 独胜）";
+            Prepare("ui_arttitle_alien_bluff", "【外星人】秘密伪装抉择", prompt, 836f, 430f, showFooter: false, hintText: null);
+            ConfigureHorizontalLayout(spacing: 24f);
 
-            var yesBtn = UIStyleHelper.CreateButton("BluffYes", _contentContainer, "伪装为犯人回应\n<size=15><color=#E8C9C6>吸引众人怀疑并将自己监禁</color></size>", 21f, UIStyleHelper.ButtonAccentWine, () =>
-            {
-                AudioManager.EnsureInstance().PlayHeartbeat();
-                Hide();
-                onChosen?.Invoke(true);
-            });
-            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(376f, 136f);
+            // 左侧：发光【外星人】实体卡面展示（邪恶铭刻 / 小丑牌式核心道具聚焦）
+            var previewPlate = UIStyleHelper.CreateSuspectPlate("AlienCardFrame", _contentContainer, new Color(0.28f, 0.20f, 0.34f, 0.98f));
+            previewPlate.rectTransform.sizeDelta = new Vector2(158f, 224f);
+            previewPlate.raycastTarget = false;
+            var artRt = UIStyleHelper.CreateRect("Art", previewPlate.transform);
+            UIStyleHelper.StretchFull(artRt, 10f, 10f);
+            var artImg = artRt.gameObject.AddComponent<Image>();
+            artImg.preserveAspect = true;
+            artImg.sprite = ResourceLoader.LoadCardSprite(CardType.Alien);
+            artImg.raycastTarget = false;
 
-            var noBtn = UIStyleHelper.CreateButton("BluffNo", _contentContainer, "保持沉默不回应\n<size=15><color=#D2C5AE>按兵不动，隐藏外星人身份</color></size>", 21f, UIStyleHelper.ButtonNormal, () =>
-            {
-                AudioManager.EnsureInstance().PlayUiClick();
-                Hide();
-                onChosen?.Invoke(false);
-            });
-            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(376f, 136f);
+            // 右侧：双行厚重金属质感决策块
+            var rightCol = UIStyleHelper.CreateRect("ChoiceColumn", _contentContainer);
+            rightCol.sizeDelta = new Vector2(546f, 218f);
+            var vlg = rightCol.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 18f;
+            vlg.childAlignment = TextAnchor.MiddleCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+
+            var yesBtn = UIStyleHelper.CreateButton(
+                "BluffYes",
+                rightCol,
+                "伪装为【犯人】秘密回应\n<size=14><color=#F0D0CC>吸引众人投来怀疑票，被监禁即可优先 1 独自获胜</color></size>",
+                20f,
+                new Color(0.56f, 0.18f, 0.20f, 0.98f),
+                () =>
+                {
+                    AudioManager.EnsureInstance().PlayHeartbeat();
+                    Hide();
+                    onChosen?.Invoke(true);
+                });
+            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(546f, 96f);
+
+            var noBtn = UIStyleHelper.CreateButton(
+                "BluffNo",
+                rightCol,
+                "保持沉默 · 隐匿外星人身份\n<size=14><color=#CBBFA9>按兵不动，静观局势变化</color></size>",
+                20f,
+                new Color(0.25f, 0.23f, 0.28f, 0.98f),
+                () =>
+                {
+                    AudioManager.EnsureInstance().PlayUiClick();
+                    Hide();
+                    onChosen?.Invoke(false);
+                });
+            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(546f, 96f);
         }
 
         public void ShowPrivateReveal(PrivateRevealInfo info, Action onAcknowledged)
         {
-            Prepare(info.Title, info.Body);
-
-            if (info.RevealedCards != null && info.RevealedCards.Count > 0)
+            if (info.Kind == PrivateRevealKind.TopStudentResponders)
             {
-                int count = Mathf.Min(info.RevealedCards.Count, 6);
-                for (int i = 0; i < count; i++)
+                BuildTopStudentRevealModal(info, onAcknowledged);
+                return;
+            }
+
+            int cardCount = info.RevealedCards != null ? info.RevealedCards.Count : 0;
+            ConfigureCardModalLayout("ui_arttitle_secret_inspect", info.Title, info.Body, cardCount, showFooter: true, hintText: null, out float cardW, out float cardH);
+
+            if (info.RevealedCards != null)
+            {
+                for (int i = 0; i < cardCount; i++)
                 {
                     var card = info.RevealedCards[i];
-                    CreateVisualCardButton(card.Type, showFront: true, subtitle: $"手掌 {card.Value} · 优先 {card.VictoryPriority}", onClick: null);
+                    float tilt = cardCount > 1 && cardCount <= 6 ? Mathf.Lerp(-1.2f, 1.2f, i / (float)(cardCount - 1)) : 0f;
+                    CreateVisualCardButton(
+                        card.Type,
+                        showFront: true,
+                        subtitle: $"手掌 {card.Value} · 优先 {card.VictoryPriority}",
+                        cardW: cardW,
+                        cardH: cardH,
+                        restTilt: tilt,
+                        onClick: null);
                 }
             }
 
-            AddFooterButton("记入档案，合上查验", UIStyleHelper.ButtonAccentJade, () =>
+            AddFooterButton("记入档案 · 合上查验", new Color(0.18f, 0.39f, 0.32f, 0.98f), () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 Hide();
@@ -253,25 +347,251 @@ namespace ColdHer.UI
             });
         }
 
-        private void Prepare(string title, string body)
+        /// <summary>
+        /// 【优等生】秘密查凶专属可视化结果台：
+        /// 用 3 位同学的实体状态铭板（猩红「秘密回应」/ 沉夜「闭目沉默」）填满视觉焦点，彻底消除无牌大空白！
+        /// </summary>
+        private void BuildTopStudentRevealModal(PrivateRevealInfo info, Action onAcknowledged)
+        {
+            var responders = info.ResponderPlayerIds ?? new List<int>();
+            bool anyResponder = responders.Count > 0;
+            string subtitle = anyResponder
+                ? "【优等生】查凶落幕 · 以下同学在暗中作出了回应（留意【外星人】混入伪装）"
+                : "【优等生】查凶落幕 · 在座三位同学均闭目沉默，无人作出回应";
+            string hint = anyResponder
+                ? "线索已记入你的私人记忆：可优先聚焦回应者的出牌与怀疑动向。"
+                : "推论：【犯人】不在其他同学手中——可能在你的手牌里，或已被投入调和 / 怀疑区。";
+
+            Prepare("ui_arttitle_secret_check", info.Title, subtitle, 796f, 434f, showFooter: true, hintText: hint);
+            ConfigureHorizontalLayout(spacing: 18f);
+
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                if (p == info.ViewerPlayerId) continue;
+                bool responded = responders.Contains(p);
+                string seatName = p >= 0 && p < DefaultSeatNames.Length ? DefaultSeatNames[p] : $"座位 {p}";
+
+                Color plateTint = responded
+                    ? new Color(0.56f, 0.16f, 0.17f, 0.98f)
+                    : new Color(0.22f, 0.21f, 0.25f, 0.96f);
+                var plate = UIStyleHelper.CreateSuspectPlate($"Suspect_{p}", _contentContainer, plateTint);
+                plate.rectTransform.sizeDelta = new Vector2(216f, 152f);
+                plate.raycastTarget = false;
+
+                var pJuice = plate.gameObject.AddComponent<UIMotionJuice>();
+                pJuice.HoverScale = 1.03f;
+                pJuice.SetRestTilt(responded ? 1.2f : 0f);
+
+                if (responded)
+                {
+                    var seal = UIStyleHelper.CreateIcon("ResponderSeal", plate.transform, "ui_wax_seal");
+                    seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+                    seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+                    seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                    seal.rectTransform.anchoredPosition = new Vector2(-18f, -18f);
+                    seal.rectTransform.sizeDelta = new Vector2(44f, 44f);
+                }
+
+                // 嫌疑人姓名
+                var nameTxt = UIStyleHelper.CreateText(
+                    "SeatName",
+                    plate.transform,
+                    seatName,
+                    24f,
+                    responded ? new Color(1f, 0.93f, 0.78f, 1f) : new Color(0.88f, 0.84f, 0.78f, 1f),
+                    TextAlignmentOptions.Center,
+                    bold: true,
+                    useSerif: true);
+                nameTxt.rectTransform.anchorMin = new Vector2(0.08f, 0.58f);
+                nameTxt.rectTransform.anchorMax = new Vector2(0.92f, 0.88f);
+                nameTxt.rectTransform.offsetMin = Vector2.zero;
+                nameTxt.rectTransform.offsetMax = Vector2.zero;
+
+                // 状态徽章条
+                Color badgeBg = responded
+                    ? new Color(0.28f, 0.06f, 0.07f, 0.92f)
+                    : new Color(0.11f, 0.11f, 0.14f, 0.86f);
+                var statusPill = UIStyleHelper.CreateTintedPill("StatusPill", plate.transform, badgeBg);
+                statusPill.rectTransform.anchorMin = new Vector2(0.14f, 0.27f);
+                statusPill.rectTransform.anchorMax = new Vector2(0.86f, 0.52f);
+                statusPill.rectTransform.offsetMin = Vector2.zero;
+                statusPill.rectTransform.offsetMax = Vector2.zero;
+                statusPill.raycastTarget = false;
+
+                var statusTxt = UIStyleHelper.CreateText(
+                    "StatusText",
+                    statusPill.transform,
+                    responded ? "★ 秘密回应 ★" : "— 闭目沉默 —",
+                    15.5f,
+                    responded ? new Color(1f, 0.82f, 0.54f, 1f) : new Color(0.68f, 0.66f, 0.64f, 1f),
+                    TextAlignmentOptions.Center,
+                    bold: true,
+                    useSerif: true);
+                UIStyleHelper.StretchFull(statusTxt.rectTransform, 6f, 0f);
+
+                // 底部注脚
+                var subTxt = UIStyleHelper.CreateText(
+                    "Sub",
+                    plate.transform,
+                    responded ? "疑似【犯人】或伪装【外星人】" : "本次查凶未回应",
+                    12.5f,
+                    responded ? new Color(0.96f, 0.78f, 0.74f, 1f) : new Color(0.58f, 0.56f, 0.54f, 1f),
+                    TextAlignmentOptions.Center);
+                subTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.07f);
+                subTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.24f);
+                subTxt.rectTransform.offsetMin = Vector2.zero;
+                subTxt.rectTransform.offsetMax = Vector2.zero;
+            }
+
+            AddFooterButton("记入档案 · 合上查验", new Color(0.18f, 0.39f, 0.32f, 0.98f), () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                Hide();
+                onAcknowledged?.Invoke();
+            });
+        }
+
+        private void ConfigureCardModalLayout(
+            string artTitleSprite,
+            string fallbackTitle,
+            string prompt,
+            int cardCount,
+            bool showFooter,
+            string hintText,
+            out float cardW,
+            out float cardH)
+        {
+            if (cardCount <= 0)
+            {
+                cardW = 160f;
+                cardH = 248f;
+                Prepare(artTitleSprite, fallbackTitle, prompt, 680f, showFooter ? 278f : 220f, showFooter, hintText);
+                ConfigureHorizontalLayout(spacing: 16f);
+                return;
+            }
+
+            if (cardCount <= 6)
+            {
+                cardW = cardCount <= 5 ? 164f : 152f;
+                cardH = cardCount <= 5 ? 264f : 246f;
+                float spacing = cardCount <= 5 ? 16f : 12f;
+                float modalW = Mathf.Clamp(cardCount * (cardW + spacing) + 124f, 540f, 1120f);
+                float modalH = (showFooter ? 244f : 186f) + cardH;
+                Prepare(artTitleSprite, fallbackTitle, prompt, modalW, modalH, showFooter, hintText);
+                ConfigureHorizontalLayout(spacing);
+            }
+            else
+            {
+                // 7~12 张（例如官方 24 张局后期调和区）：自动切换双排规整网格，绝不截断漏牌！
+                int cols = Mathf.CeilToInt(cardCount / 2f);
+                cardW = cols <= 5 ? 148f : 134f;
+                cardH = cols <= 5 ? 218f : 202f;
+                float modalW = Mathf.Clamp(cols * (cardW + 12f) + 124f, 780f, 1160f);
+                float modalH = (showFooter ? 260f : 202f) + cardH * 2f + 12f;
+                Prepare(artTitleSprite, fallbackTitle, prompt, modalW, Mathf.Min(modalH, 740f), showFooter, hintText);
+                ConfigureGridLayout(cardW, cardH, 12f, 10f, cols);
+            }
+        }
+
+        private void Prepare(
+            string artTitleSprite,
+            string fallbackTitle,
+            string body,
+            float width,
+            float height,
+            bool showFooter,
+            string hintText)
         {
             UIStyleHelper.ClearChildren(_contentContainer);
             UIStyleHelper.ClearChildren(_footerContainer);
-            _titleText.text = title;
+
+            _windowRect.sizeDelta = new Vector2(width, height);
+
+            var sp = !string.IsNullOrEmpty(artTitleSprite) ? ResourceLoader.LoadUISprite(artTitleSprite) : null;
+            if (sp != null && _artTitleImg != null)
+            {
+                _artTitleImg.sprite = sp;
+                _artTitleImg.gameObject.SetActive(true);
+                _fallbackTitleText.gameObject.SetActive(false);
+            }
+            else
+            {
+                if (_artTitleImg != null) _artTitleImg.gameObject.SetActive(false);
+                _fallbackTitleText.text = fallbackTitle;
+                _fallbackTitleText.gameObject.SetActive(true);
+            }
+
             _bodyText.text = body;
+
+            bool hasHint = !string.IsNullOrEmpty(hintText);
+            _hintStripText.gameObject.SetActive(hasHint);
+            if (hasHint)
+            {
+                _hintStripText.text = hintText;
+                _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, showFooter ? 82f : 22f);
+            }
+
+            _footerRect.gameObject.SetActive(showFooter);
+
+            // 紧致计算天鹅绒托盘上下留边，保证零多余空白
+            float bottomMargin = showFooter ? (hasHint ? 114f : 88f) : (hasHint ? 54f : 30f);
+            _trayRect.offsetMin = new Vector2(34f, bottomMargin);
+            _trayRect.offsetMax = new Vector2(-34f, -124f);
+
             _backdrop.SetActive(true);
             _backdrop.transform.SetAsLastSibling();
             _windowJuice?.PlayPopIn(0.90f);
         }
 
-        private void CreateVisualCardButton(CardType cardType, bool showFront, string subtitle, UnityEngine.Events.UnityAction onClick)
+        private void ConfigureHorizontalLayout(float spacing)
         {
-            var cardPanel = UIStyleHelper.CreateDossierSubcard("ModalCard", _contentContainer, new Color(1f, 0.99f, 0.96f, 0.96f));
-            cardPanel.rectTransform.sizeDelta = new Vector2(166f, 276f);
+            ClearLayoutGroups();
+            var hlg = _contentContainer.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+        }
+
+        private void ConfigureGridLayout(float cellW, float cellH, float spaceX, float spaceY, int cols)
+        {
+            ClearLayoutGroups();
+            var grid = _contentContainer.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(cellW, cellH);
+            grid.spacing = new Vector2(spaceX, spaceY);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = Mathf.Max(1, cols);
+            grid.childAlignment = TextAnchor.MiddleCenter;
+        }
+
+        private void ClearLayoutGroups()
+        {
+            var oldH = _contentContainer.GetComponent<HorizontalLayoutGroup>();
+            if (oldH != null) DestroyImmediate(oldH);
+            var oldG = _contentContainer.GetComponent<GridLayoutGroup>();
+            if (oldG != null) DestroyImmediate(oldG);
+        }
+
+        private void CreateVisualCardButton(
+            CardType cardType,
+            bool showFront,
+            string subtitle,
+            float cardW,
+            float cardH,
+            float restTilt,
+            UnityEngine.Events.UnityAction onClick)
+        {
+            Color plateTint = onClick != null
+                ? new Color(0.28f, 0.23f, 0.19f, 0.98f)
+                : new Color(0.24f, 0.20f, 0.17f, 0.96f);
+            var cardPanel = UIStyleHelper.CreateSuspectPlate("ModalCard", _contentContainer, plateTint);
+            cardPanel.rectTransform.sizeDelta = new Vector2(cardW, cardH);
 
             var artRt = UIStyleHelper.CreateRect("Art", cardPanel.transform);
-            artRt.anchorMin = new Vector2(0.05f, 0.25f);
-            artRt.anchorMax = new Vector2(0.95f, 0.95f);
+            artRt.anchorMin = new Vector2(0.06f, 0.24f);
+            artRt.anchorMax = new Vector2(0.94f, 0.95f);
             artRt.offsetMin = Vector2.zero;
             artRt.offsetMax = Vector2.zero;
             var artImg = artRt.gameObject.AddComponent<Image>();
@@ -280,37 +600,46 @@ namespace ColdHer.UI
             artImg.raycastTarget = false;
 
             string caption = showFront
-                ? $"<b>{CardSpec.Get(cardType).DisplayName}</b>\n<size=13.5><color=#5C4B3B>{subtitle}</color></size>"
-                : $"<size=13.5><color=#5C4B3B>{subtitle}</color></size>";
+                ? $"<b><color=#F6E7C8>{CardSpec.Get(cardType).DisplayName}</color></b>\n<size=12.5><color=#CBBCA4>{subtitle}</color></size>"
+                : $"<size=12.5><color=#DFD2BC>{subtitle}</color></size>";
 
-            var txt = UIStyleHelper.CreateText("Caption", cardPanel.transform, caption, 15.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, useSerif: true);
-            txt.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
-            txt.rectTransform.anchorMax = new Vector2(0.96f, 0.24f);
+            var txt = UIStyleHelper.CreateText("Caption", cardPanel.transform, caption, 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+            txt.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
+            txt.rectTransform.anchorMax = new Vector2(0.96f, 0.23f);
             txt.rectTransform.offsetMin = Vector2.zero;
             txt.rectTransform.offsetMax = Vector2.zero;
+
+            var juice = cardPanel.gameObject.AddComponent<UIMotionJuice>();
+            juice.SetRestTilt(restTilt);
 
             if (onClick != null)
             {
                 var btn = cardPanel.gameObject.AddComponent<Button>();
                 var colors = btn.colors;
                 colors.normalColor = Color.white;
-                colors.highlightedColor = new Color(1.08f, 1.05f, 0.98f, 1f);
-                colors.pressedColor = new Color(0.88f, 0.85f, 0.80f, 1f);
-                colors.fadeDuration = 0.12f;
+                colors.highlightedColor = new Color(1.24f, 1.15f, 0.98f, 1f);
+                colors.pressedColor = new Color(0.84f, 0.80f, 0.74f, 1f);
+                colors.fadeDuration = 0.10f;
                 btn.colors = colors;
                 btn.targetGraphic = cardPanel;
                 btn.onClick.AddListener(onClick);
 
-                var juice = cardPanel.gameObject.AddComponent<UIMotionJuice>();
-                juice.HoverScale = 1.07f;
+                juice.HoverScale = 1.08f;
                 juice.PressScale = 0.95f;
+                juice.HoverTiltDeg = 0f;
+            }
+            else
+            {
+                cardPanel.raycastTarget = false;
+                juice.HoverScale = 1.04f;
+                juice.HoverTiltDeg = 0f;
             }
         }
 
         private void AddFooterButton(string label, Color color, UnityEngine.Events.UnityAction onClick)
         {
-            var btn = UIStyleHelper.CreatePillButton("FooterBtn", _footerContainer, label, 18f, color, onClick, useBrassStyle: false);
-            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(256f, 48f);
+            var btn = UIStyleHelper.CreateButton("FooterBtn", _footerContainer, label, 18.5f, color, onClick, useSerif: true);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(264f, 52f);
         }
     }
 }

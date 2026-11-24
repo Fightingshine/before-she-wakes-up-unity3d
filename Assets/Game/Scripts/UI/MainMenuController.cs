@@ -181,63 +181,77 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 第二层泛黄牛皮纸档案夹：角色调查图鉴。
+        /// 黑曜胡桃木与复古黄铜牌桌风：角色调查图鉴。
         /// </summary>
         private void BuildEncyclopediaModal()
         {
-            var bg = UIStyleHelper.CreatePanel("EncyclopediaBackdrop", transform, new Color(0.03f, 0.022f, 0.018f, 0.80f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("EncyclopediaBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.84f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
             _encyclopediaModal = bg.gameObject;
 
-            var win = UIStyleHelper.CreateDossierPage("EncycWindow", bg.transform, 0.99f).rectTransform;
+            var win = UIStyleHelper.CreateObsidianModal("EncycWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1500f, 890f);
+            win.sizeDelta = new Vector2(1460f, 840f);
+            win.anchoredPosition = new Vector2(0f, -14f);
             _encyclopediaJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _encyclopediaJuice.HoverScale = 1f;
 
-            // 右上红蜡封印鉴章
+            // 破框书法艺术字主标「角色档案」
+            var artTitle = UIStyleHelper.CreateArtTitleBanner("CodexArtTitle", win, "ui_arttitle_codex");
+            artTitle.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            artTitle.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            artTitle.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            artTitle.rectTransform.anchoredPosition = new Vector2(0f, 8f);
+            artTitle.rectTransform.sizeDelta = new Vector2(340f, 160f);
+
             var seal = UIStyleHelper.CreateIcon("DossierSeal", win, "ui_wax_seal");
             seal.rectTransform.anchorMin = new Vector2(1f, 1f);
             seal.rectTransform.anchorMax = new Vector2(1f, 1f);
             seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-28f, -18f);
-            seal.rectTransform.sizeDelta = new Vector2(76f, 76f);
+            seal.rectTransform.anchoredPosition = new Vector2(-26f, -20f);
+            seal.rectTransform.sizeDelta = new Vector2(58f, 58f);
+            seal.color = new Color(1f, 1f, 1f, 0.86f);
 
-            var title = UIStyleHelper.CreateText("Title", win, "圣莉莉旧校舍 · 角色调查档案（13 角色 / 24 张牌 · 官方 4 人局 · 调和目标 ≥ 8）", 26f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            title.rectTransform.anchorMin = new Vector2(0.06f, 0.91f);
-            title.rectTransform.anchorMax = new Vector2(0.92f, 0.97f);
-            title.rectTransform.offsetMin = Vector2.zero;
-            title.rectTransform.offsetMax = Vector2.zero;
+            var subTitle = UIStyleHelper.CreateText("SubTitle", win, "圣莉莉旧校舍 · 13 角色 / 24 张牌 · 官方 4 人局 · 调和目标 ≥ 8 点", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
+            subTitle.rectTransform.anchorMin = new Vector2(0.08f, 0.875f);
+            subTitle.rectTransform.anchorMax = new Vector2(0.92f, 0.918f);
+            subTitle.rectTransform.offsetMin = Vector2.zero;
+            subTitle.rectTransform.offsetMax = Vector2.zero;
 
-            var ruleLine = UIStyleHelper.CreatePanel("HeaderRule", win, new Color(0.58f, 0.14f, 0.13f, 0.55f), addOutline: false);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.902f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.905f);
+            var ruleLine = UIStyleHelper.CreateGoldDivider("HeaderRule", win, 0.52f);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.870f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.873f);
             ruleLine.rectTransform.offsetMin = Vector2.zero;
             ruleLine.rectTransform.offsetMax = Vector2.zero;
-            ruleLine.raycastTarget = false;
 
-            var gridRt = UIStyleHelper.CreateRect("CardGrid", win);
-            gridRt.anchorMin = new Vector2(0.035f, 0.125f);
-            gridRt.anchorMax = new Vector2(0.965f, 0.885f);
-            gridRt.offsetMin = Vector2.zero;
-            gridRt.offsetMax = Vector2.zero;
+            // 下凹深绒布内盘承托全部 13 张牌鉴
+            var tray = UIStyleHelper.CreateVelvetTray("CodexTray", win, 0.96f);
+            tray.rectTransform.anchorMin = new Vector2(0.032f, 0.112f);
+            tray.rectTransform.anchorMax = new Vector2(0.968f, 0.858f);
+            tray.rectTransform.offsetMin = Vector2.zero;
+            tray.rectTransform.offsetMax = Vector2.zero;
+
+            var gridRt = UIStyleHelper.CreateRect("CardGrid", tray.transform);
+            UIStyleHelper.StretchFull(gridRt, 14f, 12f);
 
             var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(268f, 200f);
-            grid.spacing = new Vector2(12f, 12f);
+            grid.cellSize = new Vector2(258f, 192f);
+            grid.spacing = new Vector2(10f, 10f);
             grid.childAlignment = TextAnchor.UpperCenter;
 
             var specs = CardSpec.AllSpecs();
             for (int i = 0; i < specs.Count; i++)
             {
                 var spec = specs[i];
-                var item = UIStyleHelper.CreateDossierSubcard($"Item_{spec.ArtKey}", gridRt, new Color(1f, 0.99f, 0.96f, 0.94f));
+                Color plateTint = GetCodexPlateTint(spec.Type);
+                var item = UIStyleHelper.CreateSuspectPlate($"Item_{spec.ArtKey}", gridRt, plateTint);
+                item.raycastTarget = false;
 
                 var thumbRt = UIStyleHelper.CreateRect("Thumb", item.transform);
                 thumbRt.anchorMin = new Vector2(0.04f, 0.06f);
-                thumbRt.anchorMax = new Vector2(0.46f, 0.94f);
+                thumbRt.anchorMax = new Vector2(0.44f, 0.94f);
                 thumbRt.offsetMin = Vector2.zero;
                 thumbRt.offsetMax = Vector2.zero;
                 var thumb = thumbRt.gameObject.AddComponent<Image>();
@@ -245,45 +259,63 @@ namespace ColdHer.UI
                 thumb.sprite = ResourceLoader.LoadCardSprite(spec.Type);
                 thumb.raycastTarget = false;
 
-                string desc = $"<b><color=#231B16>{spec.DisplayName}</color></b> <color=#8A231E>×{spec.CopiesInFourPlayer}</color>\n"
-                            + $"<size=14><color=#24506B>手掌 {spec.Value} · 优先 {spec.VictoryPriority}</color></size>\n"
-                            + $"<size=13.5><color=#2F261F>{spec.ShortAbility}</color></size>\n"
-                            + $"<size=12.5><color=#665442>{spec.VictoryRule}</color></size>";
-                var txt = UIStyleHelper.CreateText("Info", item.transform, desc, 16f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
-                txt.rectTransform.anchorMin = new Vector2(0.48f, 0.06f);
+                string desc = $"<b><color=#F8E8C8>{spec.DisplayName}</color></b> <color=#E87A72>×{spec.CopiesInFourPlayer}</color>\n"
+                            + $"<size=13.5><color=#8CC8E4>手掌 {spec.Value} · 优先 {spec.VictoryPriority}</color></size>\n"
+                            + $"<size=13><color=#EFE6D5>{spec.ShortAbility}</color></size>\n"
+                            + $"<size=12><color=#B8AB98>{spec.VictoryRule}</color></size>";
+                var txt = UIStyleHelper.CreateText("Info", item.transform, desc, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+                txt.rectTransform.anchorMin = new Vector2(0.46f, 0.06f);
                 txt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
                 txt.rectTransform.offsetMin = Vector2.zero;
                 txt.rectTransform.offsetMax = Vector2.zero;
             }
 
-            var closeBtn = UIStyleHelper.CreatePillButton("CloseEncycBtn", win, "合上调查档案", 19f, Color.white, () =>
+            var closeBtn = UIStyleHelper.CreateButton("CloseEncycBtn", win, "合上角色档案", 18.5f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _encyclopediaModal.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.032f);
-            crt.anchorMax = new Vector2(0.5f, 0.032f);
+            crt.anchorMin = new Vector2(0.5f, 0.026f);
+            crt.anchorMax = new Vector2(0.5f, 0.026f);
             crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(236f, 48f);
+            crt.sizeDelta = new Vector2(246f, 48f);
 
             _encyclopediaModal.SetActive(false);
         }
 
+        private static Color GetCodexPlateTint(CardType type)
+        {
+            switch (type)
+            {
+                case CardType.Prisoner:
+                case CardType.Accomplice:
+                    return new Color(0.34f, 0.17f, 0.17f, 0.96f);
+                case CardType.InfectedPerson:
+                    return new Color(0.17f, 0.27f, 0.22f, 0.96f);
+                case CardType.Alien:
+                    return new Color(0.24f, 0.19f, 0.31f, 0.96f);
+                case CardType.HomeGoer:
+                    return new Color(0.20f, 0.24f, 0.30f, 0.96f);
+                default:
+                    return new Color(0.24f, 0.21f, 0.18f, 0.96f);
+            }
+        }
+
         /// <summary>
-        /// 第二层泛黄牛皮纸档案夹：战绩记录与音频设置。
+        /// 黑曜胡桃木与复古黄铜牌桌风：战绩记录与音频设置。
         /// </summary>
         private void BuildSettingsModal()
         {
-            var bg = UIStyleHelper.CreatePanel("SettingsBackdrop", transform, new Color(0.03f, 0.022f, 0.018f, 0.78f), addOutline: false);
+            var bg = UIStyleHelper.CreatePanel("SettingsBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.82f), addOutline: false);
             UIStyleHelper.StretchFull(bg.rectTransform);
             _settingsModal = bg.gameObject;
 
-            var win = UIStyleHelper.CreateDossierPage("SettingsWindow", bg.transform, 0.99f).rectTransform;
+            var win = UIStyleHelper.CreateObsidianModal("SettingsWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(840f, 636f);
+            win.sizeDelta = new Vector2(800f, 560f);
             _settingsJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _settingsJuice.HoverScale = 1f;
 
@@ -291,36 +323,44 @@ namespace ColdHer.UI
             seal.rectTransform.anchorMin = new Vector2(1f, 1f);
             seal.rectTransform.anchorMax = new Vector2(1f, 1f);
             seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-26f, -18f);
-            seal.rectTransform.sizeDelta = new Vector2(68f, 68f);
+            seal.rectTransform.anchoredPosition = new Vector2(-24f, -20f);
+            seal.rectTransform.sizeDelta = new Vector2(54f, 54f);
+            seal.color = new Color(1f, 1f, 1f, 0.84f);
 
-            var title = UIStyleHelper.CreateText("Title", win, "调查员履历与音频设定", 28f, UIStyleHelper.InkDark, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            title.rectTransform.anchorMin = new Vector2(0.06f, 0.875f);
-            title.rectTransform.anchorMax = new Vector2(0.90f, 0.955f);
+            var title = UIStyleHelper.CreateText("Title", win, "调查员履历与音频设定", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            title.rectTransform.anchorMin = new Vector2(0.08f, 0.855f);
+            title.rectTransform.anchorMax = new Vector2(0.92f, 0.945f);
             title.rectTransform.offsetMin = Vector2.zero;
             title.rectTransform.offsetMax = Vector2.zero;
 
-            var ruleLine = UIStyleHelper.CreatePanel("SetRule", win, new Color(0.58f, 0.14f, 0.13f, 0.52f), addOutline: false);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.860f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.864f);
+            var ruleLine = UIStyleHelper.CreateGoldDivider("SetRule", win, 0.58f);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.842f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.846f);
             ruleLine.rectTransform.offsetMin = Vector2.zero;
             ruleLine.rectTransform.offsetMax = Vector2.zero;
-            ruleLine.raycastTarget = false;
 
-            var statsCard = UIStyleHelper.CreateDossierSubcard("StatsCard", win, new Color(1f, 0.99f, 0.96f, 0.94f));
-            statsCard.rectTransform.anchorMin = new Vector2(0.07f, 0.555f);
-            statsCard.rectTransform.anchorMax = new Vector2(0.93f, 0.825f);
-            statsCard.rectTransform.offsetMin = Vector2.zero;
-            statsCard.rectTransform.offsetMax = Vector2.zero;
+            // 下凹深绒布战绩盘
+            var statsTray = UIStyleHelper.CreateVelvetTray("StatsTray", win, 0.95f);
+            statsTray.rectTransform.anchorMin = new Vector2(0.06f, 0.545f);
+            statsTray.rectTransform.anchorMax = new Vector2(0.94f, 0.815f);
+            statsTray.rectTransform.offsetMin = Vector2.zero;
+            statsTray.rectTransform.offsetMax = Vector2.zero;
 
-            _statsText = UIStyleHelper.CreateText("Stats", statsCard.transform, "", 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
-            UIStyleHelper.StretchFull(_statsText.rectTransform, 24f, 16f);
+            _statsText = UIStyleHelper.CreateText("Stats", statsTray.transform, "", 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft);
+            UIStyleHelper.StretchFull(_statsText.rectTransform, 24f, 12f);
 
-            _masterSlider = CreateVolumeSlider(win, "主音量 (Master)", 0.43f, OnVolumeSliderChanged);
-            _bgmSlider = CreateVolumeSlider(win, "背景音乐 (BGM)", 0.32f, OnVolumeSliderChanged);
-            _sfxSlider = CreateVolumeSlider(win, "交互音效 (SFX)", 0.21f, OnVolumeSliderChanged);
+            // 嵌入式音频控制铭牌
+            var audioPlate = UIStyleHelper.CreateSuspectPlate("AudioPlate", win, new Color(0.22f, 0.19f, 0.17f, 0.94f));
+            audioPlate.rectTransform.anchorMin = new Vector2(0.06f, 0.185f);
+            audioPlate.rectTransform.anchorMax = new Vector2(0.94f, 0.510f);
+            audioPlate.rectTransform.offsetMin = Vector2.zero;
+            audioPlate.rectTransform.offsetMax = Vector2.zero;
 
-            var resetBtn = UIStyleHelper.CreateButton("ResetSaveBtn", win, "销毁本地档案", 18.5f, UIStyleHelper.ButtonAccentWine, () =>
+            _masterSlider = CreateVolumeSlider(audioPlate.transform, "主音量 (Master)", 0.68f, OnVolumeSliderChanged);
+            _bgmSlider = CreateVolumeSlider(audioPlate.transform, "背景音乐 (BGM)", 0.37f, OnVolumeSliderChanged);
+            _sfxSlider = CreateVolumeSlider(audioPlate.transform, "交互音效 (SFX)", 0.06f, OnVolumeSliderChanged);
+
+            var resetBtn = UIStyleHelper.CreateButton("ResetSaveBtn", win, "销毁本地档案", 18f, UIStyleHelper.ButtonAccentWine, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 SaveManager.ResetAllSaves(_config);
@@ -328,20 +368,20 @@ namespace ColdHer.UI
                 RefreshMenuState();
             });
             var rrt = resetBtn.GetComponent<RectTransform>();
-            rrt.anchorMin = new Vector2(0.14f, 0.06f);
-            rrt.anchorMax = new Vector2(0.45f, 0.14f);
+            rrt.anchorMin = new Vector2(0.13f, 0.045f);
+            rrt.anchorMax = new Vector2(0.45f, 0.138f);
             rrt.offsetMin = Vector2.zero;
             rrt.offsetMax = Vector2.zero;
 
-            var closeBtn = UIStyleHelper.CreateButton("CloseSetBtn", win, "保存并合上", 18.5f, UIStyleHelper.ButtonAccentJade, () =>
+            var closeBtn = UIStyleHelper.CreateButton("CloseSetBtn", win, "保存并合上", 18f, UIStyleHelper.ButtonAccentJade, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 SaveCurrentAudioProfile();
                 _settingsModal.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.55f, 0.06f);
-            crt.anchorMax = new Vector2(0.86f, 0.14f);
+            crt.anchorMin = new Vector2(0.55f, 0.045f);
+            crt.anchorMax = new Vector2(0.87f, 0.138f);
             crt.offsetMin = Vector2.zero;
             crt.offsetMax = Vector2.zero;
 
@@ -350,31 +390,31 @@ namespace ColdHer.UI
 
         private Slider CreateVolumeSlider(Transform parent, string label, float anchorY, UnityEngine.Events.UnityAction<float> onChanged)
         {
-            var txt = UIStyleHelper.CreateText($"Lbl_{label}", parent, label, 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Left, bold: true, useSerif: true);
-            txt.rectTransform.anchorMin = new Vector2(0.08f, anchorY);
-            txt.rectTransform.anchorMax = new Vector2(0.40f, anchorY + 0.07f);
+            var txt = UIStyleHelper.CreateText($"Lbl_{label}", parent, label, 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
+            txt.rectTransform.anchorMin = new Vector2(0.05f, anchorY);
+            txt.rectTransform.anchorMax = new Vector2(0.38f, anchorY + 0.25f);
             txt.rectTransform.offsetMin = Vector2.zero;
             txt.rectTransform.offsetMax = Vector2.zero;
 
             var sliderGo = new GameObject($"Slider_{label}", typeof(RectTransform), typeof(Slider));
             sliderGo.transform.SetParent(parent, false);
             var srt = sliderGo.GetComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0.42f, anchorY + 0.022f);
-            srt.anchorMax = new Vector2(0.90f, anchorY + 0.044f);
+            srt.anchorMin = new Vector2(0.40f, anchorY + 0.085f);
+            srt.anchorMax = new Vector2(0.94f, anchorY + 0.165f);
             srt.offsetMin = Vector2.zero;
             srt.offsetMax = Vector2.zero;
 
-            var bg = UIStyleHelper.CreateTintedPill("Bg", srt, new Color(0.28f, 0.22f, 0.17f, 0.85f));
+            var bg = UIStyleHelper.CreateTintedPill("Bg", srt, new Color(0.09f, 0.075f, 0.065f, 0.92f));
             UIStyleHelper.StretchFull(bg.rectTransform);
 
             var fillArea = UIStyleHelper.CreateRect("FillArea", srt);
             UIStyleHelper.StretchFull(fillArea);
-            var fill = UIStyleHelper.CreateTintedPill("Fill", fillArea, UIStyleHelper.InkCrimson);
+            var fill = UIStyleHelper.CreateTintedPill("Fill", fillArea, new Color(0.76f, 0.54f, 0.25f, 0.96f));
             UIStyleHelper.StretchFull(fill.rectTransform);
 
             var handleArea = UIStyleHelper.CreateRect("HandleArea", srt);
             UIStyleHelper.StretchFull(handleArea);
-            var handle = UIStyleHelper.CreateDot("Handle", handleArea, 24f, new Color(0.22f, 0.16f, 0.12f, 1f));
+            var handle = UIStyleHelper.CreateDot("Handle", handleArea, 22f, UIStyleHelper.AccentGold);
 
             var slider = sliderGo.GetComponent<Slider>();
             slider.fillRect = fill.rectTransform;
@@ -413,8 +453,8 @@ namespace ColdHer.UI
             var profile = SaveManager.LoadProfile(_config);
             float winRate = profile.TotalMatches > 0 ? (profile.TotalWins * 100f / profile.TotalMatches) : 0f;
             _statsText.text =
-                $"<b>总对局数：</b>{profile.TotalMatches} 局    |    <b>胜场：</b><color=#94211D><b>{profile.TotalWins}</b></color> 局（胜率 {winRate:F1}%）    |    <b>最高连胜：</b>{profile.BestWinStreak}\n\n" +
-                $"<b><color=#94211D>【各阵营结案获胜记录】</color></b>\n" +
+                $"<b>总对局数：</b><color=#F2D396>{profile.TotalMatches}</color> 局    |    <b>胜场：</b><color=#7EE09B><b>{profile.TotalWins}</b></color> 局（胜率 {winRate:F1}%）    |    <b>最高连胜：</b><color=#F2D396>{profile.BestWinStreak}</color>\n\n" +
+                $"<b><color=#EBC986>◆ 各阵营结案获胜记录</color></b>\n" +
                 $"· 学生阵营：{profile.StudentWins} 次      · 犯人/共犯：{profile.CriminalWins} 次      · 感染者：{profile.InfectedWins} 次\n" +
                 $"· 外星人：{profile.AlienWins} 次          · 归宅部：{profile.HomeGoerWins} 次";
 
