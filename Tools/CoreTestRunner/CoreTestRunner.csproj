@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Assets\Game\Scripts\Core\**\*.cs" LinkBase="Core" />
+    <Compile Include="..\..\Assets\Game\Scripts\Lan\**\*.cs" LinkBase="Lan" />
   </ItemGroup>
 </Project>

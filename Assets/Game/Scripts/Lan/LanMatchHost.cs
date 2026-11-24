@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ColdHer.Core;
+
+namespace ColdHer.Lan
+{
+    /// <summary>
+    /// 单局权威会话。入口、订阅回调和准备续行均在同一主机线程运行。
+    /// </summary>
+    public sealed class LanMatchHost
+    {
+        public const long DecisionDurationMillis = 60_000;
+
+        private readonly GameRulesEngine _engine = new GameRulesEngine();
+        private readonly MatchSeatIdentity[] _identities;
+        private readonly string _wireRoundId;
+        private readonly Func<long> _nowMillis;
+        private readonly Action<LanPublicEvent, Action> _prepare;
+        private readonly bool[] _dropped = new bool[GameState.PlayerCount];
+        private readonly long[] _nextDecision = new long[GameState.PlayerCount];
+        private readonly int[] _nextOption = new int[GameState.PlayerCount];
+        private readonly Queue<Action> _work = new Queue<Action>();
+        private WindowGroup _collecting;
+        private WindowGroup _open;
+        private bool _pumping;
+        private bool _started;
+        private bool _finished;
+        private bool _cancelled;
+
+        public Guid RoundId { get; }
+        public event Action<int, LanSeatView> ViewSent;
+        public event Action<int, LanDecision> DecisionSent;
+        public event Action<int, LanPrivateInfo> PrivateInfoSent;
+        // 主机端用于计分。发给客户端的是 LanSeatView.Endgame。
+        public event Action<EndgameResult> Completed;
+
+        public EndgameResult EndgameResult
+        {
+            get
+            {
+                var result = _engine.LastEndgameResult;
+                if (result == null) return null;
+                return new EndgameResult
+                {
+                    PreservationSum = result.PreservationSum,
+                    PreservationThreshold = result.PreservationThreshold,
+                    IsPreservationSuccess = result.IsPreservationSuccess,
+                    DoubtSums = (int[])result.DoubtSums.Clone(),
+                    ImprisonedPlayerId = result.ImprisonedPlayerId,
+                    ImprisonedPlayerIds = new List<int>(result.ImprisonedPlayerIds),
+                    FinalIdentities = (CardType[])result.FinalIdentities.Clone(),
+                    WinningPriority = result.WinningPriority,
+                    Outcome = result.Outcome,
+                    WinnerPlayerIds = new List<int>(result.WinnerPlayerIds),
+                    Headline = result.Headline,
+                    DetailReason = result.DetailReason
+                };
+            }
+        }
+
+        /// <param name="roundId">每局唯一编号。</param>
+        /// <param name="identities">按逻辑席 0 至 3 排列，包含房主和本局的角色分配。</param>
+        /// <param name="nowMillis">单调递增的主机毫秒时钟。</param>
+        /// <param name="prepare">公开视图发出后可暂缓规则推进。准备完毕时在主机线程调用续行。</param>
+        public LanMatchHost(Guid roundId, IReadOnlyList<MatchSeatIdentity> identities,
+            Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null)
+        {
+            if (roundId == Guid.Empty) throw new ArgumentException("牌局编号不能为空。", nameof(roundId));
+            if (identities == null) throw new ArgumentNullException(nameof(identities));
+            _identities = identities.ToArray();
+            if (_identities.Length != GameState.PlayerCount || _identities.Any(identity => identity == null)
+                || !_identities[0].IsHuman || _identities.Count(identity => identity.IsHuman) < 2)
+                throw new ArgumentException("牌局须包含四个逻辑席，0 号为房主且至少有两名真人。", nameof(identities));
+
+            RoundId = roundId;
+            _wireRoundId = roundId.ToString("D");
+            _nowMillis = nowMillis ?? throw new ArgumentNullException(nameof(nowMillis));
+            _prepare = prepare;
+            _engine.OnGameEventGate += OnGameEvent;
+            _engine.DispatchHandChoiceBatch = CollectBatch;
+        }
+
+        public void Start(int seed)
+        {
+            if (_started || _cancelled) throw new InvalidOperationException("每个联机主机会话只能开启一局。");
+            _started = true;
+            Run(() =>
+            {
+                var aiSeeds = new Random(seed);
+                var agents = new IPlayerAgent[GameState.PlayerCount];
+                for (int seat = 0; seat < agents.Length; seat++)
+                {
+                    var personality = seat == 0 ? AIPersonality.SteadyHarmonizer : (AIPersonality)seat;
+                    var ai = new MemoryAIPlayerAgent(seat, AIPersonalityProfile.CreateDefault(personality), aiSeeds.Next());
+                    agents[seat] = _identities[seat].IsHuman ? new LanRemotePlayerAgent(this, ai) : (IPlayerAgent)ai;
+                }
+                _engine.StartNewMatch(agents, seed, identities: _identities);
+            });
+        }
+
+        /// <summary>seat 由主机的连接绑定决定。返回 true 表示本次选择已接受。</summary>
+        public bool Submit(int seat, Guid roundId, long decisionId, int optionId)
+        {
+            var group = _open;
+            if (group == null || !IsConnectedHuman(seat)) return false;
+            var window = group.Find(seat);
+            if (window == null || !window.TrySelect(roundId, decisionId, optionId, _nowMillis())) return false;
+            Run(() => ApplyIfReady(group));
+            return true;
+        }
+
+        /// <summary>远端真人从此由 AI 接管。房主席退出时中止本局。</summary>
+        public void Drop(int seat)
+        {
+            if (seat == 0)
+            {
+                Cancel();
+                return;
+            }
+            if (_cancelled || _finished || !IsConnectedHuman(seat)) return;
+            _dropped[seat] = true;
+            Run(() =>
+            {
+                if (_cancelled || _finished) return;
+                var group = _open;
+                group?.Find(seat)?.SelectAi();
+                if (_engine.State != null) PublishViews(null);
+                if (group != null) ApplyIfReady(group);
+            });
+        }
+
+        public void Tick() => Run(() =>
+        {
+            var group = _open;
+            if (group == null || _nowMillis() < group.DeadlineMillis) return;
+            foreach (var window in group.Windows) window.SelectAi();
+            ApplyIfReady(group);
+        });
+
+        public void Cancel()
+        {
+            if (_cancelled || _finished) return;
+            _cancelled = true;
+            _open = null;
+            _work.Clear();
+            Run(_engine.Cancel);
+        }
+
+        internal void RequestDecision(int seat, LanDecisionKind kind, string prompt,
+            Action<LanDecisionWindow> addOptions, Action useAi, int zonePickKind = -1)
+        {
+            if (!IsConnectedHuman(seat))
+            {
+                useAi();
+                return;
+            }
+
+            var group = _collecting ?? new WindowGroup(isBatch: false);
+            // 每席各自递增，窗口与选项编号跨席互斥，也不会从编号空缺暴露他席操作。
+            long decisionId = ++_nextDecision[seat] * GameState.PlayerCount + seat;
+            var window = new LanDecisionWindow(RoundId, decisionId, seat, kind, prompt, zonePickKind,
+                () => ++_nextOption[seat] * GameState.PlayerCount + seat, useAi);
+            addOptions(window);
+            group.Windows.Add(window);
+            if (!group.IsBatch) Open(group);
+        }
+
+        internal void DeliverPrivateInfo(int seat, PrivateRevealInfo info, Action acknowledge)
+        {
+            if (!_cancelled && IsConnectedHuman(seat) && info.ViewerPlayerId == seat)
+                PrivateInfoSent?.Invoke(seat, LanSeatViewProjector.ProjectPrivateInfo(_wireRoundId, info, _engine.State));
+            acknowledge();
+        }
+
+        private bool IsConnectedHuman(int seat) =>
+            seat >= 0 && seat < _identities.Length && _identities[seat].IsHuman && !_dropped[seat];
+
+        private void CollectBatch(Action issue)
+        {
+            var group = new WindowGroup(isBatch: true);
+            _collecting = group;
+            try
+            {
+                issue();
+            }
+            finally
+            {
+                _collecting = null;
+            }
+            if (group.Windows.Count > 0) Open(group);
+        }
+
+        private void Open(WindowGroup group)
+        {
+            _open = group;
+            group.DeadlineMillis = _nowMillis() + DecisionDurationMillis;
+            foreach (var window in group.Windows)
+            {
+                if (_cancelled) break;
+                if (!IsConnectedHuman(window.SeatId)) continue;
+                var decision = window.Publish(group.IsBatch, group.DeadlineMillis, _nowMillis());
+                DecisionSent?.Invoke(window.SeatId, decision);
+            }
+        }
+
+        private void ApplyIfReady(WindowGroup group)
+        {
+            if (!ReferenceEquals(_open, group) || group.Windows.Any(window => !window.IsReady)) return;
+            _open = null;
+            foreach (var window in group.Windows) window.Apply();
+        }
+
+        private void OnGameEvent(GameEvent evt, Action proceed)
+        {
+            if (_cancelled) return;
+            var published = LanSeatViewProjector.ProjectPublicEvent(evt, _engine.State);
+            if (published == null)
+            {
+                proceed();
+                return;
+            }
+
+            _finished = evt.EventType == GameEventType.MatchEnded;
+            PublishViews(published);
+            if (_cancelled) return;
+            if (_finished)
+            {
+                Completed?.Invoke(EndgameResult);
+                return;
+            }
+
+            bool released = false;
+            void Ready()
+            {
+                if (released || _cancelled) return;
+                released = true;
+                Run(proceed);
+            }
+            if (_prepare == null) Ready();
+            else _prepare(published.Copy(), Ready);
+        }
+
+        private void PublishViews(LanPublicEvent evt)
+        {
+            var send = ViewSent;
+            if (send == null) return;
+            var droppedAtPublication = (bool[])_dropped.Clone();
+            for (int seat = 0; seat < _identities.Length && !_cancelled; seat++)
+                if (IsConnectedHuman(seat))
+                    send(seat, LanSeatViewProjector.Project(_wireRoundId, seat, _engine.State, _engine.Knowledge,
+                        droppedAtPublication, evt, _engine.LastEndgameResult));
+        }
+
+        // 出站回调允许同步提交。把推进排到出站回调之后，避免跨席发出交错状态。
+        private void Run(Action step)
+        {
+            _work.Enqueue(step);
+            if (_pumping) return;
+            _pumping = true;
+            try
+            {
+                while (_work.Count > 0)
+                {
+                    var next = _work.Dequeue();
+                    next();
+                }
+            }
+            finally
+            {
+                _pumping = false;
+            }
+        }
+
+        private sealed class WindowGroup
+        {
+            public readonly bool IsBatch;
+            public readonly List<LanDecisionWindow> Windows = new List<LanDecisionWindow>();
+            public long DeadlineMillis;
+
+            public WindowGroup(bool isBatch) => IsBatch = isBatch;
+
+            public LanDecisionWindow Find(int seat) => Windows.Find(window => window.SeatId == seat);
+        }
+    }
+}
