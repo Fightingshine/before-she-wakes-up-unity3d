@@ -643,9 +643,14 @@ namespace ColdHer.Presentation
                 yield break;
             }
 
-            // 逐张发牌弧线动画
+            // 逐张发牌弧线动画（按实际最大开局手牌数动态发牌，官方 4 人局为每人 6 张共 24 张）
+            int maxHandCount = 0;
+            for (int p = 0; p < GameState.PlayerCount; p++)
+            {
+                maxHandCount = Mathf.Max(maxHandCount, Engine.State.Players[p].Hand.Count);
+            }
             float dealDur = Config.CardDealDuration / SpeedDivisor;
-            for (int round = 0; round < 4; round++)
+            for (int round = 0; round < maxHandCount; round++)
             {
                 for (int p = 0; p < GameState.PlayerCount; p++)
                 {
@@ -659,7 +664,7 @@ namespace ColdHer.Presentation
                     float targetScale = slotLayout.GetCardScale(CardZone.Hand, p, showFront);
                     AudioManager.EnsureInstance().PlayCardDeal();
                     StartCoroutine(view.AnimateTo(pos, rot, showFront, dealDur, Config.MoveArcHeight * 0.7f, Config.MoveArcCurve, targetScale));
-                    yield return new WaitForSeconds(0.06f / SpeedDivisor);
+                    yield return new WaitForSeconds(0.048f / SpeedDivisor);
                 }
             }
 

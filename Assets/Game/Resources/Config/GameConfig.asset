@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 88643b4872fbcce409ba4bb80cef56a2, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: 
-  PreservationThreshold: 6
-  MaxTurnLimit: 40
+  PreservationThreshold: 8
+  MaxTurnLimit: 60
   FixedSeedOverride: -1
   CardDealDuration: 0.24
   CardMoveDuration: 0.36
@@ -75,7 +75,7 @@ MonoBehaviour:
     PreservationLines:
     - "\u5148\u7A33\u4F4F\u8C03\u548C\u503C\uFF0C\u522B\u88AB\u614C\u4E71\u5E26\u504F\u8282\u594F\u3002"
     - "\u8FD9\u5F20\u724C\u653E\u8FDB\u8C03\u548C\u533A\u6700\u7A33\u59A5\u3002"
-    - "\u53EA\u8981\u6570\u503C\u591F 6\uFF0C\u4E3B\u52A8\u6743\u5C31\u5728\u6211\u4EEC\u624B\u91CC\u3002"
+    - "\u53EA\u8981\u6570\u503C\u591F 8\uFF0C\u4E3B\u52A8\u6743\u5C31\u5728\u6211\u4EEC\u624B\u91CC\u3002"
     DoubtLines:
     - "\u4F60\u7684\u4E3E\u52A8\u524D\u540E\u5BF9\u4E0D\u4E0A\uFF0C\u6211\u4E0D\u5F97\u4E0D\u7559\u4E2A\u5FC3\u773C\u3002"
     - "\u62B1\u6B49\uFF0C\u76EE\u524D\u4F60\u7684\u5ACC\u7591\u6700\u5927\u3002"

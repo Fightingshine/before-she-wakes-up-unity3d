@@ -26,7 +26,7 @@ namespace CoreTestRunner
         {
             if (seedStart < 0) throw new ArgumentOutOfRangeException(nameof(seedStart));
             if (matchCount <= 0) throw new ArgumentOutOfRangeException(nameof(matchCount));
-            var result = new AIBenchmarkResult { MatchCount = matchCount, CardCountPerMatch = 16 };
+            var result = new AIBenchmarkResult { MatchCount = matchCount, CardCountPerMatch = CardSpec.OfficialFourPlayerDeckSize };
             for (int offset = 0; offset < matchCount; offset++)
             {
                 int seed = seedStart + offset;
@@ -38,10 +38,10 @@ namespace CoreTestRunner
                     new LegacyMemoryAIPlayerAgent(3, AIPersonalityProfile.CreateDefault(AIPersonality.CunningDisruptor), seed * 10 + 4)
                 };
                 var engine = new GameRulesEngine();
-                engine.StartNewMatch(agents, seed: seed, preservationThreshold: 6, maxTurnLimit: 40, autoRunFirstTurn: true);
+                engine.StartNewMatch(agents, seed: seed, preservationThreshold: CardSpec.OfficialFourPlayerPreservationThreshold, maxTurnLimit: 60, autoRunFirstTurn: true);
                 if (engine.State.Phase != GamePhase.Endgame || engine.LastEndgameResult == null)
                     throw new InvalidOperationException($"Baseline match seed {seed} did not reach Endgame.");
-                if (engine.State.TurnCount > 40 || engine.State.TotalCardCount() != result.CardCountPerMatch)
+                if (engine.State.TurnCount > 60 || engine.State.TotalCardCount() != result.CardCountPerMatch)
                     throw new InvalidOperationException($"Baseline match seed {seed} violated a rules invariant.");
                 result.TotalTurns += engine.State.TurnCount;
                 result.MaxTurns = Math.Max(result.MaxTurns, engine.State.TurnCount);
@@ -61,7 +61,7 @@ namespace CoreTestRunner
         {
             if (seedStart < 0) throw new ArgumentOutOfRangeException(nameof(seedStart));
             if (pairedSeedCount <= 0) throw new ArgumentOutOfRangeException(nameof(pairedSeedCount));
-            var result = new AIBenchmarkResult { MatchCount = pairedSeedCount * 2, CardCountPerMatch = 16 };
+            var result = new AIBenchmarkResult { MatchCount = pairedSeedCount * 2, CardCountPerMatch = CardSpec.OfficialFourPlayerDeckSize };
             AIOutcomeSearch.ResetDiagnostics();
             var personalities = new[]
             {
@@ -90,10 +90,10 @@ namespace CoreTestRunner
                     }
 
                     var engine = new GameRulesEngine();
-                    engine.StartNewMatch(agents, seed: seed, preservationThreshold: 6, maxTurnLimit: 40, autoRunFirstTurn: true);
+                    engine.StartNewMatch(agents, seed: seed, preservationThreshold: CardSpec.OfficialFourPlayerPreservationThreshold, maxTurnLimit: 60, autoRunFirstTurn: true);
                     if (engine.State.Phase != GamePhase.Endgame || engine.LastEndgameResult == null)
                         throw new InvalidOperationException($"Mixed comparison match seed {seed}, leg {leg} did not reach Endgame.");
-                    if (engine.State.TurnCount > 40 || engine.State.TotalCardCount() != result.CardCountPerMatch)
+                    if (engine.State.TurnCount > 60 || engine.State.TotalCardCount() != result.CardCountPerMatch)
                         throw new InvalidOperationException($"Mixed comparison match seed {seed}, leg {leg} violated a rules invariant.");
 
                     result.TotalTurns += engine.State.TurnCount;

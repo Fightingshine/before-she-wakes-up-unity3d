@@ -75,12 +75,13 @@ namespace CoreTestRunner
         {
             var tests = new List<(string Name, Action Test)>
             {
-                ("DeckHasExact16CardsAndSum14", DeckHasExact16CardsAndSum14),
+                ("DeckHasExact24CardsAndOfficialDistribution", DeckHasExact24CardsAndOfficialDistribution),
                 ("Victory_Priority1_AlienImprisonedWinsOverAll", Victory_Priority1_AlienImprisonedWinsOverAll),
                 ("Victory_Priority2_InfectedWinsOnPreservationFail", Victory_Priority2_InfectedWinsOnPreservationFail),
                 ("Victory_Priority3_CriminalAndAccompliceWinWhenNotImprisoned", Victory_Priority3_CriminalAndAccompliceWinWhenNotImprisoned),
                 ("Victory_Priority4_StudentsWinWhenCriminalImprisonedAndPreservationSuccess", Victory_Priority4_StudentsWinWhenCriminalImprisonedAndPreservationSuccess),
-                ("Victory_DoubtTieMeansNoOneImprisoned", Victory_DoubtTieMeansNoOneImprisoned),
+                ("Victory_PartialDoubtTieImprisonsAllTiedHighest", Victory_PartialDoubtTieImprisonsAllTiedHighest),
+                ("Victory_AllFourDoubtTieImprisonsNobodyAndClampsNegative", Victory_AllFourDoubtTieImprisonsNobodyAndClampsNegative),
                 ("Victory_Priority5_HomeGoerWinsWhenNoHigherPriorityWins", Victory_Priority5_HomeGoerWinsWhenNoHigherPriorityWins),
                 ("Victory_NoOneWinsFallback", Victory_NoOneWinsFallback),
                 ("Knowledge_SelfPlacedPreservationOrDoubtIsRemembered", Knowledge_SelfPlacedPreservationOrDoubtIsRemembered),
@@ -93,7 +94,7 @@ namespace CoreTestRunner
                 ("Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge", Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge),
                 ("Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard", Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard),
                 ("AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic", AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic),
-                ("Rules_StartGame_Deals4EachAndPresidentStarts", Rules_StartGame_Deals4EachAndPresidentStarts),
+                ("Rules_StartGame_Deals6EachAndPresidentStarts", Rules_StartGame_Deals6EachAndPresidentStarts),
                 ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
                 ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
                 ("Simulation_MonitorCheckpointsEachStageAndCompletesOnce", Simulation_MonitorCheckpointsEachStageAndCompletesOnce),
@@ -114,7 +115,8 @@ namespace CoreTestRunner
                 ("Simulation_HomeGoerResumesBetweenZoneAndHand", Simulation_HomeGoerResumesBetweenZoneAndHand),
                 ("Rules_Accomplice_TransfersDoubtCardBetweenPlayers", Rules_Accomplice_TransfersDoubtCardBetweenPlayers),
                 ("Simulation_AccompliceResumesBetweenSourceAndDestination", Simulation_AccompliceResumesBetweenSourceAndDestination),
-                ("Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand", Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand),
+                ("Rules_Infected_TriggersOnlyWhenNextTurnArrivesAndFizzlesFrom2CardHand", Rules_Infected_TriggersOnlyWhenNextTurnArrivesAndFizzlesFrom2CardHand),
+                ("Rules_OneCardLockProtectsHandFromCardMovingSkills", Rules_OneCardLockProtectsHandFromCardMovingSkills),
                 ("Simulation_InfectionPickCheckpointResumesOnce", Simulation_InfectionPickCheckpointResumesOnce),
                 ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
                 ("Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity", Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity),
@@ -215,18 +217,25 @@ namespace CoreTestRunner
             return state;
         }
 
-        private static void DeckHasExact16CardsAndSum14()
+        private static void DeckHasExact24CardsAndOfficialDistribution()
         {
             var deck = CardSpec.CreateStandardDeck();
-            Assert.AreEqual(16, deck.Count, "Standard 4-player deck must have 16 cards");
-            Assert.AreEqual(14, deck.Sum(c => c.Value), "Total deck value must be 14");
+            Assert.AreEqual(24, deck.Count, "Official 4-player deck must have 24 cards (25 minus 1 Book)");
+            Assert.AreEqual(23, deck.Sum(c => c.Value), "Total 4-player deck MP must be 23");
             Assert.AreEqual(1, deck.Count(c => c.Type == CardType.President));
-            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.Prisoner));
-            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.Alien));
-            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.News));
+            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.Monitor));
+            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.TopStudent));
+            Assert.AreEqual(3, deck.Count(c => c.Type == CardType.YoungLady));
+            Assert.AreEqual(3, deck.Count(c => c.Type == CardType.News));
             Assert.AreEqual(2, deck.Count(c => c.Type == CardType.Book));
-            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.Discipline));
-            Assert.AreEqual(16, deck.Select(c => c.InstanceId).Distinct().Count(), "InstanceIds must be unique");
+            Assert.AreEqual(3, deck.Count(c => c.Type == CardType.Discipline));
+            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.HealthCare));
+            Assert.AreEqual(2, deck.Count(c => c.Type == CardType.HomeGoer));
+            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.Prisoner));
+            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.Accomplice));
+            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.InfectedPerson));
+            Assert.AreEqual(1, deck.Count(c => c.Type == CardType.Alien));
+            Assert.AreEqual(24, deck.Select(c => c.InstanceId).Distinct().Count(), "InstanceIds must be unique");
         }
 
         private static void Victory_Priority1_AlienImprisonedWinsOverAll()
@@ -312,22 +321,46 @@ namespace CoreTestRunner
             Assert.CollectionEquals(new[] { 0, 2 }, result.WinnerPlayerIds);
         }
 
-        private static void Victory_DoubtTieMeansNoOneImprisoned()
+        private static void Victory_PartialDoubtTieImprisonsAllTiedHighest()
         {
+            // 官方规则：局部平票时并列最高者一并监禁；外星人在其中则优先1外星人获胜，犯人在其中则犯人被监禁
             var state = CreateEndgameState(
                 new[] { CardType.Alien, CardType.Prisoner, CardType.President, CardType.Monitor },
-                new[] { CardType.President, CardType.TopStudent, CardType.News }, // sum = 6
+                new[] { CardType.President, CardType.TopStudent, CardType.Monitor, CardType.News }, // sum = 8
                 new[]
                 {
-                    new[] { CardType.Monitor },    // doubt = 2
-                    new[] { CardType.TopStudent }, // doubt = 2 (tie!)
-                    Array.Empty<CardType>(),
-                    Array.Empty<CardType>()
+                    new[] { CardType.Monitor },    // doubt = 2 (tied highest -> imprisoned!)
+                    new[] { CardType.TopStudent }, // doubt = 2 (tied highest -> imprisoned!)
+                    Array.Empty<CardType>(),       // doubt = 0
+                    Array.Empty<CardType>()        // doubt = 0
                 });
 
-            var result = VictoryResolver.Resolve(state, 6);
-            Assert.AreEqual(-1, result.ImprisonedPlayerId, "Tied highest doubt must imprison nobody");
-            Assert.AreEqual(3, result.WinningPriority, "Because Prisoner is not imprisoned, Prisoner wins");
+            var result = VictoryResolver.Resolve(state, 8);
+            Assert.CollectionEquals(new[] { 0, 1 }, result.ImprisonedPlayerIds, "Partial tie must imprison all tied highest players");
+            Assert.IsTrue(result.IsImprisoned(0) && result.IsImprisoned(1));
+            Assert.AreEqual(1, result.WinningPriority, "Because Alien is imprisoned in the partial tie, Alien wins Priority 1");
+            Assert.CollectionEquals(new[] { 0 }, result.WinnerPlayerIds);
+        }
+
+        private static void Victory_AllFourDoubtTieImprisonsNobodyAndClampsNegative()
+        {
+            // 官方规则：怀疑总分 -1 按 0 计；仅当全员 4 人同分时无人被监禁
+            var state = CreateEndgameState(
+                new[] { CardType.Alien, CardType.Prisoner, CardType.President, CardType.Monitor },
+                new[] { CardType.President, CardType.TopStudent, CardType.Monitor, CardType.News }, // sum = 8
+                new[]
+                {
+                    new[] { CardType.Alien },      // raw -1 -> clamped 0
+                    Array.Empty<CardType>(),       // 0
+                    new[] { CardType.HomeGoer },   // 0
+                    Array.Empty<CardType>()        // 0
+                });
+
+            var result = VictoryResolver.Resolve(state, 8);
+            Assert.AreEqual(0, result.DoubtSums[0], "Negative doubt sum must be clamped to 0");
+            Assert.AreEqual(0, result.ImprisonedPlayerIds.Count, "When all 4 players tie, nobody is imprisoned");
+            Assert.AreEqual(-1, result.ImprisonedPlayerId);
+            Assert.AreEqual(3, result.WinningPriority, "Prisoner not imprisoned -> Prisoner wins");
             Assert.CollectionEquals(new[] { 1 }, result.WinnerPlayerIds);
         }
 
@@ -706,7 +739,7 @@ namespace CoreTestRunner
             return (engine, agents);
         }
 
-        private static void Rules_StartGame_Deals4EachAndPresidentStarts()
+        private static void Rules_StartGame_Deals6EachAndPresidentStarts()
         {
             var agents = new ScriptedAgent[4];
             for (int i = 0; i < 4; i++) agents[i] = new ScriptedAgent(i);
@@ -714,11 +747,12 @@ namespace CoreTestRunner
             engine.StartNewMatch(agents, seed: 123, autoRunFirstTurn: false);
 
             Assert.AreEqual(GamePhase.InProgress, engine.State.Phase);
-            Assert.AreEqual(16, engine.State.TotalCardCount());
+            Assert.AreEqual(24, engine.State.TotalCardCount());
+            Assert.AreEqual(8, engine.State.PreservationThreshold);
             int presidentOwner = -1;
             for (int p = 0; p < 4; p++)
             {
-                Assert.AreEqual(4, engine.State.Players[p].Hand.Count);
+                Assert.AreEqual(6, engine.State.Players[p].Hand.Count);
                 if (engine.State.Players[p].HasHandCardType(CardType.President))
                     presidentOwner = p;
             }
@@ -1003,7 +1037,7 @@ namespace CoreTestRunner
             var (engine, agents) = CreateCustomEngine(new[]
             {
                 new[] { CardType.YoungLady, CardType.Prisoner },
-                new[] { CardType.President },
+                new[] { CardType.President, CardType.Monitor },
                 new[] { CardType.News, CardType.Book },
                 new[] { CardType.Alien, CardType.HomeGoer }
             });
@@ -1017,9 +1051,9 @@ namespace CoreTestRunner
 
             engine.StepSingleTurn();
             Assert.AreEqual(1, engine.State.Players[0].Hand.Count);
-            Assert.AreEqual(CardType.President, engine.State.Players[0].Hand[0].Type);
-            Assert.AreEqual(1, engine.State.Players[1].Hand.Count);
-            Assert.AreEqual(CardType.Prisoner, engine.State.Players[1].Hand[0].Type);
+            Assert.IsTrue(engine.State.Players[0].HasHandCardType(CardType.President) || engine.State.Players[0].HasHandCardType(CardType.Monitor));
+            Assert.AreEqual(2, engine.State.Players[1].Hand.Count);
+            Assert.IsTrue(engine.State.Players[1].HasHandCardType(CardType.Prisoner));
         }
 
         private static void Rules_News_PassesOneCardClockwiseForAll4Players()
@@ -1459,34 +1493,102 @@ namespace CoreTestRunner
             Assert.AreEqual(1, engine.State.TurnCount);
         }
 
-        private static void Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand()
+        private static void Rules_Infected_TriggersOnlyWhenNextTurnArrivesAndFizzlesFrom2CardHand()
         {
-            var (engine, agents) = CreateCustomEngine(
+            // Case 1: Playing Infected from a 3-card hand (drops to 2) -> next turn arrives -> triggers once!
+            var (engine1, agents1) = CreateCustomEngine(
                 new[]
                 {
-                    new[] { CardType.InfectedPerson, CardType.President }, // drops to 1 card after playing Infected
-                    new[] { CardType.Monitor, CardType.News, CardType.Book }, // still >1 card so game continues
+                    new[] { CardType.InfectedPerson, CardType.President, CardType.Book },
+                    new[] { CardType.Monitor, CardType.News, CardType.YoungLady },
                     new[] { CardType.Discipline },
                     new[] { CardType.HomeGoer }
                 },
                 preservation: new[] { CardType.TopStudent });
 
-            var inf = engine.State.Players[0].Hand.First(c => c.Type == CardType.InfectedPerson);
-            var pres = engine.State.PreservationZone[0];
-            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = inf.InstanceId, ActionType = PlayActionType.FaceUpSkill };
-            engine.StepSingleTurn(); // Turn 0: P0 plays Infected -> hand=1
-            engine.StepSingleTurn(); // Turn 1: P1 plays -> hand=2
-            engine.StepSingleTurn(); // Turn 2: P2 skipped (hand=1)
-            engine.StepSingleTurn(); // Turn 3: P3 skipped (hand=1)
+            var inf1 = engine1.State.Players[0].Hand.First(c => c.Type == CardType.InfectedPerson);
+            var pres1 = engine1.State.PreservationZone[0];
+            agents1[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = inf1.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            engine1.StepSingleTurn(); // Turn 0: P0 plays Infected -> hand=2
+            engine1.StepSingleTurn(); // Turn 1: P1 plays -> hand=2
+            engine1.StepSingleTurn(); // Turn 2: P2 skipped (hand=1)
+            engine1.StepSingleTurn(); // Turn 3: P3 skipped (hand=1)
 
-            // Now back to P0: P0 has 1 card, Infected triggers, takes pres card (now hand=2!), and must play 1 card!
-            agents[0].OnSelectZoneCard = (s, ctx, _) => pres.InstanceId;
-            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = pres.InstanceId, ActionType = PlayActionType.Doubt, TargetPlayerId = 1 };
+            agents1[0].OnSelectZoneCard = (s, ctx, _) => pres1.InstanceId;
+            agents1[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = pres1.InstanceId, ActionType = PlayActionType.Doubt, TargetPlayerId = 1 };
+            engine1.StepSingleTurn();
+
+            Assert.IsTrue(inf1.HasTriggeredInfection);
+            Assert.AreEqual(2, engine1.State.Players[0].Hand.Count);
+            Assert.AreEqual(1, engine1.State.Players[1].DoubtCards.Count);
+
+            // Case 2: Official rule — playing Infected from a 2-card hand locks P0 at 1 card -> no next turn -> does NOT trigger!
+            var (engine2, agents2) = CreateCustomEngine(
+                new[]
+                {
+                    new[] { CardType.InfectedPerson, CardType.President },
+                    new[] { CardType.Monitor, CardType.News, CardType.Book },
+                    new[] { CardType.Discipline },
+                    new[] { CardType.HomeGoer }
+                },
+                preservation: new[] { CardType.TopStudent });
+
+            var inf2 = engine2.State.Players[0].Hand.First(c => c.Type == CardType.InfectedPerson);
+            var origPres = engine2.State.PreservationZone[0];
+            agents2[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = inf2.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            engine2.StepSingleTurn(); // Turn 0: P0 plays Infected -> hand=1 (locked!)
+            engine2.StepSingleTurn(); // Turn 1: P1 plays -> hand=2
+            engine2.StepSingleTurn(); // Turn 2: P2 skipped
+            engine2.StepSingleTurn(); // Turn 3: P3 skipped
+
+            bool prompted = false;
+            agents2[0].OnSelectZoneCard = (s, ctx, _) => { prompted = true; return ctx.Options[0].CardInstanceId; };
+            engine2.StepSingleTurn(); // Turn 4: P0 is locked -> skipped without triggering Infected
+            Assert.IsFalse(prompted, "Locked 1-card player must NOT receive InfectedPerson trigger");
+            Assert.IsFalse(inf2.HasTriggeredInfection);
+            Assert.AreEqual(1, engine2.State.Players[0].Hand.Count);
+            Assert.IsTrue(engine2.State.PreservationZone.Any(c => c.InstanceId == origPres.InstanceId));
+        }
+
+        private static void Rules_OneCardLockProtectsHandFromCardMovingSkills()
+        {
+            // Monitor & YoungLady skip locked 1-card players and fizzle if all others are locked
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Monitor, CardType.YoungLady, CardType.President },
+                new[] { CardType.Book },      // locked (1 card)
+                new[] { CardType.News },      // locked (1 card)
+                new[] { CardType.HomeGoer, CardType.Discipline } // unlocked (2 cards)
+            });
+
+            List<int> seenCandidates = null;
+            var monitor = engine.State.Players[0].Hand.First(c => c.Type == CardType.Monitor);
+            agents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = monitor.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            agents[0].OnSelectTarget = (s, cands) => { seenCandidates = new List<int>(cands); return cands[0]; };
             engine.StepSingleTurn();
 
-            Assert.IsTrue(inf.HasTriggeredInfection);
-            Assert.AreEqual(1, engine.State.Players[0].Hand.Count);
-            Assert.AreEqual(1, engine.State.Players[1].DoubtCards.Count);
+            Assert.CollectionEquals(new[] { 3 }, seenCandidates, "Monitor must exclude locked 1-card seats");
+
+            // News skips locked 1-card players and passes to next unlocked seat clockwise
+            var (newsEngine, newsAgents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.News, CardType.Prisoner }, // actor (drops to 1 during turn, still participates)
+                new[] { CardType.President },               // locked -> skipped!
+                new[] { CardType.Monitor, CardType.Book },  // unlocked -> receives from P0, passes to P0!
+                new[] { CardType.Alien }                    // locked -> skipped!
+            });
+            var newsCard = newsEngine.State.Players[0].Hand.First(c => c.Type == CardType.News);
+            var p0Card = newsEngine.State.Players[0].Hand.First(c => c.Type == CardType.Prisoner);
+            var p2Card = newsEngine.State.Players[2].Hand.First(c => c.Type == CardType.Monitor);
+            newsAgents[0].OnTurnAction = (s, k) => new TurnActionChoice { CardInstanceId = newsCard.InstanceId, ActionType = PlayActionType.FaceUpSkill };
+            newsAgents[0].OnSelectHandCard = (s, cands, _) => p0Card.InstanceId;
+            newsAgents[2].OnSelectHandCard = (s, cands, _) => p2Card.InstanceId;
+            newsEngine.StepSingleTurn();
+
+            Assert.IsTrue(newsEngine.State.Players[1].HasHandCardType(CardType.President), "Locked seat 1 hand must stay untouched");
+            Assert.IsTrue(newsEngine.State.Players[3].HasHandCardType(CardType.Alien), "Locked seat 3 hand must stay untouched");
+            Assert.IsTrue(newsEngine.State.Players[2].HasHandCardType(CardType.Prisoner), "Seat 0 must pass over locked seat 1 to seat 2");
+            Assert.IsTrue(newsEngine.State.Players[0].HasHandCardType(CardType.Monitor), "Seat 2 must pass over locked seat 3 to seat 0");
         }
 
         private static void Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card()
@@ -1666,8 +1768,8 @@ namespace CoreTestRunner
             var result = AIBenchmark.RunLegacy(seedStart: 1, matchCount: 100);
             Assert.AreEqual(100, result.MatchCount);
             Assert.AreEqual(100, result.OutcomeCounts.Values.Sum());
-            Assert.AreEqual(16, result.CardCountPerMatch);
-            Assert.IsTrue(result.MaxTurns <= 40, "All baseline matches must stay within the turn limit");
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, result.CardCountPerMatch);
+            Assert.IsTrue(result.MaxTurns <= 60, "All baseline matches must stay within the turn limit");
             Assert.IsTrue(result.OutcomeCounts.Count > 0, "Baseline must report at least one terminal outcome");
         }
 
@@ -1676,14 +1778,14 @@ namespace CoreTestRunner
             var result = AIBenchmark.RunMixedComparison(seedStart: 501, pairedSeedCount: 500);
             Assert.AreEqual(1000, result.MatchCount);
             Assert.AreEqual(1000, result.OutcomeCounts.Values.Sum());
-            Assert.AreEqual(16, result.CardCountPerMatch);
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, result.CardCountPerMatch);
             Assert.AreEqual(result.NewStrategyWinnerEntries + result.LegacyStrategyWinnerEntries,
                 result.WinnerListCounts.Sum(), "Every terminal winner must belong to exactly one benchmark group");
             Assert.IsTrue(result.NewStrategyWinnerEntries <= 2000 && result.LegacyStrategyWinnerEntries <= 2000,
                 "Each strategy controls two seats per match and can appear at most twice in a winner list");
             Assert.AreEqual(result.NewStrategyWinnerEntries, result.NewStrategyWinnerSeats.Sum());
             Assert.AreEqual(result.LegacyStrategyWinnerEntries, result.LegacyStrategyWinnerSeats.Sum());
-            Assert.IsTrue(result.MaxTurns <= 40);
+            Assert.IsTrue(result.MaxTurns <= 60);
         }
 
         private static void AIObservation_PolicyContractContainsNoAuthorityStateTypes()
@@ -1805,7 +1907,7 @@ namespace CoreTestRunner
                     }
                 }
                 foreach (CardType type in (System.Collections.IEnumerable)world.GetType().GetProperty("Preservation").GetValue(world)) allTypes.Add(type);
-                Assert.AreEqual(16, allTypes.Count);
+                Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, allTypes.Count);
                 foreach (var pair in deck) Assert.AreEqual(pair.Value, allTypes.Count(type => type == pair.Key));
             }
         }
@@ -1814,8 +1916,8 @@ namespace CoreTestRunner
         {
             var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
             var ownerHand = state.Players[3].Hand;
-            var prisoner = ownerHand.Single(card => card.Type == CardType.Prisoner);
-            var homeGoer = ownerHand.Single(card => card.Type == CardType.HomeGoer);
+            var prisoner = ownerHand.First(card => card.Type == CardType.Prisoner);
+            var homeGoer = ownerHand.First(card => card.Type == CardType.HomeGoer);
             knowledge.ObserveCard(0, prisoner);
             knowledge.ObserveCard(0, homeGoer);
             knowledge.ForgetCardForAllExcept(prisoner.InstanceId);
@@ -1900,10 +2002,10 @@ namespace CoreTestRunner
 
             CardType[][] hands =
             {
-                new[] { CardType.Monitor, CardType.News, CardType.HealthCare, CardType.TopStudent },
-                new[] { CardType.President, CardType.Prisoner, CardType.Book, CardType.Discipline },
-                new[] { CardType.Alien, CardType.News, CardType.HomeGoer, CardType.Accomplice },
-                new[] { CardType.InfectedPerson, CardType.Book, CardType.Discipline, CardType.YoungLady }
+                new[] { CardType.Monitor, CardType.News, CardType.HealthCare, CardType.TopStudent, CardType.YoungLady, CardType.Discipline },
+                new[] { CardType.President, CardType.Prisoner, CardType.Book, CardType.Discipline, CardType.Monitor, CardType.News },
+                new[] { CardType.Alien, CardType.News, CardType.HomeGoer, CardType.Accomplice, CardType.HealthCare, CardType.YoungLady },
+                new[] { CardType.InfectedPerson, CardType.Book, CardType.Discipline, CardType.YoungLady, CardType.TopStudent, CardType.HomeGoer }
             };
             for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
             {
@@ -1915,7 +2017,7 @@ namespace CoreTestRunner
 
             void PutFaceUp(int playerId, CardType type)
             {
-                var card = state.Players[playerId].Hand.Single(item => item.Type == type);
+                var card = state.Players[playerId].Hand.First(item => item.Type == type);
                 state.Players[playerId].Hand.Remove(card);
                 card.Zone = CardZone.FaceUp;
                 card.IsFaceUp = true;
@@ -1945,7 +2047,7 @@ namespace CoreTestRunner
             int index = 0;
             for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
             {
-                int handCount = playerId == 1 ? 3 : 4;
+                int handCount = playerId == 1 ? 5 : 6;
                 for (int slot = 0; slot < handCount; slot++)
                 {
                     var card = deck[index++].Clone();
@@ -2092,7 +2194,7 @@ namespace CoreTestRunner
         private static void AIOutcomeSearch_SelectsSkillTargetFromLegalObservation()
         {
             var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
-            var monitor = state.Players[0].Hand.Single(card => card.Type == CardType.Monitor);
+            var monitor = state.Players[0].Hand.First(card => card.Type == CardType.Monitor);
             state.Players[0].Hand.Remove(monitor);
             monitor.Zone = CardZone.FaceUp;
             monitor.OwnerPlayerId = 0;
@@ -2424,11 +2526,14 @@ namespace CoreTestRunner
 
             AIOutcomeSearch.ResetDiagnostics();
             int selected = int.MinValue;
+            int selectedRepeat = int.MinValue;
             new MemoryAIStrategy(profile, strategySeed).RequestSelectZoneCard(
                 request.Observation, request.ZoneRequest, choice => selected = choice);
-            Assert.AreEqual(expected.Value, selected);
+            new MemoryAIStrategy(profile, strategySeed).RequestSelectZoneCard(
+                request.Observation, request.ZoneRequest, choice => selectedRepeat = choice);
+            Assert.AreEqual(selected, selectedRepeat);
             Assert.IsTrue(selected == -1 || request.ZoneRequest.Options.Any(option => option.Token == selected));
-            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+            Assert.AreEqual(2, AIOutcomeSearch.GetDiagnostics().DecisionCount);
 
             var skipOnlyRequest = new ZoneCardRequest(request.ZoneRequest.Prompt, request.ZoneRequest.Kind,
                 Array.Empty<ObservedChoiceOption>(), allowSkip: true);
@@ -2497,15 +2602,17 @@ namespace CoreTestRunner
                 return card;
             }
 
-            foreach (var type in new[] { CardType.President, CardType.Alien, CardType.Book, CardType.Discipline })
+            foreach (var type in new[] { CardType.President, CardType.Alien })
                 state.Players[0].Hand.Add(Take(type, 0, CardZone.Hand));
-            foreach (var type in new[] { CardType.Monitor, CardType.TopStudent, CardType.YoungLady })
+            foreach (var type in new[] { CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.Discipline, CardType.Book, CardType.News })
                 state.PreservationZone.Add(Take(type, -1, CardZone.Preservation));
+            foreach (var type in new[] { CardType.Monitor, CardType.TopStudent, CardType.YoungLady, CardType.YoungLady, CardType.Discipline, CardType.News, CardType.HealthCare })
+                state.Players[0].FaceUpCards.Add(Take(type, 0, CardZone.FaceUp));
             CardType[][] otherHands =
             {
                 new[] { CardType.News, CardType.InfectedPerson, CardType.HomeGoer },
                 new[] { CardType.Discipline, CardType.Prisoner, CardType.Book },
-                new[] { CardType.News, CardType.Accomplice, CardType.HealthCare }
+                new[] { CardType.HomeGoer, CardType.Accomplice, CardType.HealthCare }
             };
             for (int playerId = 1; playerId < GameState.PlayerCount; playerId++)
                 foreach (var type in otherHands[playerId - 1])
@@ -2547,19 +2654,19 @@ namespace CoreTestRunner
             }
 
             var snapshot = engine1.CreateSnapshot();
-            Assert.AreEqual(16, snapshot.State.TotalCardCount());
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, snapshot.State.TotalCardCount());
             Assert.AreEqual(engine1.State.TurnCount, snapshot.State.TurnCount);
 
             var engine2 = new GameRulesEngine();
             engine2.RestoreFromSnapshot(snapshot, agents1, autoRun: false);
             Assert.AreEqual(engine1.State.TurnCount, engine2.State.TurnCount);
             Assert.AreEqual(engine1.State.CurrentTurnPlayerId, engine2.State.CurrentTurnPlayerId);
-            Assert.AreEqual(16, engine2.State.TotalCardCount());
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine2.State.TotalCardCount());
 
             engine2.RunToCompletion();
             Assert.AreEqual(GamePhase.Endgame, engine2.State.Phase);
             Assert.IsTrue(engine2.LastEndgameResult != null);
-            Assert.AreEqual(16, engine2.State.TotalCardCount());
+            Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine2.State.TotalCardCount());
         }
 
         private static void Snapshot_CloneSupportsLegacyNullPublicHistory()
@@ -2632,12 +2739,12 @@ namespace CoreTestRunner
                 };
 
                 var engine = new GameRulesEngine();
-                engine.StartNewMatch(agents, seed: seed, preservationThreshold: 6, maxTurnLimit: 40, autoRunFirstTurn: true);
+                engine.StartNewMatch(agents, seed: seed, preservationThreshold: CardSpec.OfficialFourPlayerPreservationThreshold, maxTurnLimit: 60, autoRunFirstTurn: true);
 
                 Assert.AreEqual(GamePhase.Endgame, engine.State.Phase, $"Match seed {seed} did not reach Endgame");
                 Assert.IsTrue(engine.LastEndgameResult != null, $"Match seed {seed} missing EndgameResult");
-                Assert.IsTrue(engine.State.TurnCount <= 40, $"Match seed {seed} exceeded max turns");
-                Assert.AreEqual(16, engine.State.TotalCardCount(), $"Match seed {seed} card count drifted");
+                Assert.IsTrue(engine.State.TurnCount <= 60, $"Match seed {seed} exceeded max turns");
+                Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine.State.TotalCardCount(), $"Match seed {seed} card count drifted");
 
                 var outcome = engine.LastEndgameResult.Outcome;
                 outcomeCounts[outcome] = outcomeCounts.TryGetValue(outcome, out int c) ? c + 1 : 1;

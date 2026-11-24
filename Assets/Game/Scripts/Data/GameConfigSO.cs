@@ -8,8 +8,8 @@ namespace ColdHer.Data
     public class GameConfigSO : ScriptableObject
     {
         [Header("规则核心参数（Inspector 可直接调优）")]
-        [Range(3, 10)] public int PreservationThreshold = 6;
-        [Range(16, 60)] public int MaxTurnLimit = 40;
+        [Range(3, 12)] public int PreservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold;
+        [Range(16, 80)] public int MaxTurnLimit = 60;
         [Tooltip("非负数可锁定固定发牌种子，方便复现与答辩测试；-1 为随机")]
         public int FixedSeedOverride = -1;
 

@@ -35,7 +35,7 @@ namespace ColdHer.Core
                         {
                             "先稳住调和值，别被慌乱带偏节奏。",
                             "这张牌放进调和区最稳妥。",
-                            "只要数值够 6，主动权就在我们手里。"
+                            "只要数值够 8，主动权就在我们手里。"
                         },
                         DoubtLines = new List<string>
                         {
