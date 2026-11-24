@@ -147,14 +147,14 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 悬停三枚行动印章或进入怀疑选人模式时点亮 3D 桌面对应落牌区引导光圈（0=清除, 1=正面技能区, 2=中央调和阵, 3=对手怀疑区）。
+        /// 悬停三枚行动印章时点亮 3D 桌面对应落牌区引导光圈（0=清除, 1=正面技能区, 2=中央调和阵；怀疑统一走 3D 人物点选，不再显示旧红框）。
         /// </summary>
         public void SetActionPreviewZone(int mode)
         {
             EnsurePreviewPads();
             if (_faceUpPreviewPad != null) _faceUpPreviewPad.SetActive(mode == 1);
             if (_preservationPreviewPad != null) _preservationPreviewPad.SetActive(mode == 2);
-            SetAllDoubtTargetsSelectable(mode == 3);
+            SetAllDoubtTargetsSelectable(false);
         }
 
         private void EnsurePreviewPads()

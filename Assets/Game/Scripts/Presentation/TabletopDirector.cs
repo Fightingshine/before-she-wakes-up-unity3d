@@ -218,14 +218,14 @@ namespace ColdHer.Presentation
         {
             if (_selectedHandCard == null) return;
             AudioManager.EnsureInstance().PlayUiClick();
-            if (slotLayout != null) slotLayout.SetActionPreviewZone(3);
+            if (slotLayout != null) slotLayout.SetActionPreviewZone(0);
             if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(true);
             SeatedStudentController.BroadcastSelectableTargets(new[] { 1, 2, 3 }, isDoubtMode: true);
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();
                 hudController.SetDoubtTargetSelectionMode(true);
-                hudController.ShowToast("请直接点击画面中的对手人物、桌上的【血红怀疑区】或对方铭牌（右键取消）");
+                hudController.ShowToast("请直接点击画面中的对手人物（或点击姓名铭牌 · 右键取消）");
             }
         }
 
@@ -304,13 +304,14 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 供三枚行动印章悬停时联动点亮 3D 桌面区域光圈（0=无, 1=正面, 2=调和, 3=怀疑）。
+        /// 供三枚行动印章悬停时联动点亮 3D 引导（0=无, 1=正面桌面光圈, 2=调和桌面光圈, 3=三位对手人物血红高亮）。
         /// </summary>
         public void PreviewActionZoneHover(int mode)
         {
-            if (raycastController != null && raycastController.IsSelectingDoubtZone) return;
+            if (raycastController != null && (raycastController.IsSelectingDoubtZone || raycastController.IsSelectingPlayerTarget)) return;
             if (_selectedHandCard == null || _selectedHandCard.CardType == CardType.Prisoner) mode = 0;
-            if (slotLayout != null) slotLayout.SetActionPreviewZone(mode);
+            if (slotLayout != null) slotLayout.SetActionPreviewZone(mode == 3 ? 0 : mode);
+            SeatedStudentController.BroadcastSelectableTargets(mode == 3 ? new[] { 1, 2, 3 } : null, isDoubtMode: true);
         }
 
         public void SetHumanTurnInteractive(bool interactive)
