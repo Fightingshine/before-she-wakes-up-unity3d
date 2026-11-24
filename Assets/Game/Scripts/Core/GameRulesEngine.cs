@@ -362,6 +362,9 @@ namespace ColdHer.Core
                     picked.IsFaceUp = false;
                     seat.Hand.Add(picked);
                     Knowledge.ObserveCard(actorId, picked);
+                    Knowledge.ForgetCardForAllExcept(picked.InstanceId, actorId);
+                    Knowledge.ForgetCardsForAllExcept(State.PreservationZone, actorId);
+                    Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand);
 
                     string logMsg = $"{seat.SeatName} 通过【感染者】从调和区取回了 1 张牌。";
                     State.AddLog(logMsg);
@@ -454,6 +457,7 @@ namespace ColdHer.Core
                 card.OwnerPlayerId = -1;
                 card.IsFaceUp = false;
                 State.PreservationZone.Add(card);
+                State.AddPublicAction(actorId, -1, PlayActionType.Preservation, null);
 
                 Knowledge.ObserveCard(actorId, card);
                 Knowledge.ForgetCardForAllExcept(card.InstanceId, actorId);
@@ -485,6 +489,7 @@ namespace ColdHer.Core
                 card.OwnerPlayerId = targetId;
                 card.IsFaceUp = false;
                 targetSeat.DoubtCards.Add(card);
+                State.AddPublicAction(actorId, targetId, PlayActionType.Doubt, null);
 
                 Knowledge.ObserveCard(actorId, card);
                 Knowledge.ForgetCardForAllExcept(card.InstanceId, actorId);
@@ -515,6 +520,7 @@ namespace ColdHer.Core
             card.IsFaceUp = true;
             card.HasTriggeredInfection = false;
             seat.FaceUpCards.Add(card);
+            State.AddPublicAction(actorId, -1, PlayActionType.FaceUpSkill, card.Type);
             Knowledge.ObserveByAll(card);
 
             string playMsg = $"{seat.SeatName} 正面打出了【{card.DisplayName}】！";
@@ -621,7 +627,7 @@ namespace ColdHer.Core
                                         State.Players[targetId].Hand.Add(cardFromActor);
                                         State.Players[actorId].Hand.Add(cardFromTarget);
 
-                                        // 交换双方互相知道交出和收到的牌，其他旁观者记忆失效
+                                        // 交换双方知道交换的两张牌，其他旁观者只忘记这两张牌。
                                         Knowledge.ObserveCard(actorId, cardFromTarget);
                                         Knowledge.ObserveCard(actorId, cardFromActor);
                                         Knowledge.ObserveCard(targetId, cardFromActor);
@@ -698,11 +704,7 @@ namespace ColdHer.Core
                 Action finalizeTopStudent = () =>
                 {
                     responders.Sort();
-                    for (int p = 0; p < GameState.PlayerCount; p++)
-                    {
-                        if (p == actorId) continue;
-                        Knowledge.RecordTopStudentResponse(actorId, p, responders.Contains(p));
-                    }
+                    Knowledge.RecordTopStudentCheck(actorId, State.TurnCount, actorId, responders);
 
                     string body;
                     if (responders.Count == 0)
@@ -1162,6 +1164,7 @@ namespace ColdHer.Core
                         Knowledge.ObserveCard(actorId, handCard);
                         Knowledge.ForgetCardForAllExcept(handCard.InstanceId, actorId);
                         Knowledge.ForgetCardForAllExcept(presCard.InstanceId, actorId);
+                        Knowledge.ForgetCardsForAllExcept(State.PreservationZone, actorId);
                         Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand);
 
                         string swapMsg = $"{State.Players[actorId].SeatName} 通过【归宅部】将 1 张手牌与调和区第 {presIdx + 1} 张牌互换。";

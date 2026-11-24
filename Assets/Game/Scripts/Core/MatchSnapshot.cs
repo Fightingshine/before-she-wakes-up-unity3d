@@ -35,8 +35,15 @@ namespace ColdHer.Core
                 MaxTurnLimit = src.MaxTurnLimit,
                 MatchSeed = src.MatchSeed,
                 Phase = src.Phase,
-                ActionLogs = new List<string>(src.ActionLogs)
+                ActionLogs = new List<string>(src.ActionLogs),
+                PublicActionHistory = new List<PublicActionRecord>()
             };
+
+            if (src.PublicActionHistory != null)
+            {
+                for (int i = 0; i < src.PublicActionHistory.Count; i++)
+                    copy.PublicActionHistory.Add(src.PublicActionHistory[i].Clone());
+            }
 
             for (int p = 0; p < GameState.PlayerCount; p++)
             {

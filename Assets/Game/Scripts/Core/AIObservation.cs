@@ -9,13 +9,7 @@ namespace ColdHer.Core
         TargetPlayer = 1,
         HandCard = 2,
         ZoneCard = 3,
-        AlienBluff = 4
-    }
-
-    public enum ObservedPrivateInfoKind
-    {
-        CardsViewed = 0,
-        TopStudentResponders = 1
+        AlienBluff = 4,
     }
 
     public sealed class ObservedCard
@@ -40,24 +34,30 @@ namespace ColdHer.Core
 
     public sealed class ObservedPlayer
     {
+        public string SeatName { get; }
         public int PlayerId { get; }
         public int HandCount { get; }
         public int DoubtCount { get; }
         public IReadOnlyList<ObservedCard> FaceUpCards { get; }
         public IReadOnlyList<ObservedCard> KnownCards { get; }
+        public IReadOnlyList<CardType> UnlocatedKnownTypes { get; }
 
-        public ObservedPlayer(
-            int playerId,
-            int handCount,
-            int doubtCount,
-            IEnumerable<ObservedCard> faceUpCards,
-            IEnumerable<ObservedCard> knownCards)
+        public ObservedPlayer(int playerId, int handCount, int doubtCount,
+            IEnumerable<ObservedCard> faceUpCards, IEnumerable<ObservedCard> knownCards)
+            : this(playerId, handCount, doubtCount, faceUpCards, knownCards, string.Empty)
         {
+        }
+
+        public ObservedPlayer(int playerId, int handCount, int doubtCount,
+            IEnumerable<ObservedCard> faceUpCards, IEnumerable<ObservedCard> knownCards, string seatName, IEnumerable<CardType> unlocatedKnownTypes = null)
+        {
+            SeatName = seatName ?? string.Empty;
             PlayerId = playerId;
             HandCount = handCount;
             DoubtCount = doubtCount;
             FaceUpCards = CopyReadOnly(faceUpCards);
             KnownCards = CopyReadOnly(knownCards);
+            UnlocatedKnownTypes = CopyReadOnly(unlocatedKnownTypes);
         }
 
         private static IReadOnlyList<T> CopyReadOnly<T>(IEnumerable<T> source)
@@ -107,12 +107,14 @@ namespace ColdHer.Core
         public int TurnCount { get; }
         public int UserPlayerId { get; }
         public IReadOnlyList<int> ResponderPlayerIds { get; }
+        public IReadOnlyList<int> NonResponderPlayerIds { get; }
 
-        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds)
+        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds, IEnumerable<int> nonResponderPlayerIds)
         {
             TurnCount = turnCount;
             UserPlayerId = userPlayerId;
             ResponderPlayerIds = CopyReadOnly(responderPlayerIds);
+            NonResponderPlayerIds = CopyReadOnly(nonResponderPlayerIds);
         }
 
         private static IReadOnlyList<T> CopyReadOnly<T>(IEnumerable<T> source)
@@ -255,34 +257,6 @@ namespace ColdHer.Core
         }
     }
 
-    public sealed class ObservedPrivateInfo
-    {
-        public ObservedPrivateInfoKind Kind { get; }
-        public string Title { get; }
-        public string Body { get; }
-        public IReadOnlyList<ObservedCard> Cards { get; }
-        public IReadOnlyList<int> ResponderPlayerIds { get; }
-
-        public ObservedPrivateInfo(
-            ObservedPrivateInfoKind kind,
-            string title,
-            string body,
-            IEnumerable<ObservedCard> cards,
-            IEnumerable<int> responderPlayerIds)
-        {
-            Kind = kind;
-            Title = title ?? string.Empty;
-            Body = body ?? string.Empty;
-            Cards = CopyReadOnly(cards);
-            ResponderPlayerIds = CopyReadOnly(responderPlayerIds);
-        }
-
-        private static IReadOnlyList<T> CopyReadOnly<T>(IEnumerable<T> source)
-        {
-            return new List<T>(source ?? Array.Empty<T>()).AsReadOnly();
-        }
-    }
-
     public interface IAIPlayerPolicy
     {
         void RequestTurnAction(PlayerObservation observation, Action<ObservedTurnAction> onChosen);
@@ -290,6 +264,5 @@ namespace ColdHer.Core
         void RequestSelectHandCard(PlayerObservation observation, HandCardRequest request, Action<int> onChosen);
         void RequestSelectZoneCard(PlayerObservation observation, ZoneCardRequest request, Action<int> onChosen);
         void RequestAlienBluff(PlayerObservation observation, AlienBluffRequest request, Action<bool> onChosen);
-        void NotifyPrivateInfo(PlayerObservation observation, ObservedPrivateInfo info, Action onAcknowledged);
     }
 }

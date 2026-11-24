@@ -47,6 +47,7 @@ namespace ColdHer.Core
         public int MatchSeed;
         public GamePhase Phase = GamePhase.NotStarted;
         public List<string> ActionLogs = new List<string>();
+        public List<PublicActionRecord> PublicActionHistory = new List<PublicActionRecord>();
 
         public static GameState CreateEmpty(int preservationThreshold = 6, int maxTurnLimit = 40)
         {
@@ -120,6 +121,19 @@ namespace ColdHer.Core
             return count;
         }
 
+        public void AddPublicAction(int actorPlayerId, int targetPlayerId, PlayActionType actionType, CardType? publicCardType)
+        {
+            if (PublicActionHistory == null) PublicActionHistory = new List<PublicActionRecord>();
+            PublicActionHistory.Add(new PublicActionRecord
+            {
+                TurnCount = TurnCount,
+                ActorPlayerId = actorPlayerId,
+                TargetPlayerId = targetPlayerId,
+                ActionType = actionType,
+                HasPublicCardType = publicCardType.HasValue,
+                PublicCardType = publicCardType.GetValueOrDefault()
+            });
+        }
         public void AddLog(string line)
         {
             ActionLogs.Add(line);

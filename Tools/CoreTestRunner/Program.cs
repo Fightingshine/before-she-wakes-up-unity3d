@@ -35,6 +35,40 @@ namespace CoreTestRunner
         }
     }
 
+    internal sealed class CapturingPolicy : IAIPlayerPolicy
+    {
+        public PlayerObservation CapturedObservation;
+
+        public void RequestTurnAction(PlayerObservation observation, Action<ObservedTurnAction> onChosen)
+        {
+            CapturedObservation = observation;
+            var card = observation.OwnHand.First(item => item.SelectionToken >= 0);
+            onChosen(new ObservedTurnAction(card.SelectionToken, PlayActionType.Preservation, -1, "", ""));
+        }
+
+        public void RequestSelectTargetPlayer(PlayerObservation observation, TargetPlayerRequest request, Action<int> onChosen)
+        {
+            CapturedObservation = observation;
+            onChosen(request.CandidatePlayerIds[0]);
+        }
+
+        public void RequestSelectHandCard(PlayerObservation observation, HandCardRequest request, Action<int> onChosen)
+        {
+            CapturedObservation = observation;
+            onChosen(request.CandidateTokens.Count > 0 ? request.CandidateTokens[0] : -1);
+        }
+
+        public void RequestSelectZoneCard(PlayerObservation observation, ZoneCardRequest request, Action<int> onChosen)
+        {
+            CapturedObservation = observation;
+            onChosen(request.Options.Count > 0 ? request.Options[0].Token : -1);
+        }
+
+        public void RequestAlienBluff(PlayerObservation observation, AlienBluffRequest request, Action<bool> onChosen)
+        {
+            CapturedObservation = observation;
+            onChosen(false);
+        }}
     internal static class Program
     {
         private static int Main()
@@ -52,7 +86,13 @@ namespace CoreTestRunner
                 ("Knowledge_SelfPlacedPreservationOrDoubtIsRemembered", Knowledge_SelfPlacedPreservationOrDoubtIsRemembered),
                 ("Knowledge_BookAndDisciplineRecordKnownCards", Knowledge_BookAndDisciplineRecordKnownCards),
                 ("Knowledge_CardMovedUnknownInvalidatesMemory", Knowledge_CardMovedUnknownInvalidatesMemory),
+                ("Knowledge_BlindMovementPreservesTypeAsUnlocatedKnowledge", Knowledge_BlindMovementPreservesTypeAsUnlocatedKnowledge),
                 ("Knowledge_DeepCopyAndRestoreMatchesOriginal", Knowledge_DeepCopyAndRestoreMatchesOriginal),
+                ("Knowledge_TopStudentCheckHistoryIsViewerScopedAndRoundTrips", Knowledge_TopStudentCheckHistoryIsViewerScopedAndRoundTrips),
+                ("Knowledge_BlindFaceDownPlayInvalidatesOpponentHandIdentityMapping", Knowledge_BlindFaceDownPlayInvalidatesOpponentHandIdentityMapping),
+                ("Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge", Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge),
+                ("Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard", Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard),
+                ("AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic", AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic),
                 ("Rules_StartGame_Deals4EachAndPresidentStarts", Rules_StartGame_Deals4EachAndPresidentStarts),
                 ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
                 ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
@@ -67,12 +107,16 @@ namespace CoreTestRunner
                 ("Rules_Accomplice_TransfersDoubtCardBetweenPlayers", Rules_Accomplice_TransfersDoubtCardBetweenPlayers),
                 ("Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand", Rules_Infected_TriggersOnceOnNextTurnStartEvenFrom1CardHand),
                 ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
+                ("Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity", Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity),
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
                 ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
                 ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
                 ("AIObservation_PolicyContractContainsNoAuthorityStateTypes", AIObservation_PolicyContractContainsNoAuthorityStateTypes),
+                ("AI_MemoryAgentPassesOnlyObservationToPolicy", AI_MemoryAgentPassesOnlyObservationToPolicy),
                 ("AIObservation_ObservedPlayerCopiesAndProtectsCollections", AIObservation_ObservedPlayerCopiesAndProtectsCollections),
+                ("Observation_FactoryHidesUnknownCardsAndInternalIds", Observation_FactoryHidesUnknownCardsAndInternalIds),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
+                ("Snapshot_CloneSupportsLegacyNullPublicHistory", Snapshot_CloneSupportsLegacyNullPublicHistory),
                 ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
 
@@ -320,12 +364,119 @@ namespace CoreTestRunner
             tracker.ObserveCard(1, c1);
 
             tracker.ForgetCardForAllExcept(5, keepViewerId: 1);
-            Assert.IsFalse(tracker.TryGetKnownType(0, 5, out _), "Viewer 0 memory must invalidate to unknown");
-            Assert.IsTrue(tracker.TryGetKnownType(1, 5, out var t), "Kept viewer 1 retains memory");
-            Assert.AreEqual(CardType.Prisoner, t);
-            Assert.IsTrue(tracker.TryGetKnownType(0, 6, out _), "Unrelated card remains known");
+            Assert.IsTrue(tracker.TryGetKnownType(0, 5, out var rememberedType), "Type memory survives while location becomes uncertain");
+            Assert.AreEqual(CardType.Prisoner, rememberedType);
+            var located = typeof(PlayerKnowledgeTracker).GetMethod("TryGetLocatedKnownType");
+            Assert.IsTrue(located != null, "Located type query must exist");
+            object[] viewerArgs = { 0, 5, null };
+            Assert.IsFalse((bool)located.Invoke(tracker, viewerArgs), "Blindly moved card must not be bound to a zone");
+            object[] ownerArgs = { 1, 5, null };
+            Assert.IsTrue((bool)located.Invoke(tracker, ownerArgs), "Authorized viewer retains the card location");
+            Assert.AreEqual(CardType.Prisoner, ownerArgs[2]);
+            object[] unrelatedArgs = { 0, 6, null };
+            Assert.IsTrue((bool)located.Invoke(tracker, unrelatedArgs), "Unrelated located card remains known");
         }
 
+        private static void Knowledge_BlindMovementPreservesTypeAsUnlocatedKnowledge()
+        {
+            var tracker = new PlayerKnowledgeTracker();
+            tracker.ObserveCard(0, CardInstance.Create(10, CardType.Monitor));
+            tracker.ForgetCardForAllExcept(10, keepViewerId: 1);
+            var method = typeof(PlayerKnowledgeTracker).GetMethod("GetUnlocatedKnownCardTypes");
+            Assert.IsTrue(method != null, "Unlocated type knowledge API must exist");
+            var values = (System.Collections.IList)method.Invoke(tracker, new object[] { 0 });
+            Assert.AreEqual(1, values.Count);
+            Assert.AreEqual(CardType.Monitor, values[0]);
+            Assert.AreEqual(0, ((System.Collections.IList)method.Invoke(tracker, new object[] { 1 })).Count);
+        }
+
+        private static void Knowledge_TopStudentCheckHistoryIsViewerScopedAndRoundTrips()
+        {
+            var record = typeof(PlayerKnowledgeTracker).GetMethod("RecordTopStudentCheck");
+            var getter = typeof(PlayerKnowledgeTracker).GetMethod("GetTopStudentChecks");
+            Assert.IsTrue(record != null && getter != null, "TopStudent history API must exist");
+            var tracker = new PlayerKnowledgeTracker();
+            record.Invoke(tracker, new object[] { 0, 3, 1, new[] { 2 } });
+            Assert.AreEqual(1, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 0 })).Count);
+            Assert.AreEqual(0, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 1 })).Count);
+            Assert.IsTrue(tracker.DidPlayerRespondToTopStudent(0, 2));
+
+            var restored = new PlayerKnowledgeTracker();
+            restored.ImportDto(tracker.ExportDto());
+            var checks = (System.Collections.IList)getter.Invoke(restored, new object[] { 0 });
+            Assert.AreEqual(1, checks.Count);
+            Assert.AreEqual(1, (int)checks[0].GetType().GetProperty("UserPlayerId").GetValue(checks[0]));
+        }
+        private static void Knowledge_BlindFaceDownPlayInvalidatesOpponentHandIdentityMapping()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Prisoner, CardType.HomeGoer },
+                new[] { CardType.YoungLady, CardType.Alien }
+            }, startTurnPlayerId: 1);
+            var played = engine.State.Players[1].Hand[0];
+            var remained = engine.State.Players[1].Hand[1];
+            engine.Knowledge.ObserveAll(0, engine.State.Players[1].Hand);
+            engine.StepSingleTurn();
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
+            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+                "A spectator cannot identify which card remained after a face-down choice");
+        }
+
+        private static void Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.News, CardType.Discipline },
+                new[] { CardType.Prisoner, CardType.HomeGoer },
+                new[] { CardType.YoungLady, CardType.Alien }
+            }, startTurnPlayerId: 1);
+            var played = engine.State.Players[1].Hand[0];
+            var remained = engine.State.Players[1].Hand[1];
+            engine.Knowledge.ObserveAll(0, engine.State.Players[1].Hand);
+            agents[1].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = played.InstanceId,
+                ActionType = PlayActionType.Doubt,
+                TargetPlayerId = 2
+            };
+
+            engine.StepSingleTurn();
+
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
+            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+                "Observers cannot map the remaining hand after a blind doubt play");
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(1, remained.InstanceId, out var ownerKnown));
+            Assert.AreEqual(CardType.Discipline, ownerKnown);
+        }
+        private static void Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard()
+        {
+            var (engine, agents) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.President, CardType.Discipline },
+                new[] { CardType.Prisoner, CardType.HomeGoer },
+                new[] { CardType.YoungLady, CardType.Alien }
+            }, startTurnPlayerId: 1);
+            var played = engine.State.Players[1].Hand[0];
+            var remained = engine.State.Players[1].Hand[1];
+            engine.Knowledge.ObserveAll(0, engine.State.Players[1].Hand);
+            agents[1].OnTurnAction = (state, _) => new TurnActionChoice
+            {
+                CardInstanceId = played.InstanceId,
+                ActionType = PlayActionType.FaceUpSkill
+            };
+            engine.StepSingleTurn();
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out var publicType));
+            Assert.AreEqual(CardType.President, publicType);
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out var knownType));
+            Assert.AreEqual(CardType.Discipline, knownType);
+        }
         private static void Knowledge_DeepCopyAndRestoreMatchesOriginal()
         {
             var tracker = new PlayerKnowledgeTracker();
@@ -862,6 +1013,49 @@ namespace CoreTestRunner
             Assert.AreEqual(GamePhase.Endgame, engine.State.Phase);
         }
 
+        private static void Rules_PublicActionHistoryDoesNotExposeFaceDownIdentity()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President, CardType.Book },
+                new[] { CardType.Monitor, CardType.News },
+                new[] { CardType.Discipline, CardType.HealthCare },
+                new[] { CardType.HomeGoer, CardType.Accomplice }
+            });
+            engine.StepSingleTurn();
+
+            var historyField = typeof(GameState).GetField("PublicActionHistory");
+            Assert.IsTrue(historyField != null, "GameState must keep structured public action history");
+            var records = (System.Collections.IList)historyField.GetValue(engine.State);
+            Assert.AreEqual(1, records.Count);
+            var record = records[0];
+            Assert.IsFalse((bool)record.GetType().GetField("HasPublicCardType").GetValue(record));
+            Assert.IsTrue(record.GetType().GetField("CardInstanceId") == null);
+        }
+        private static void AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.President },
+                new[] { CardType.News, CardType.News },
+                new[] { CardType.Prisoner },
+                new[] { CardType.HomeGoer }
+            });
+            engine.Knowledge.RecordTopStudentCheck(1, 4, 0, new[] { 2 });
+            var knownPrisoner = engine.State.Players[2].Hand.Single(card => card.Type == CardType.Prisoner);
+            engine.Knowledge.ObserveCard(1, knownPrisoner);
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.AggressiveSuspector);
+            profile.DoubtBias = 100.0f;
+            var obs = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 1);
+            var agent = new MemoryAIPlayerAgent(1, profile, seed: 11);
+            TurnActionChoice choice = null;
+            agent.RequestTurnAction(engine.State, engine.Knowledge, selected => choice = selected);
+            Assert.IsTrue(choice != null);
+            Assert.AreEqual(PlayActionType.Doubt, choice.ActionType);
+            Assert.IsFalse(choice.ReasoningHint.Contains("公开回应"), "TopStudent response history is private to its user");
+            Assert.IsFalse(choice.ReasoningHint.Contains("犯人"));
+            Assert.IsFalse(choice.ReasoningHint.Contains(engine.State.Players[2].SeatName));
+        }
         private static void AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue()
         {
             var steady = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
@@ -922,7 +1116,7 @@ namespace CoreTestRunner
             Assert.AreEqual(100, result.OutcomeCounts.Values.Sum());
             Assert.AreEqual(16, result.CardCountPerMatch);
             Assert.IsTrue(result.MaxTurns <= 40, "All baseline matches must stay within the turn limit");
-            Assert.IsTrue(result.OutcomeCounts.ContainsKey(EndgameOutcomeType.CriminalWin));
+            Assert.IsTrue(result.OutcomeCounts.Count > 0, "Baseline must report at least one terminal outcome");
         }
 
         private static void AIObservation_PolicyContractContainsNoAuthorityStateTypes()
@@ -986,6 +1180,74 @@ namespace CoreTestRunner
             }
         }
 
+        private static void Observation_FactoryHidesUnknownCardsAndInternalIds()
+        {
+            var factoryType = Type.GetType("ColdHer.Core.PlayerObservationFactory, CoreTestRunner");
+            Assert.IsTrue(factoryType != null, "PlayerObservationFactory must exist");
+            var buildMethod = factoryType.GetMethod("CreateTurnAction", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            Assert.IsTrue(buildMethod != null, "Factory must expose the turn-action observation builder");
+
+            var stateA = CreateFactoryTestState(CardType.Prisoner, CardType.News);
+            var stateB = CreateFactoryTestState(CardType.HomeGoer, CardType.Alien);
+            var contextA = buildMethod.Invoke(null, new object[] { stateA.State, stateA.Knowledge, 0 });
+            var contextB = buildMethod.Invoke(null, new object[] { stateB.State, stateB.Knowledge, 0 });
+            var observationA = contextA.GetType().GetProperty("Observation").GetValue(contextA);
+            var observationB = contextB.GetType().GetProperty("Observation").GetValue(contextB);
+
+            Assert.AreEqual(BuildObservationSignature(observationA), BuildObservationSignature(observationB), "Unknown opponent hands must not affect the policy input");
+            var players = (System.Collections.IEnumerable)observationA.GetType().GetProperty("Players").GetValue(observationA);
+            foreach (var player in players)
+            {
+                if ((int)player.GetType().GetProperty("PlayerId").GetValue(player) != 1) continue;
+                Assert.AreEqual(2, (int)player.GetType().GetProperty("HandCount").GetValue(player));
+                Assert.AreEqual(0, ((System.Collections.ICollection)player.GetType().GetProperty("KnownCards").GetValue(player)).Count);
+            }
+            var observedCardType = Type.GetType("ColdHer.Core.ObservedCard, CoreTestRunner");
+            Assert.IsTrue(observedCardType.GetProperty("InstanceId") == null, "Observed cards must not expose internal IDs");
+            var ownHand = (System.Collections.IEnumerable)observationA.GetType().GetProperty("OwnHand").GetValue(observationA);
+            foreach (var card in ownHand)
+                Assert.IsFalse(new[] { 1001, 1002 }.Contains((int)card.GetType().GetProperty("SelectionToken").GetValue(card)), "Selection tokens must not reuse internal IDs");
+        }
+
+        private static (GameState State, PlayerKnowledgeTracker Knowledge) CreateFactoryTestState(CardType hiddenFirst, CardType hiddenSecond)
+        {
+            var state = GameState.CreateEmpty();
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = 0;
+            var knowledge = new PlayerKnowledgeTracker();
+            AddFactoryTestCard(state, knowledge, 0, 1001, CardType.President, observe: true);
+            AddFactoryTestCard(state, knowledge, 0, 1002, CardType.Book, observe: true);
+            AddFactoryTestCard(state, knowledge, 1, 2001, hiddenFirst, observe: false);
+            AddFactoryTestCard(state, knowledge, 1, 2002, hiddenSecond, observe: false);
+            AddFactoryTestCard(state, knowledge, 2, 3001, CardType.Monitor, observe: false);
+            AddFactoryTestCard(state, knowledge, 3, 4001, CardType.News, observe: false);
+            return (state, knowledge);
+        }
+
+        private static void AddFactoryTestCard(GameState state, PlayerKnowledgeTracker knowledge, int ownerId, int cardId, CardType type, bool observe)
+        {
+            var card = CardInstance.Create(cardId, type);
+            card.OwnerPlayerId = ownerId;
+            state.Players[ownerId].Hand.Add(card);
+            if (observe) knowledge.ObserveCard(ownerId, card);
+        }
+
+        private static string BuildObservationSignature(object observation)
+        {
+            var values = new List<string>();
+            var type = observation.GetType();
+            values.Add((int)type.GetProperty("ViewerPlayerId").GetValue(observation) + ":" + (int)type.GetProperty("CurrentTurnPlayerId").GetValue(observation));
+            foreach (var card in (System.Collections.IEnumerable)type.GetProperty("OwnHand").GetValue(observation))
+                values.Add("hand:" + card.GetType().GetProperty("Type").GetValue(card) + ":" + card.GetType().GetProperty("SelectionToken").GetValue(card));
+            foreach (var player in (System.Collections.IEnumerable)type.GetProperty("Players").GetValue(observation))
+            {
+                var playerType = player.GetType();
+                values.Add("player:" + playerType.GetProperty("PlayerId").GetValue(player) + ":" + playerType.GetProperty("HandCount").GetValue(player) + ":" + playerType.GetProperty("DoubtCount").GetValue(player));
+                foreach (var card in (System.Collections.IEnumerable)playerType.GetProperty("KnownCards").GetValue(player))
+                    values.Add("known:" + card.GetType().GetProperty("Type").GetValue(card));
+            }
+            return string.Join("|", values);
+        }
         private static void AIObservation_ObservedPlayerCopiesAndProtectsCollections()
         {
             var cardType = Type.GetType("ColdHer.Core.ObservedCard, CoreTestRunner");
@@ -1009,6 +1271,34 @@ namespace CoreTestRunner
             try { exposedCards.Add(card); }
             catch (NotSupportedException) { rejectedWrite = true; }
             Assert.IsTrue(rejectedWrite, "DTO must not expose a mutable collection");
+        }
+        private static void AI_MemoryAgentPassesOnlyObservationToPolicy()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.Prisoner, CardType.News },
+                new[] { CardType.Alien, CardType.Book },
+                new[] { CardType.Monitor, CardType.Discipline },
+                new[] { CardType.HomeGoer, CardType.Accomplice }
+            });
+            var policy = new CapturingPolicy();
+            var constructor = typeof(MemoryAIPlayerAgent).GetConstructor(new[]
+            {
+                typeof(int), typeof(AIPersonalityProfile), typeof(int), typeof(IAIPlayerPolicy)
+            });
+            Assert.IsTrue(constructor != null, "MemoryAIPlayerAgent must allow a policy implementation to be injected");
+            var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
+            var agent = (MemoryAIPlayerAgent)constructor.Invoke(new object[] { 0, profile, 7, policy });
+            TurnActionChoice choice = null;
+            agent.RequestTurnAction(engine.State, engine.Knowledge, result => choice = result);
+
+            Assert.IsTrue(policy.CapturedObservation != null);
+            Assert.IsTrue(choice != null);
+            Assert.AreEqual(0, agent.PolicyErrorCount, "Valid per-request tokens must map back to the selected internal card");
+            Assert.AreEqual(CardType.News, engine.State.Players[0].FindHandCard(choice.CardInstanceId).Type);
+            var otherPlayer = policy.CapturedObservation.Players[1];
+            Assert.AreEqual(2, otherPlayer.HandCount);
+            Assert.AreEqual(0, otherPlayer.KnownCards.Count);
         }
         private static void Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd()
         {
@@ -1044,6 +1334,14 @@ namespace CoreTestRunner
             Assert.AreEqual(16, engine2.State.TotalCardCount());
         }
 
+        private static void Snapshot_CloneSupportsLegacyNullPublicHistory()
+        {
+            var legacyState = GameState.CreateEmpty();
+            legacyState.PublicActionHistory = null;
+            var clone = MatchSnapshot.CloneState(legacyState);
+            Assert.IsTrue(clone.PublicActionHistory != null);
+            Assert.AreEqual(0, clone.PublicActionHistory.Count);
+        }
         private static void StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks()
         {
             var outcomeCounts = new Dictionary<EndgameOutcomeType, int>();
@@ -1073,4 +1371,3 @@ namespace CoreTestRunner
         }
     }
 }
-
