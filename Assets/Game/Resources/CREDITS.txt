@@ -18,7 +18,7 @@
    - SchoolDesk_01 / SchoolChair_01 (旧校舍远角课桌椅)
    - medical_box (旧保健室医疗箱)
    - wine_bottles_01 (药剂玻璃瓶组)
-   - book_encyclopedia_set_01 (精装古籍堆)
+   - book_encyclopedia_set_01 / binder_notebook (精装百科全书卷组与做旧皮面档案活页夹)
    - brass_candleholders (古铜烛台)
    - fancy_picture_frame_01 (旧校舍墙面古画框)
    - lantern_chandelier_01 (复古高悬吊灯)

@@ -669,14 +669,17 @@ namespace ColdHer.Editor
 
             BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f, holdCardsOnStart);
 
-            // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 古籍堆 + 远角旧课桌椅） ---
-            PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
+            // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 满架复古精装古籍/百科全书/档案活页夹/药剂瓶 + 远角旧课桌椅） ---
+            var bookshelfBackLeft = PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
                 targetHeight: 2.15f, bottomY: FloorY, centerXZ: new Vector2(-2.00f, 2.20f), yawDeg: 180f,
                 tint: new Color(0.74f, 0.66f, 0.58f, 1f), smoothness: 0.20f);
 
-            PlaceModelByHeight(propRoot.transform, "Bookshelf_SideLeft", "wooden_bookshelf_worn",
+            var bookshelfSideLeft = PlaceModelByHeight(propRoot.transform, "Bookshelf_SideLeft", "wooden_bookshelf_worn",
                 targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(-2.62f, 0.55f), yawDeg: 90f,
                 tint: new Color(0.72f, 0.64f, 0.56f, 1f), smoothness: 0.20f);
+
+            PopulateBookshelfShelves(propRoot.transform, bookshelfBackLeft, "Bookshelf_BackLeft_Books", yawDeg: 180f, seed: 202611, isBackShelf: true);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfSideLeft, "Bookshelf_SideLeft_Books", yawDeg: 90f,  seed: 202689, isBackShelf: false);
 
             // 书架与地板上的精装古籍堆
             PlaceModelByHeight(propRoot.transform, "Encyclopedia_FloorLeft", "book_encyclopedia_set_01",
@@ -907,6 +910,653 @@ namespace ColdHer.Editor
             cork.transform.localPosition = new Vector3(0f, height + corkH * 0.35f, 0f);
             cork.transform.localScale = new Vector3(radius * 1.38f, corkH * 0.5f, radius * 1.38f);
             cork.GetComponent<MeshRenderer>().sharedMaterial = corkMat;
+        }
+
+        #endregion
+
+        #region 4b. 书架精装古籍与档案填充（6 层实测层板 + 圆弧书脊硬壳书 + CC0 百科全书与皮面活页夹）
+
+        // 依据 wooden_bookshelf_worn_1k.fbx 实测向上层板三角面高度比与每层净空比（共 6 层开放书格 + 顶板）
+        private static readonly float[] BookshelfPlankTopRatios = { 0.0520f, 0.1900f, 0.3250f, 0.4650f, 0.6190f, 0.8060f };
+        private static readonly float[] BookshelfBayClearRatios = { 0.1160f, 0.1130f, 0.1180f, 0.1310f, 0.1650f, 0.1700f };
+
+        private static readonly string[] AntiqueBookCoverFiles =
+        {
+            "book_cover_burgundy.jpg",
+            "book_cover_emerald.jpg",
+            "book_cover_navy.jpg",
+            "book_cover_walnut.jpg",
+            "book_cover_ochre.jpg",
+            "book_cover_plum.jpg",
+            "book_cover_parchment.jpg",
+        };
+
+        private static void PopulateBookshelfShelves(
+            Transform parent,
+            GameObject bookshelf,
+            string groupName,
+            float yawDeg,
+            int seed,
+            bool isBackShelf)
+        {
+            if (bookshelf == null || !TryComputeBounds(bookshelf, out Bounds b))
+            {
+                return;
+            }
+
+            Mesh bookMesh = GetOrBuildAntiqueBookMesh();
+            LoadAntiqueBookMaterials(out Material[] coverMats, out Material pageMat);
+            if (bookMesh == null || coverMats == null || coverMats.Length == 0 || pageMat == null)
+            {
+                return;
+            }
+
+            GameObject shelfAnchor = new GameObject(groupName);
+            shelfAnchor.transform.SetParent(parent, false);
+            shelfAnchor.transform.position = new Vector3(b.center.x, b.min.y, b.center.z);
+            shelfAnchor.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            Vector3 fwd = shelfAnchor.transform.forward;
+            Vector3 right = shelfAnchor.transform.right;
+            float shelfW = Mathf.Abs(right.x) * b.size.x + Mathf.Abs(right.z) * b.size.z;
+            float shelfD = Mathf.Abs(fwd.x) * b.size.x + Mathf.Abs(fwd.z) * b.size.z;
+            float shelfH = b.size.y;
+
+            // 书架内部木框净宽（外框总宽的 83.5%），确保书本两侧与立柱留出 3cm+ 净空零穿模
+            float usableHalfW = shelfW * 0.5f * 0.835f;
+            // 书脊朝前（+Z）靠近层板前缘 4.5~7.5cm 处，既不悬空又能充分承接台灯暖光与冷月光
+            float frontSpineMaxZ = shelfD * 0.5f - 0.045f;
+
+            var rng = new System.Random(seed);
+
+            for (int bay = 0; bay < BookshelfPlankTopRatios.Length; bay++)
+            {
+                float plankY = shelfH * BookshelfPlankTopRatios[bay];
+                float clearH = shelfH * BookshelfBayClearRatios[bay];
+                float maxBookH = Mathf.Clamp(clearH - 0.028f, 0.145f, 0.305f);
+                float minBookH = Mathf.Max(0.135f, maxBookH * 0.72f);
+
+                GameObject bayGroup = new GameObject($"Bay_{bay + 1}");
+                bayGroup.transform.SetParent(shelfAnchor.transform, false);
+
+                // 高可见度中上层（Bay 4）嵌入一套真实的 Poly Haven CC0 烫金百科全书卷组，提升近景质感
+                float encMinX = float.MaxValue;
+                float encMaxX = float.MinValue;
+                if (bay == 4)
+                {
+                    float encLocalCenterX = isBackShelf ? 0.25f : -0.24f;
+                    float encLocalZ = frontSpineMaxZ - 0.088f;
+                    Vector3 encWorld = shelfAnchor.transform.TransformPoint(new Vector3(encLocalCenterX, plankY, encLocalZ));
+                    var encGo = PlaceModelByHeight(bayGroup.transform, "Hero_EncyclopediaSet", "book_encyclopedia_set_01",
+                        targetHeight: Mathf.Min(0.245f, maxBookH),
+                        bottomY: encWorld.y,
+                        centerXZ: new Vector2(encWorld.x, encWorld.z),
+                        yawDeg: yawDeg,
+                        tint: new Color(0.92f, 0.86f, 0.78f, 1f), smoothness: 0.24f);
+                    if (encGo != null && TryComputeBounds(encGo, out Bounds encB))
+                    {
+                        ProjectWorldBoundsOntoLocalX(shelfAnchor.transform, encB, out encMinX, out encMaxX);
+                        encMinX -= 0.014f;
+                        encMaxX += 0.014f;
+                    }
+                }
+
+                // 决定本层是否安排一处水平叠书堆 / 档案活页夹 / 发光小药瓶的特色区段
+                bool hasHorizontalStack = (bay == 0 || bay == 2 || bay == 3 || bay == 5);
+                float stackZoneCenterX = hasHorizontalStack
+                    ? (isBackShelf
+                        ? (bay % 2 == 0 ? -0.34f : 0.34f)
+                        : (bay % 2 == 0 ? 0.32f : -0.32f))
+                    : 99f;
+                float stackZoneHalfW = 0.145f;
+
+                if (hasHorizontalStack && !(stackZoneCenterX + stackZoneHalfW > encMinX && stackZoneCenterX - stackZoneHalfW < encMaxX))
+                {
+                    int stackCount = (bay >= 3) ? rng.Next(3, 5) : rng.Next(2, 4);
+                    float stackTopY = SpawnHorizontalBookStack(
+                        bayGroup.transform, bookMesh, coverMats, pageMat,
+                        stackZoneCenterX, plankY, frontSpineMaxZ,
+                        maxStackH: maxBookH * 0.78f,
+                        bookLength: Mathf.Min(0.235f, maxBookH * 0.94f),
+                        bookDepth: 0.165f,
+                        count: stackCount, rng: rng);
+
+                    // 在眼高可见层（Bay 3）的平叠古籍顶上点缀一组迷你药剂标本瓶，呼应秘密药剂角主题
+                    if (bay == 3)
+                    {
+                        Vector3 vialWorld = shelfAnchor.transform.TransformPoint(new Vector3(stackZoneCenterX, stackTopY, frontSpineMaxZ - 0.085f));
+                        BuildGlowingApothecaryVials(bayGroup.transform, $"ShelfVials_Bay{bay + 1}", vialWorld, scale: 0.62f);
+                    }
+                    else if (bay == 2 || bay == 5)
+                    {
+                        // 中层与顶层平叠古籍顶面放置做旧皮面档案活页夹，零穿模且层次丰富
+                        Vector3 binderWorld = shelfAnchor.transform.TransformPoint(new Vector3(stackZoneCenterX, stackTopY + 0.001f, frontSpineMaxZ - 0.095f));
+                        PlaceModelByMaxExtent(bayGroup.transform, $"ShelfBinder_Bay{bay + 1}", "binder_notebook",
+                            targetMaxExtent: 0.22f, bottomY: binderWorld.y,
+                            centerXZ: new Vector2(binderWorld.x, binderWorld.z),
+                            eulerDeg: new Vector3(0f, yawDeg + (isBackShelf ? 14f : -18f), 0f),
+                            tint: new Color(0.86f, 0.78f, 0.70f, 1f), smoothness: 0.22f);
+                    }
+                }
+                else
+                {
+                    hasHorizontalStack = false;
+                }
+
+                // 沿层板从左到右排布竖放精装古籍丛书（含丛书同色群组、自然错落进深、偶发留白与斜靠书本）
+                float cursorX = -usableHalfW + 0.012f;
+                int seriesRemaining = 0;
+                int seriesMatIdx = 0;
+                float seriesHeight = minBookH;
+                int bookSerial = 0;
+
+                while (cursorX < usableHalfW - 0.036f)
+                {
+                    // 跳过已被英雄百科全书占据的区段
+                    if (encMinX < encMaxX && cursorX + 0.040f > encMinX && cursorX < encMaxX)
+                    {
+                        cursorX = encMaxX + 0.012f;
+                        seriesRemaining = 0;
+                        continue;
+                    }
+
+                    // 跳过已被水平叠书堆占据的区段
+                    if (hasHorizontalStack && cursorX + 0.040f > (stackZoneCenterX - stackZoneHalfW) && cursorX < (stackZoneCenterX + stackZoneHalfW))
+                    {
+                        cursorX = stackZoneCenterX + stackZoneHalfW + 0.016f;
+                        seriesRemaining = 0;
+                        continue;
+                    }
+
+                    // 偶发小幅留白，并在留白前沿放一本 12°~17° 自然斜靠的书
+                    if (bookSerial > 2 && seriesRemaining == 0 && rng.NextDouble() < 0.085)
+                    {
+                        float leanW = RangeF(rng, 0.028f, 0.040f);
+                        float leanH = RangeF(rng, minBookH, maxBookH * 0.92f);
+                        float leanD = RangeF(rng, 0.155f, 0.188f);
+                        float leanDeg = RangeF(rng, 12f, 17f);
+                        float leanRad = leanDeg * Mathf.Deg2Rad;
+                        float leanFootprint = leanW * Mathf.Cos(leanRad) + leanH * Mathf.Sin(leanRad);
+
+                        float nextObstacleX = usableHalfW;
+                        if (encMinX < encMaxX && encMinX > cursorX) nextObstacleX = Mathf.Min(nextObstacleX, encMinX);
+                        if (hasHorizontalStack && (stackZoneCenterX - stackZoneHalfW) > cursorX) nextObstacleX = Mathf.Min(nextObstacleX, stackZoneCenterX - stackZoneHalfW);
+
+                        if (cursorX + leanFootprint + 0.035f < nextObstacleX)
+                        {
+                            int matIdx = rng.Next(coverMats.Length);
+                            SpawnLeaningBook(
+                                bayGroup.transform, $"Book_Lean_{++bookSerial}", bookMesh,
+                                coverMats[matIdx], pageMat,
+                                cursorX, plankY, frontSpineMaxZ - RangeF(rng, 0.005f, 0.025f),
+                                leanW, leanH, leanD, leanDeg);
+                            cursorX += leanFootprint + RangeF(rng, 0.045f, 0.095f);
+                            continue;
+                        }
+                    }
+
+                    // 决定本本属于同色多卷丛书还是单本藏书
+                    int coverIdx;
+                    float bh;
+                    float bw;
+                    float bd;
+                    if (seriesRemaining > 0)
+                    {
+                        coverIdx = seriesMatIdx;
+                        bh = Mathf.Clamp(seriesHeight + RangeF(rng, -0.005f, 0.005f), minBookH, maxBookH);
+                        bw = RangeF(rng, 0.028f, 0.038f);
+                        bd = RangeF(rng, 0.165f, 0.185f);
+                        seriesRemaining--;
+                    }
+                    else if (rng.NextDouble() < 0.34)
+                    {
+                        seriesMatIdx = rng.Next(coverMats.Length);
+                        seriesHeight = RangeF(rng, minBookH + 0.01f, maxBookH);
+                        seriesRemaining = rng.Next(2, 6);
+                        coverIdx = seriesMatIdx;
+                        bh = seriesHeight;
+                        bw = RangeF(rng, 0.028f, 0.038f);
+                        bd = RangeF(rng, 0.165f, 0.185f);
+                    }
+                    else
+                    {
+                        coverIdx = rng.Next(coverMats.Length);
+                        bh = RangeF(rng, minBookH, maxBookH);
+                        bw = RangeF(rng, 0.024f, 0.046f);
+                        bd = RangeF(rng, 0.150f, 0.195f);
+                    }
+
+                    if (cursorX + bw > usableHalfW) break;
+                    if (encMinX < encMaxX && cursorX + bw > encMinX && cursorX < encMaxX)
+                    {
+                        cursorX = encMaxX + 0.012f;
+                        seriesRemaining = 0;
+                        continue;
+                    }
+                    if (hasHorizontalStack && cursorX + bw > (stackZoneCenterX - stackZoneHalfW) && cursorX < (stackZoneCenterX + stackZoneHalfW))
+                    {
+                        cursorX = stackZoneCenterX + stackZoneHalfW + 0.016f;
+                        seriesRemaining = 0;
+                        continue;
+                    }
+
+                    float depthJitter = RangeF(rng, 0.000f, 0.028f);
+                    float spineZ = frontSpineMaxZ - depthJitter;
+                    SpawnUprightBook(
+                        bayGroup.transform, $"Book_{++bookSerial}", bookMesh,
+                        coverMats[coverIdx], pageMat,
+                        localCenterX: cursorX + bw * 0.5f,
+                        localBottomY: plankY,
+                        localSpineFrontZ: spineZ,
+                        thickness: bw, height: bh, depth: bd,
+                        yawJitterDeg: RangeF(rng, -2.2f, 2.2f));
+
+                    cursorX += bw + RangeF(rng, 0.0015f, 0.0055f);
+                }
+            }
+
+            // 书架顶板点缀少量水平叠书与档案活页夹，让高处剪影同样丰富自然
+            GameObject roofGroup = new GameObject("TopRoof_Books");
+            roofGroup.transform.SetParent(shelfAnchor.transform, false);
+            float roofY = shelfH;
+            float roofStackX = isBackShelf ? -0.34f : 0.28f;
+            float roofStackTopY = SpawnHorizontalBookStack(
+                roofGroup.transform, bookMesh, coverMats, pageMat,
+                roofStackX, roofY, frontSpineMaxZ - 0.02f,
+                maxStackH: 0.22f, bookLength: 0.25f, bookDepth: 0.18f,
+                count: 4, rng: rng);
+
+            Vector3 roofBinderWorld = shelfAnchor.transform.TransformPoint(new Vector3(isBackShelf ? 0.26f : -0.26f, roofY, frontSpineMaxZ - 0.11f));
+            PlaceModelByMaxExtent(roofGroup.transform, "TopRoof_Binder", "binder_notebook",
+                targetMaxExtent: 0.25f, bottomY: roofBinderWorld.y,
+                centerXZ: new Vector2(roofBinderWorld.x, roofBinderWorld.z),
+                eulerDeg: new Vector3(0f, yawDeg + (isBackShelf ? -18f : 16f), 0f),
+                tint: new Color(0.86f, 0.78f, 0.70f, 1f), smoothness: 0.22f);
+
+            if (isBackShelf)
+            {
+                Vector3 roofVialWorld = shelfAnchor.transform.TransformPoint(new Vector3(roofStackX, roofStackTopY, frontSpineMaxZ - 0.10f));
+                BuildGlowingApothecaryVials(roofGroup.transform, "TopRoof_SpecimenVials", roofVialWorld, scale: 0.75f);
+            }
+        }
+
+        private static void SpawnUprightBook(
+            Transform parent,
+            string name,
+            Mesh mesh,
+            Material coverMat,
+            Material pageMat,
+            float localCenterX,
+            float localBottomY,
+            float localSpineFrontZ,
+            float thickness,
+            float height,
+            float depth,
+            float yawJitterDeg)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(localCenterX, localBottomY, localSpineFrontZ - depth * 0.5f);
+            go.transform.localRotation = Quaternion.Euler(0f, yawJitterDeg, 0f);
+            go.transform.localScale = new Vector3(thickness, height, depth);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = new[] { coverMat, pageMat };
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+        }
+
+        private static void SpawnLeaningBook(
+            Transform parent,
+            string name,
+            Mesh mesh,
+            Material coverMat,
+            Material pageMat,
+            float leftEdgeX,
+            float localBottomY,
+            float localSpineFrontZ,
+            float thickness,
+            float height,
+            float depth,
+            float leanDeg)
+        {
+            // 绕 +Z 旋转 +leanDeg 使书顶向左倾斜靠向左侧竖书，书底外角恰好贴合层板 localBottomY
+            float rad = leanDeg * Mathf.Deg2Rad;
+            float pivotX = leftEdgeX + height * Mathf.Sin(rad) + thickness * 0.5f * Mathf.Cos(rad);
+            float pivotY = localBottomY + thickness * 0.5f * Mathf.Sin(rad);
+
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(pivotX, pivotY, localSpineFrontZ - depth * 0.5f);
+            go.transform.localRotation = Quaternion.Euler(0f, 0f, leanDeg);
+            go.transform.localScale = new Vector3(thickness, height, depth);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = new[] { coverMat, pageMat };
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+        }
+
+        private static float SpawnHorizontalBookStack(
+            Transform parent,
+            Mesh mesh,
+            Material[] coverMats,
+            Material pageMat,
+            float centerX,
+            float startY,
+            float frontSpineMaxZ,
+            float maxStackH,
+            float bookLength,
+            float bookDepth,
+            int count,
+            System.Random rng)
+        {
+            float curY = startY;
+            for (int i = 0; i < count; i++)
+            {
+                float thickness = RangeF(rng, 0.028f, 0.042f);
+                if (curY + thickness > startY + maxStackH) break;
+
+                float shrink = 1.0f - i * 0.06f;
+                float len = bookLength * shrink * RangeF(rng, 0.94f, 1.02f);
+                float dep = bookDepth * shrink * RangeF(rng, 0.95f, 1.03f);
+                float yawJitter = RangeF(rng, -7f, 7f);
+
+                // 绕 +Z 旋转 +90°：原 X(厚度) 变为竖向 Y，原 Y∈[0,len] 变为 -X∈[-len,0]，+Z(烫金书脊) 依然朝向镜头！
+                GameObject go = new GameObject($"Book_FlatStack_{i + 1}");
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = new Vector3(
+                    centerX + len * 0.5f + RangeF(rng, -0.008f, 0.008f),
+                    curY + thickness * 0.5f,
+                    frontSpineMaxZ - dep * 0.5f - RangeF(rng, 0.008f, 0.026f));
+                go.transform.localRotation = Quaternion.Euler(0f, yawJitter, 90f);
+                go.transform.localScale = new Vector3(thickness, len, dep);
+
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterials = new[] { coverMats[rng.Next(coverMats.Length)], pageMat };
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+
+                curY += thickness + 0.001f;
+            }
+            return curY;
+        }
+
+        private static void ProjectWorldBoundsOntoLocalX(Transform anchor, Bounds worldBounds, out float minLocalX, out float maxLocalX)
+        {
+            minLocalX = float.MaxValue;
+            maxLocalX = float.MinValue;
+            Vector3 c = worldBounds.center;
+            Vector3 e = worldBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = c + new Vector3(e.x * sx, e.y * sy, e.z * sz);
+                float lx = anchor.InverseTransformPoint(corner).x;
+                if (lx < minLocalX) minLocalX = lx;
+                if (lx > maxLocalX) maxLocalX = lx;
+            }
+        }
+
+        private static float RangeF(System.Random rng, float min, float max)
+        {
+            return min + (float)rng.NextDouble() * (max - min);
+        }
+
+        private static void LoadAntiqueBookMaterials(out Material[] coverMats, out Material pageMat)
+        {
+            string booksTexDir = TexturesDir + "/RoomFx/Books";
+            string normalPath = booksTexDir + "/book_cover_normal.png";
+            EnsureNormalMapImporter(normalPath);
+
+            coverMats = new Material[AntiqueBookCoverFiles.Length];
+            for (int i = 0; i < AntiqueBookCoverFiles.Length; i++)
+            {
+                string file = AntiqueBookCoverFiles[i];
+                string diffPath = $"{booksTexDir}/{file}";
+                string tag = Path.GetFileNameWithoutExtension(file);
+                if (AssetDatabase.LoadAssetAtPath<Texture2D>(diffPath) == null && File.Exists(diffPath))
+                {
+                    AssetDatabase.ImportAsset(diffPath);
+                }
+
+                coverMats[i] = CreatePbrMaterial(
+                    $"{RoomMaterialsDir}/{tag}.mat",
+                    diffPath,
+                    normalPath,
+                    tint: new Color(0.95f, 0.93f, 0.90f, 1f),
+                    smoothness: 0.26f,
+                    metallic: 0.10f);
+            }
+
+            // 书页内芯直接复用 Poly Haven 真实做旧书页 PBR 贴图
+            string paperDiff = ModelsDir + "/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_1k.png";
+            string paperNor = ModelsDir + "/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_1k.png";
+            pageMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/AntiqueBook_Pages.mat",
+                paperDiff,
+                paperNor,
+                tint: new Color(0.88f, 0.82f, 0.68f, 1f),
+                smoothness: 0.08f,
+                metallic: 0.0f);
+        }
+
+        private static void EnsureNormalMapImporter(string assetPath)
+        {
+            if (!File.Exists(assetPath)) return;
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null)
+            {
+                AssetDatabase.ImportAsset(assetPath);
+                importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            }
+            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.SaveAndReimport();
+            }
+        }
+
+        /// <summary>
+        /// 构建并持久化低面数雕刻精装硬壳书网格（约 72 三角面，双子网格：0=圆弧烫金书脊与硬壳封皮，1=内凹做旧米黄书页芯）。
+        /// 局部坐标系：X∈[-0.5,0.5] 书厚、Y∈[0,1] 书高（书底贴地 Y=0）、Z∈[-0.5,0.5]（+Z 为圆弧烫金书脊）。
+        /// </summary>
+        private static Mesh GetOrBuildAntiqueBookMesh()
+        {
+            string meshPath = RoomMaterialsDir + "/AntiqueBookMesh.asset";
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            bool isNew = mesh == null;
+            if (isNew)
+            {
+                mesh = new Mesh { name = "AntiqueBookMesh" };
+            }
+            else
+            {
+                mesh.Clear();
+            }
+
+            var verts = new List<Vector3>(120);
+            var uvs = new List<Vector2>(120);
+            var coverTris = new List<int>(180);
+            var pageTris = new List<int>(48);
+
+            const float boardInX = 0.37f;   // 书页内缩半宽（两侧各留 0.13 硬壳封皮出檐）
+            const float spineBaseZ = 0.44f; // 书脊两侧铰链 Z
+            const float spineArcZ = 0.06f;  // 书脊向外拱起弧度（顶点 Z = +0.50）
+            const float spineMaxU = 0.35f;
+
+            // 1. 四段圆弧书脊（+Z 朝外，U ∈ [0, 0.35] 从左到右贴合烫金书脊贴图）
+            const int segs = 4;
+            for (int i = 0; i < segs; i++)
+            {
+                float t0 = i / (float)segs;
+                float t1 = (i + 1) / (float)segs;
+                float x0 = Mathf.Lerp(0.5f, -0.5f, t0);
+                float x1 = Mathf.Lerp(0.5f, -0.5f, t1);
+                float z0 = spineBaseZ + spineArcZ * Mathf.Sin(Mathf.PI * t0);
+                float z1 = spineBaseZ + spineArcZ * Mathf.Sin(Mathf.PI * t1);
+                float u0 = Mathf.Lerp(0.0f, spineMaxU, t0);
+                float u1 = Mathf.Lerp(0.0f, spineMaxU, t1);
+
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(x0, 0f, z0), new Vector3(x0, 1f, z0),
+                    new Vector3(x1, 1f, z1), new Vector3(x1, 0f, z1),
+                    new Vector2(u0, 0f), new Vector2(u0, 1f),
+                    new Vector2(u1, 1f), new Vector2(u1, 0f),
+                    Vector3.forward);
+
+                // 书脊顶部与底部弧面封口
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(x0, 1f, spineBaseZ), new Vector3(x0, 1f, z0),
+                    new Vector3(x1, 1f, z1), new Vector3(x1, 1f, spineBaseZ),
+                    new Vector2(u0, 0.96f), new Vector2(u0, 1f),
+                    new Vector2(u1, 1f), new Vector2(u1, 0.96f),
+                    Vector3.up);
+
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(x0, 0f, spineBaseZ), new Vector3(x0, 0f, z0),
+                    new Vector3(x1, 0f, z1), new Vector3(x1, 0f, spineBaseZ),
+                    new Vector2(u0, 0.04f), new Vector2(u0, 0f),
+                    new Vector2(u1, 0f), new Vector2(u1, 0.04f),
+                    Vector3.down);
+            }
+
+            // 2. 左右硬壳封皮大面（U ∈ [0.36, 0.99] 贴合压纹封面框）
+            AddOrientedQuad(verts, uvs, coverTris,
+                new Vector3(0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, -0.5f),
+                new Vector3(0.5f, 1f, spineBaseZ), new Vector3(0.5f, 0f, spineBaseZ),
+                new Vector2(0.99f, 0f), new Vector2(0.99f, 1f),
+                new Vector2(0.36f, 1f), new Vector2(0.36f, 0f),
+                Vector3.right);
+
+            AddOrientedQuad(verts, uvs, coverTris,
+                new Vector3(-0.5f, 0f, spineBaseZ), new Vector3(-0.5f, 1f, spineBaseZ),
+                new Vector3(-0.5f, 1f, -0.5f), new Vector3(-0.5f, 0f, -0.5f),
+                new Vector2(0.36f, 0f), new Vector2(0.36f, 1f),
+                new Vector2(0.99f, 1f), new Vector2(0.99f, 0f),
+                Vector3.left);
+
+            // 3. 左右硬壳封皮的顶边、底边、书口边（形成清晰硬壳出檐轮廓）
+            float[] sideSigns = { -1f, 1f };
+            for (int s = 0; s < sideSigns.Length; s++)
+            {
+                float sg = sideSigns[s];
+                float xOut = sg * 0.50f;
+                float xIn = sg * boardInX;
+                float xMin = Mathf.Min(xOut, xIn);
+                float xMax = Mathf.Max(xOut, xIn);
+
+                // 顶边 (+Y)
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(xMin, 1f, -0.5f), new Vector3(xMin, 1f, spineBaseZ),
+                    new Vector3(xMax, 1f, spineBaseZ), new Vector3(xMax, 1f, -0.5f),
+                    new Vector2(0.42f, 0.95f), new Vector2(0.42f, 0.99f),
+                    new Vector2(0.50f, 0.99f), new Vector2(0.50f, 0.95f),
+                    Vector3.up);
+
+                // 底边 (-Y)
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(xMin, 0f, -0.5f), new Vector3(xMin, 0f, spineBaseZ),
+                    new Vector3(xMax, 0f, spineBaseZ), new Vector3(xMax, 0f, -0.5f),
+                    new Vector2(0.42f, 0.01f), new Vector2(0.42f, 0.05f),
+                    new Vector2(0.50f, 0.05f), new Vector2(0.50f, 0.01f),
+                    Vector3.down);
+
+                // 书口外立边 (-Z)
+                AddOrientedQuad(verts, uvs, coverTris,
+                    new Vector3(xMin, 0f, -0.5f), new Vector3(xMin, 1f, -0.5f),
+                    new Vector3(xMax, 1f, -0.5f), new Vector3(xMax, 0f, -0.5f),
+                    new Vector2(0.92f, 0f), new Vector2(0.92f, 1f),
+                    new Vector2(0.98f, 1f), new Vector2(0.98f, 0f),
+                    Vector3.back);
+            }
+
+            // 4. 子网格 1：内凹做旧米黄书页芯（切口顶/底/书口三面 + 少量外露内檐）
+            const float pageYMin = 0.024f;
+            const float pageYMax = 0.976f;
+            const float pageZBack = -0.455f;
+            const float pageZFront = spineBaseZ;
+
+            // 书顶书页切口 (+Y)
+            AddOrientedQuad(verts, uvs, pageTris,
+                new Vector3(-boardInX, pageYMax, pageZBack), new Vector3(-boardInX, pageYMax, pageZFront),
+                new Vector3(boardInX, pageYMax, pageZFront), new Vector3(boardInX, pageYMax, pageZBack),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f),
+                Vector3.up);
+
+            // 书底书页切口 (-Y)
+            AddOrientedQuad(verts, uvs, pageTris,
+                new Vector3(-boardInX, pageYMin, pageZBack), new Vector3(-boardInX, pageYMin, pageZFront),
+                new Vector3(boardInX, pageYMin, pageZFront), new Vector3(boardInX, pageYMin, pageZBack),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f),
+                Vector3.down);
+
+            // 书口书页切口 (-Z)
+            AddOrientedQuad(verts, uvs, pageTris,
+                new Vector3(-boardInX, pageYMin, pageZBack), new Vector3(-boardInX, pageYMax, pageZBack),
+                new Vector3(boardInX, pageYMax, pageZBack), new Vector3(boardInX, pageYMin, pageZBack),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f),
+                Vector3.back);
+
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(coverTris, 0);
+            mesh.SetTriangles(pageTris, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            if (isNew)
+            {
+                AssetDatabase.CreateAsset(mesh, meshPath);
+            }
+            else
+            {
+                EditorUtility.SetDirty(mesh);
+            }
+            return mesh;
+        }
+
+        private static void AddOrientedQuad(
+            List<Vector3> verts,
+            List<Vector2> uvs,
+            List<int> tris,
+            Vector3 v0, Vector3 v1, Vector3 v2, Vector3 v3,
+            Vector2 uv0, Vector2 uv1, Vector2 uv2, Vector2 uv3,
+            Vector3 expectedOutwardNormal)
+        {
+            int idx = verts.Count;
+            verts.Add(v0);
+            verts.Add(v1);
+            verts.Add(v2);
+            verts.Add(v3);
+            uvs.Add(uv0);
+            uvs.Add(uv1);
+            uvs.Add(uv2);
+            uvs.Add(uv3);
+
+            Vector3 n = Vector3.Cross(v1 - v0, v2 - v0) + Vector3.Cross(v2 - v0, v3 - v0);
+            if (Vector3.Dot(n, expectedOutwardNormal) >= 0f)
+            {
+                tris.Add(idx + 0); tris.Add(idx + 1); tris.Add(idx + 2);
+                tris.Add(idx + 0); tris.Add(idx + 2); tris.Add(idx + 3);
+            }
+            else
+            {
+                tris.Add(idx + 0); tris.Add(idx + 2); tris.Add(idx + 1);
+                tris.Add(idx + 0); tris.Add(idx + 3); tris.Add(idx + 2);
+            }
         }
 
         #endregion
