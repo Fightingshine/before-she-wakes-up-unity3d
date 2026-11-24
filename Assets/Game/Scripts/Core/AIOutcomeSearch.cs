@@ -39,7 +39,7 @@ namespace ColdHer.Core
             public ObservedCard Card;
             public PlayActionType ActionType;
             public int TargetPlayerId;
-            public int Wins;
+            public int Reward;
             public int Samples;
             public object Choice;
         }
@@ -383,7 +383,7 @@ namespace ColdHer.Core
             long started = Stopwatch.GetTimestamp();
             try
             {
-                if (observation == null || choices == null || choices.Count == 0 || sampleCount <= 0
+                if (!AIStrategyRules.SupportsStandardSimulation(observation) || choices == null || choices.Count == 0 || sampleCount <= 0
                     || !TryCreateSkillReplayContext(observation, stage, prompt, zonePickKind,
                         topStudentUserId, out var context)) return null;
                 profile = profile ?? AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
@@ -404,13 +404,13 @@ namespace ColdHer.Core
                     {
                         var branch = ((ReplayChoice)score.Choice).Clone();
                         lock (DiagnosticsLock) _simulatedMatchCount++;
-                        bool won = Simulate(observation, replayWorld, null, profile, rulesSeed,
+                        int? reward = Simulate(observation, replayWorld, null, profile, rulesSeed,
                             branch, context.SkillActorPlayerId, context.SkillCardType, context.IsInfectionPick,
                             context.ReplayTargetPlayerId, context.ReplayTargetPrompt,
                             priorZoneChoice, priorZonePickKind);
-                        if (!branch.Applied) continue;
+                        if (!branch.Applied || !reward.HasValue) continue;
                         score.Samples++;
-                        if (won) score.Wins++;
+                        score.Reward += reward.Value;
                     }
                 }
 
@@ -418,7 +418,7 @@ namespace ColdHer.Core
                 foreach (var score in scores)
                 {
                     if (score.Samples == 0) continue;
-                    if (best == null || (double)score.Wins / score.Samples > (double)best.Wins / best.Samples)
+                    if (best == null || CompareReward(score, best) > 0)
                         best = score;
                 }
                 if (best == null) return null;
@@ -593,7 +593,7 @@ namespace ColdHer.Core
         private static ObservedTurnAction ChooseTurnActionCore(PlayerObservation observation,
             AIPersonalityProfile profile, int seed, int sampleCount)
         {
-            if (observation == null || observation.DecisionStage != AIDecisionStage.TurnAction
+            if (!AIStrategyRules.SupportsStandardSimulation(observation) || observation.DecisionStage != AIDecisionStage.TurnAction
                 || observation.ViewerPlayerId != observation.CurrentTurnPlayerId)
                 return null;
 
@@ -610,7 +610,7 @@ namespace ColdHer.Core
                 candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.FaceUpSkill, TargetPlayerId = -1 });
                 candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1 });
                 foreach (var player in observation.Players)
-                    if (player.PlayerId != observation.ViewerPlayerId)
+                    if (AIStrategyRules.DoubtEvidence(observation, player) > 0)
                         candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Doubt, TargetPlayerId = player.PlayerId });
             }
 
@@ -626,23 +626,28 @@ namespace ColdHer.Core
                     var action = new ObservedTurnAction(candidate.Card.SelectionToken, candidate.ActionType,
                         candidate.TargetPlayerId, string.Empty, string.Empty);
                     lock (DiagnosticsLock) _simulatedMatchCount++;
-                    if (Simulate(observation, world, action, profile, rulesSeed)) candidate.Wins++;
+                    int? reward = Simulate(observation, world, action, profile, rulesSeed);
+                    if (!reward.HasValue) continue;
+                    candidate.Samples++;
+                    candidate.Reward += reward.Value;
                 }
             }
 
             CandidateScore best = null;
             foreach (var candidate in candidates)
             {
-                if (best == null || candidate.Wins > best.Wins
-                    || candidate.Wins == best.Wins && CompareTieBreak(candidate, best, profile) > 0)
+                if (candidate.Samples == 0) continue;
+                int comparison = best == null ? 1 : CompareReward(candidate, best);
+                if (comparison > 0 || comparison == 0 && CompareTieBreak(candidate, best, observation) > 0)
                     best = candidate;
             }
 
+            if (best == null) return null;
             return new ObservedTurnAction(best.Card.SelectionToken, best.ActionType, best.TargetPlayerId,
-                SelectDialogue(profile, best.ActionType, seed), "综合多种符合已知信息的假设牌局比较终局胜者后作出选择。");
+                SelectDialogue(profile, best.ActionType, seed), "比较合法行动在多种假设牌局下的终局收益。");
         }
 
-        private static bool Simulate(PlayerObservation observation, SampledWorld world,
+        private static int? Simulate(PlayerObservation observation, SampledWorld world,
             ObservedTurnAction rootAction, AIPersonalityProfile rootProfile, int seed,
             ReplayChoice replayChoice = null, int replaySkillActorId = -1,
             CardType? replaySkillCardType = null, bool replayInfectionPick = false,
@@ -660,7 +665,7 @@ namespace ColdHer.Core
             {
                 replayFaceUpCard = observation.Players.FirstOrDefault(player => player.PlayerId == replaySkillActorId)?
                     .FaceUpCards.LastOrDefault(card => card.Type == replaySkillCardType.Value);
-                if (replayFaceUpCard == null) return false;
+                if (replayFaceUpCard == null) return null;
             }
             int replayActionHistoryIndex = -1;
             if (replayFaceUpCard != null)
@@ -674,7 +679,7 @@ namespace ColdHer.Core
                         && action.PublicCardType == replaySkillCardType)
                         replayActionHistoryIndex = i;
                 }
-                if (replayActionHistoryIndex < 0) return false;
+                if (replayActionHistoryIndex < 0) return null;
             }
 
             int nextCardId = 1;
@@ -769,11 +774,12 @@ namespace ColdHer.Core
 
             var rootObservedPlayer = observation.Players.First(item => item.PlayerId == observation.ViewerPlayerId);
             if (!AssignUnlocatedKnowledge(rootObservedPlayer.UnlocatedKnownTypes, observation.ViewerPlayerId,
-                hands, doubts, preservation, knowledge, seed)) return false;
+                hands, doubts, preservation, knowledge, seed)) return null;
 
             foreach (var check in observation.TopStudentChecks)
                 knowledge.RecordTopStudentCheck(observation.ViewerPlayerId, check.TurnCount,
                     check.UserPlayerId, check.ResponderPlayerIds.ToList());
+            knowledge.RestoreActiveTopStudentResponders(observation.ViewerPlayerId, observation.ActiveTopStudentResponders);
 
             var agents = new IPlayerAgent[GameState.PlayerCount];
             int heldActionActorId = replayChoice == null ? observation.ViewerPlayerId : state.CurrentTurnPlayerId;
@@ -833,7 +839,7 @@ namespace ColdHer.Core
             if (state.Phase != GamePhase.Endgame || engine.LastEndgameResult == null)
                 throw new InvalidOperationException($"规则模拟未能到达真实终局：phase={state.Phase}, turn={state.TurnCount}/{state.MaxTurnLimit}, "
                     + $"root={observation.ViewerPlayerId}, current={state.CurrentTurnPlayerId}, pending={engine.PendingDecision?.DecisionKind.ToString() ?? "none"}。");
-            return engine.LastEndgameResult.WinnerPlayerIds.Contains(observation.ViewerPlayerId);
+            return AIStrategyRules.OutcomeReward(engine.LastEndgameResult, observation.ViewerPlayerId);
         }
 
         private static CardInstance FindSampledCard(ObservedCard known, List<CardInstance>[] hands,
@@ -885,17 +891,23 @@ namespace ColdHer.Core
             return true;
         }
 
-        private static int CompareTieBreak(CandidateScore left, CandidateScore right, AIPersonalityProfile profile)
+        private static int CompareReward(CandidateScore left, CandidateScore right) =>
+            ((long)left.Reward * right.Samples).CompareTo((long)right.Reward * left.Samples);
+
+        private static int CompareTieBreak(CandidateScore left, CandidateScore right, PlayerObservation observation)
         {
-            int leftPreference = GetPersonalityPreference(left.ActionType, profile);
-            int rightPreference = GetPersonalityPreference(right.ActionType, profile);
+            bool needsPreservation = observation.PreservationCards.Sum(card => card.Value.GetValueOrDefault())
+                < observation.PreservationThreshold;
+            int leftPreference = GetActionPreference(left, observation, needsPreservation);
+            int rightPreference = GetActionPreference(right, observation, needsPreservation);
             int comparison = leftPreference.CompareTo(rightPreference);
             if (comparison != 0) return comparison;
 
             int leftCardValue = left.Card.Value.GetValueOrDefault();
             int rightCardValue = right.Card.Value.GetValueOrDefault();
-            if (left.ActionType == PlayActionType.Preservation && leftCardValue != rightCardValue)
-                return rightCardValue.CompareTo(leftCardValue);
+            if (left.ActionType == PlayActionType.Preservation && right.ActionType == PlayActionType.Preservation
+                && needsPreservation && leftCardValue != rightCardValue)
+                return leftCardValue.CompareTo(rightCardValue);
             if (left.Card.SelectionToken != right.Card.SelectionToken)
                 return right.Card.SelectionToken.CompareTo(left.Card.SelectionToken);
             if (left.ActionType != right.ActionType)
@@ -903,12 +915,18 @@ namespace ColdHer.Core
             return right.TargetPlayerId.CompareTo(left.TargetPlayerId);
         }
 
-        private static int GetPersonalityPreference(PlayActionType actionType, AIPersonalityProfile profile)
+        private static int GetActionPreference(CandidateScore candidate, PlayerObservation observation, bool needsPreservation)
         {
-            if (profile.Personality == AIPersonality.SteadyHarmonizer && actionType == PlayActionType.Preservation) return 2;
-            if (profile.Personality == AIPersonality.AggressiveSuspector && actionType == PlayActionType.Doubt) return 2;
-            if (profile.Personality == AIPersonality.CunningDisruptor && actionType == PlayActionType.FaceUpSkill) return 2;
-            return 0;
+            if (candidate.ActionType == PlayActionType.Doubt)
+                return candidate.Card.Value.GetValueOrDefault() > 0
+                    ? AIStrategyRules.DoubtEvidence(observation,
+                        observation.Players.FirstOrDefault(player => player.PlayerId == candidate.TargetPlayerId))
+                    : -1;
+            if (needsPreservation && candidate.ActionType == PlayActionType.Preservation
+                && candidate.Card.Value.GetValueOrDefault() > 0) return 3;
+            if (candidate.ActionType == PlayActionType.FaceUpSkill
+                && (candidate.Card.Type == CardType.TopStudent || candidate.Card.Type == CardType.Discipline)) return 2;
+            return 1;
         }
 
         private static string SelectDialogue(AIPersonalityProfile profile, PlayActionType actionType, int seed)

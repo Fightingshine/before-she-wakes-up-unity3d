@@ -52,6 +52,7 @@ namespace ColdHer.Core
         public List<TopStudentMemoryDto> TopStudentResponses = new List<TopStudentMemoryDto>();
         public List<TopStudentCheckDto> TopStudentChecks = new List<TopStudentCheckDto>();
         public List<KnownCardEntryDto> UnlocatedKnownCards = new List<KnownCardEntryDto>();
+        public List<TopStudentMemoryDto> ActiveTopStudentResponders = new List<TopStudentMemoryDto>();
     }
 
     public sealed class PlayerKnowledgeTracker
@@ -60,6 +61,7 @@ namespace ColdHer.Core
         private readonly Dictionary<int, bool>[] _topStudentResponses = new Dictionary<int, bool>[GameState.PlayerCount];
         private readonly HashSet<int>[] _unlocatedCards = new HashSet<int>[GameState.PlayerCount];
         private readonly List<TopStudentCheckRecord>[] _topStudentChecks = new List<TopStudentCheckRecord>[GameState.PlayerCount];
+        private readonly HashSet<int>[] _activeResponders = new HashSet<int>[GameState.PlayerCount];
 
         public PlayerKnowledgeTracker()
         {
@@ -69,6 +71,7 @@ namespace ColdHer.Core
                 _topStudentResponses[i] = new Dictionary<int, bool>();
                 _unlocatedCards[i] = new HashSet<int>();
                 _topStudentChecks[i] = new List<TopStudentCheckRecord>();
+                _activeResponders[i] = new HashSet<int>();
             }
         }
 
@@ -79,6 +82,7 @@ namespace ColdHer.Core
                 _knownCards[i].Clear();
                 _topStudentResponses[i].Clear();
                 _topStudentChecks[i].Clear();
+                _activeResponders[i].Clear();
                 _unlocatedCards[i].Clear();
             }
         }
@@ -133,15 +137,44 @@ namespace ColdHer.Core
             }
         }
 
-        public void InvalidateHandMemoriesForOthers(int ownerPlayerId, IList<CardInstance> hand, int exceptViewerId = -1)
+        public void InvalidateHandMemoriesForOthers(int ownerPlayerId, IList<CardInstance> hand, int exceptViewerId = -1,
+            bool mayHaveMovedPrisoner = true)
         {
             if (hand == null) return;
             for (int viewerId = 0; viewerId < GameState.PlayerCount; viewerId++)
             {
                 if (viewerId == ownerPlayerId || viewerId == exceptViewerId) continue;
                 for (int i = 0; i < hand.Count; i++)
-                    _knownCards[viewerId].Remove(hand[i].InstanceId);
+                {
+                    int id = hand[i].InstanceId;
+                    if (_knownCards[viewerId].TryGetValue(id, out var knownType) && knownType == CardType.Prisoner)
+                    {
+                        if (mayHaveMovedPrisoner) _unlocatedCards[viewerId].Add(id);
+                    }
+                    else _knownCards[viewerId].Remove(id);
+                }
             }
+        }
+
+        internal void RecordHiddenHandDeparture(int ownerPlayerId, CardType movedType, int otherInformedViewerId = -1)
+        {
+            // 旁观者只知道发生了可能移走犯人或外星人的操作，不能从线索是否过期推断暗牌。
+            bool couldInvalidateEvenIfKnown = movedType == CardType.Prisoner || movedType == CardType.Alien;
+            for (int viewerId = 0; viewerId < GameState.PlayerCount; viewerId++)
+                if (couldInvalidateEvenIfKnown || (viewerId != ownerPlayerId && viewerId != otherInformedViewerId))
+                    _activeResponders[viewerId].Remove(ownerPlayerId);
+        }
+
+        internal IReadOnlyList<int> GetActiveTopStudentResponders(int viewerId) =>
+            new List<int>(_activeResponders[viewerId]).AsReadOnly();
+
+        internal void RestoreActiveTopStudentResponders(int viewerId, IEnumerable<int> responders)
+        {
+            var active = _activeResponders[viewerId];
+            active.Clear();
+            foreach (int id in responders)
+                if (id >= 0 && id < GameState.PlayerCount && id != viewerId)
+                    active.Add(id);
         }
 
         public void ForgetCardsForAllExcept(IEnumerable<CardInstance> cards, int keepViewerId)
@@ -194,6 +227,8 @@ namespace ColdHer.Core
                 if (!responded) nonResponders.Add(playerId);
             }
             _topStudentChecks[viewerId].Add(new TopStudentCheckRecord(turnCount, userPlayerId, responders, nonResponders));
+            RestoreActiveTopStudentResponders(viewerId, viewerId == userPlayerId && turnCount >= 0
+                ? (IEnumerable<int>)responders : Array.Empty<int>());
         }
 
         public IReadOnlyList<TopStudentCheckRecord> GetTopStudentChecks(int viewerId)
@@ -227,6 +262,7 @@ namespace ColdHer.Core
             {
                 _topStudentResponses[i].Clear();
                 _topStudentChecks[i].Clear();
+                _activeResponders[i].Clear();
                 _unlocatedCards[i].Clear();
             }
         }
@@ -255,6 +291,11 @@ namespace ColdHer.Core
                         Responded = kv.Value
                     });
                 }
+                foreach (int responderId in _activeResponders[v])
+                    dto.ActiveTopStudentResponders.Add(new TopStudentMemoryDto
+                    {
+                        ViewerId = v, ResponderPlayerId = responderId, Responded = true
+                    });
             }
             for (int v = 0; v < GameState.PlayerCount; v++)
             {
@@ -324,6 +365,12 @@ namespace ColdHer.Core
                     }
                 }
             }
+            if (dto.ActiveTopStudentResponders != null)
+                foreach (var item in dto.ActiveTopStudentResponders)
+                    if (item.Responded && item.ViewerId >= 0 && item.ViewerId < GameState.PlayerCount
+                        && item.ResponderPlayerId >= 0 && item.ResponderPlayerId < GameState.PlayerCount
+                        && item.ViewerId != item.ResponderPlayerId)
+                        _activeResponders[item.ViewerId].Add(item.ResponderPlayerId);
         }
     }
 }

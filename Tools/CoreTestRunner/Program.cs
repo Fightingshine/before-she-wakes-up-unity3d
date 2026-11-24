@@ -69,7 +69,7 @@ namespace CoreTestRunner
             CapturedObservation = observation;
             onChosen(false);
         }}
-    internal static class Program
+    internal static partial class Program
     {
         private static int Main(string[] args)
         {
@@ -93,6 +93,22 @@ namespace CoreTestRunner
                 ("Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge", Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge),
                 ("Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard", Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard),
                 ("AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic", AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic),
+                ("AI_EvidenceGateRejectsOpeningDoubtInSearch", () => AI_EvidenceGateRejectsBlindOpeningDoubt(true)),
+                ("AI_EvidenceGateRejectsOpeningDoubtInFallback", () => AI_EvidenceGateRejectsBlindOpeningDoubt(false)),
+                ("AI_OnlyTargetsFreshPrivateEvidence", AI_OnlyTargetsFreshPrivateEvidence),
+                ("AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer", AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer),
+                ("AI_SearchPrefersStudentWinOverAlienWin", AI_SearchPrefersStudentWinOverAlienWin),
+                ("AI_SearchDoubtsKnownPrisonerToSecureStudentWin", AI_SearchDoubtsKnownPrisonerToSecureStudentWin),
+                ("AI_StudentFallbackKeepsStudentAndCanPassPrisoner", AI_StudentFallbackKeepsStudentAndCanPassPrisoner),
+                ("AI_ActionDoesNotDependOnCharacterProfile", AI_ActionDoesNotDependOnCharacterProfile),
+                ("AI_CustomDeckAndSeatListDegradeToLegalPolicy", AI_CustomDeckAndSeatListDegradeToLegalPolicy),
+                ("AI_CanPursueAnotherFactionWhenStudentWinIsImpossible", AI_CanPursueAnotherFactionWhenStudentWinIsImpossible),
+                ("Sampler_UsesFreshPrivateResponsesWithoutIdentifyingPrisoner", Sampler_UsesFreshPrivateResponsesWithoutIdentifyingPrisoner),
+                ("AI_PublicAlienPlayExcludesPriorBluff", () => AI_ResponseAfterAlienPlay(PlayActionType.FaceUpSkill)),
+                ("Sampler_BlindAlienPlayDoesNotForceOldPosition", () => AI_ResponseAfterAlienPlay(PlayActionType.Preservation)),
+                ("AI_TwoRespondersDisambiguateLocatedAlien", AI_TwoRespondersDisambiguateLocatedAlien),
+                ("Knowledge_NewsReceiverKeepsKnownPrisonerWhenOtherCardPassed", Knowledge_NewsReceiverKeepsKnownPrisonerWhenOtherCardPassed),
+                ("Knowledge_PreservationPickHidesUnlocatedPrisoner", Knowledge_PreservationPickHidesUnlocatedPrisoner),
                 ("Rules_StartGame_Deals4EachAndPresidentStarts", Rules_StartGame_Deals4EachAndPresidentStarts),
                 ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
                 ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
@@ -121,7 +137,7 @@ namespace CoreTestRunner
                 ("RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData", RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData),
                 ("Simulation_TurnActionCheckpointResumesExactlyOnce", Simulation_TurnActionCheckpointResumesExactlyOnce),
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
-                ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
+                ("AI_AlienBluffDoesNotDependOnCharacterProfile", AI_AlienBluffDoesNotDependOnCharacterProfile),
                 ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
                 ("AI_Benchmark_MixedStrategiesRotateSeats", AI_Benchmark_MixedStrategiesRotateSeats),
                 ("AIObservation_PolicyContractContainsNoAuthorityStateTypes", AIObservation_PolicyContractContainsNoAuthorityStateTypes),
@@ -1634,7 +1650,7 @@ namespace CoreTestRunner
             Assert.IsFalse(string.IsNullOrEmpty(choice.ReasoningHint), "AI must output defense reasoning hint");
         }
 
-        private static void AI_AlienBluffRespectsPersonalityWeight()
+        private static void AI_AlienBluffDoesNotDependOnCharacterProfile()
         {
             var (engine, _) = CreateCustomEngine(new[]
             {
@@ -1657,8 +1673,7 @@ namespace CoreTestRunner
             aiYes.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resYes = b);
             aiNo.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resNo = b);
 
-            Assert.IsTrue(resYes, "1.0 bluff chance must bluff");
-            Assert.IsFalse(resNo, "0.0 bluff chance must not bluff");
+            Assert.AreEqual(resYes, resNo, "同一局势下外星人的答复不应取决于角色性格");
         }
 
         private static void AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds()
@@ -2638,6 +2653,8 @@ namespace CoreTestRunner
                 Assert.IsTrue(engine.LastEndgameResult != null, $"Match seed {seed} missing EndgameResult");
                 Assert.IsTrue(engine.State.TurnCount <= 40, $"Match seed {seed} exceeded max turns");
                 Assert.AreEqual(16, engine.State.TotalCardCount(), $"Match seed {seed} card count drifted");
+                Assert.IsTrue(agents.Cast<MemoryAIPlayerAgent>().All(agent => agent.PolicyErrorCount == 0),
+                    $"Match seed {seed} took the invalid-policy fallback");
 
                 var outcome = engine.LastEndgameResult.Outcome;
                 outcomeCounts[outcome] = outcomeCounts.TryGetValue(outcome, out int c) ? c + 1 : 1;

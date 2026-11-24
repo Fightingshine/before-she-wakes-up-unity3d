@@ -196,7 +196,8 @@ namespace ColdHer.Core
 
             var observation = new PlayerObservation(viewerPlayerId, state.CurrentTurnPlayerId, state.TurnCount,
                 state.PreservationThreshold, stage, ownHand, players, preservation, history, checks, choices,
-                allowSkip, state.MaxTurnLimit);
+                allowSkip, state.MaxTurnLimit, knowledge.GetActiveTopStudentResponders(viewerPlayerId),
+                state.ConfiguredDeckTypes?.Length > 0 ? state.ConfiguredDeckTypes : null);
             return new PlayerObservationContext(observation, tokenMap);
         }
 

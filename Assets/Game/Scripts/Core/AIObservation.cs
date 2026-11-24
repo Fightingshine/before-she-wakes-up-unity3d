@@ -147,6 +147,8 @@ namespace ColdHer.Core
         public IReadOnlyList<ObservedCard> PreservationCards { get; }
         public IReadOnlyList<ObservedPublicAction> PublicHistory { get; }
         public IReadOnlyList<ObservedTopStudentCheck> TopStudentChecks { get; }
+        public IReadOnlyList<int> ActiveTopStudentResponders { get; }
+        public IReadOnlyList<CardType> DeckTypes { get; }
         public IReadOnlyList<ObservedChoiceOption> Candidates { get; }
         public bool AllowSkip { get; }
 
@@ -163,7 +165,9 @@ namespace ColdHer.Core
             IEnumerable<ObservedTopStudentCheck> topStudentChecks,
             IEnumerable<ObservedChoiceOption> candidates,
             bool allowSkip,
-            int maxTurnLimit = 40)
+            int maxTurnLimit = 40,
+            IEnumerable<int> activeTopStudentResponders = null,
+            IEnumerable<CardType> deckTypes = null)
         {
             ViewerPlayerId = viewerPlayerId;
             CurrentTurnPlayerId = currentTurnPlayerId;
@@ -176,6 +180,8 @@ namespace ColdHer.Core
             PreservationCards = CopyReadOnly(preservationCards);
             PublicHistory = CopyReadOnly(publicHistory);
             TopStudentChecks = CopyReadOnly(topStudentChecks);
+            ActiveTopStudentResponders = CopyReadOnly(activeTopStudentResponders);
+            DeckTypes = deckTypes == null ? CardSpec.StandardDeckTypes : CopyReadOnly(deckTypes);
             Candidates = CopyReadOnly(candidates);
             AllowSkip = allowSkip;
         }

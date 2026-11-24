@@ -60,6 +60,7 @@ namespace ColdHer.Core
                 PreservationThreshold = src.PreservationThreshold,
                 MaxTurnLimit = src.MaxTurnLimit,
                 MatchSeed = src.MatchSeed,
+                ConfiguredDeckTypes = (CardType[])src.ConfiguredDeckTypes?.Clone(),
                 Phase = src.Phase,
                 ActionLogs = new List<string>(src.ActionLogs),
                 PublicActionHistory = new List<PublicActionRecord>()

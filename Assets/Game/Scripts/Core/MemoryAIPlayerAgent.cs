@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ColdHer.Core
 {
@@ -151,8 +152,8 @@ namespace ColdHer.Core
                     && state.Players[PlayerId].FindHandCard(cardId) is CardInstance card
                     && card.Type != CardType.Prisoner
                     && (selected.ActionType != PlayActionType.Doubt
-                        || (selected.TargetPlayerId >= 0 && selected.TargetPlayerId < GameState.PlayerCount
-                            && selected.TargetPlayerId != PlayerId)))
+                        || AIStrategyRules.DoubtEvidence(request.Observation, request.Observation.Players
+                            .FirstOrDefault(player => player.PlayerId == selected.TargetPlayerId)) > 0))
                 {
                     LastReasoningHint = selected.ReasoningHint;
                     onChosen?.Invoke(new TurnActionChoice
