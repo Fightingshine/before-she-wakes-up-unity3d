@@ -16,9 +16,11 @@ namespace ColdHer.Presentation
     /// <summary>仅用于开发构建的多人冒烟入口，正常运行没有自动操作。</summary>
     internal sealed class LanDevelopmentSmoke : MonoBehaviour
     {
+        private const int SmokeScoreTarget = 3;
         private string _tag, _role, _output;
         private string _nickname;
         private int _expectedHumans;
+        private bool _scoreMode, _scoreFinished, _checkedFinalRoom;
         private readonly Dictionary<string, int> _previousPoints = new Dictionary<string, int>();
         private LanRoomConnection _session;
         private string _endingRound;
@@ -29,6 +31,8 @@ namespace ColdHer.Presentation
         private string _targetRound;
         private int _pendingTarget = -1;
         private int _targetChecks;
+
+        private bool Finished => _scoreMode ? _scoreFinished : _rounds >= 2;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Activate()
@@ -54,9 +58,10 @@ namespace ColdHer.Presentation
             t._tag = args[flag + 2];
             t._output = args[flag + 3];
             t._expectedHumans = count;
+            t._scoreMode = Array.IndexOf(args, "--coldher-lan-smoke-score") >= 0;
             t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
                 : t._role == "host" ? "验收房主" : "验收客机";
-            t._deadline = Time.realtimeSinceStartup + 175f;
+            t._deadline = Time.realtimeSinceStartup + (t._scoreMode ? 270f : 175f);
         }
 
         private void Update()
@@ -78,16 +83,22 @@ namespace ColdHer.Presentation
                 if (_role == "host")
                 {
                     SetInput(panel, "房间名", _tag);
+                    if (_scoreMode)
+                    {
+                        if (!ClickButton(panel, "自由模式")) { Finish(false, "积分模式切换入口不存在"); return; }
+                        SetInput(panel, "目标分", SmokeScoreTarget.ToString());
+                    }
                     if (!ClickButton(panel, "创建房间")) Finish(false, "没有可用的创建房间按钮");
                 }
                 return;
             }
             if (!_session.HasRoom)
             {
-                if (_rounds >= 2 && _role == "guest" && _session.Status.Contains("房主已离线"))
+                if (Finished && _role == "guest" && _session.Status.Contains("房主已离线"))
                 {
                     if (scene == "MainMenuScene" && FindObjectOfType<LanRoomPanel>() != null)
-                        Finish(_targetChecks == 2, "双局结束，客机已返回列表，三维选人检查：" + _targetChecks);
+                        Finish(_targetChecks == _rounds && (!_scoreMode || _checkedFinalRoom),
+                            "客机已返回列表，三维选人检查：" + _targetChecks);
                     return;
                 }
                 if (_role == "host") { Finish(false, _session.Status); return; }
@@ -111,7 +122,8 @@ namespace ColdHer.Presentation
                     _pendingTarget = -1;
                 }
             }
-            if (_session.CurrentView?.HasEndgame == true && _session.Lobby.Phase == (int)LanRoomPhase.Waiting
+            var phase = (LanRoomPhase)_session.Lobby.Phase;
+            if (_session.CurrentView?.HasEndgame == true && (phase == LanRoomPhase.Waiting || phase == LanRoomPhase.Finished)
                 && _endingRound != _session.CurrentView.RoundId)
             {
                 var view = _session.CurrentView;
@@ -124,14 +136,18 @@ namespace ColdHer.Presentation
                 _endingRound = view.RoundId;
                 if (!ClickButton(FindObjectOfType<EndgameOverlayController>(), "ReplayBtn"))
                 { Finish(false, "结算页没有可用的返回房间按钮"); return; }
-                _nextAction = Time.realtimeSinceStartup + (_rounds == 2 && _role == "host" ? 5f : 2f);
+                _nextAction = Time.realtimeSinceStartup + (Finished && _role == "host" ? 5f : 2f);
                 return;
             }
-            if (_rounds >= 2 && _role == "host" && scene == "MainMenuScene")
+            if (Finished && scene == "MainMenuScene")
             {
-                if (!ClickButton(FindObjectOfType<LanRoomPanel>(), "离开房间"))
+                var panel = FindObjectOfType<LanRoomPanel>();
+                if (panel == null) return;
+                if (_scoreMode && !_checkedFinalRoom && !VerifyFinalScoreRoom(panel)) return;
+                if (_role != "host") return;
+                if (!ClickButton(panel, "离开房间"))
                 { Finish(false, "房间没有可用的离开按钮"); return; }
-                Finish(true, "双局通过，已关闭房间");
+                Finish(true, "对局验收通过，已关闭房间");
                 return;
             }
             if (scene == "MainMenuScene" && _role == "host" && _session.Lobby.HumanCount == _expectedHumans
@@ -202,6 +218,34 @@ namespace ColdHer.Presentation
                 { Finish(false, "跨局积分与真人赢家名单不一致"); return false; }
                 _previousPoints[player.Id] = player.Points;
             }
+            var lobby = _session.Lobby;
+            int highest = participants.Max(player => player.Points);
+            bool reached = _scoreMode && highest >= SmokeScoreTarget;
+            if (lobby.Mode != (int)(_scoreMode ? LanRoomPlayMode.Score : LanRoomPlayMode.Free)
+                || lobby.RosterLocked != _scoreMode || (_scoreMode && lobby.TargetScore != SmokeScoreTarget)
+                || lobby.Phase != (int)(reached ? LanRoomPhase.Finished : LanRoomPhase.Waiting)
+                || participants.Any(player => player.Champion != (reached && player.Points == highest)))
+            { Finish(false, "房间模式、参赛名单、达标状态或冠军名单不正确"); return false; }
+            _scoreFinished = reached;
+            return true;
+        }
+
+        private bool VerifyFinalScoreRoom(LanRoomPanel panel)
+        {
+            var champions = _session.Lobby.People.Where(player => player.Champion).OrderBy(player => player.Nickname).ToArray();
+            var labels = panel.GetComponentsInChildren<TMP_Text>();
+            if (panel.GetComponentsInChildren<Button>().Any(button => button.name == "开始下一局")
+                || !labels.Any(label => label.text.Contains("本场已结束"))
+                || champions.Any(player => !labels.Any(label => label.text.Contains(player.Nickname + "   " + player.Points + " 分 · 冠军"))))
+            { Finish(false, "积分赛结束页面仍可开局，或没有显示冠军和分数"); return false; }
+            if (_session.IsHost)
+            {
+                _session.StartRound();
+                if (_session.Lobby.Phase != (int)LanRoomPhase.Finished || _session.InLanTable)
+                { Finish(false, "达标后房主仍能绕过界面重新开局"); return false; }
+            }
+            Debug.Log("LAN_SMOKE_SCORE_DONE " + string.Join(",", champions.Select(player => player.Nickname + "=" + player.Points)));
+            _checkedFinalRoom = true;
             return true;
         }
 
