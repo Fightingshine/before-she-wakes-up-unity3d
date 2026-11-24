@@ -472,6 +472,8 @@ git commit -m '测试：完成多人核心回归与私密信息检查'
 
 ### 12.1 环境记录
 
+- 双机候选构建来自提交 `3e54b19ca5553246d6de2649df2a39ff094417d3` 的独立 Git 文件快照，未复制原工作区的 `Library` 或未提交的角色变更。构建仅在快照里排除缺失的 UOS 本地依赖和未跟踪的 Codely 生成器；原功能工作区未修改。该快照的 C# 全量回归为 146/146，Windows 播放器通过旧档续局、九角色落座、房主权限和 2 真人 + 2 AI 双局；这些都是本机结果。
+- 双机应使用同一份完整运行目录及其 SHA256 清单，不应只复制 exe。候选构建的 `ColdHerLanSmoke_Data/Managed/Assembly-CSharp.dll` SHA256 为 `AD09FA6F0835A118A469BCE204F55ABC32358B074D16A8D1F8A5B6FE1F82F504`。双机验收当前未执行，须由两台设备按下节操作后再记录。
 - 可从功能工作区用 `Tools/Build-LanValidation.ps1 -EditorPath <团结编辑器路径>` 重建 Windows 验收播放器。仅当本机缺少可选的 UOS 本地依赖时使用 `-WithoutUos`，它在构建结束后恢复原配置。两台电脑使用同一份完整构建目录，包含 exe、数据目录及配套 DLL；手动验收时不传入 `--coldher-lan-smoke` 或 `--coldher-table-smoke`。
 - 两台电脑安装同一 `ColdHerLanSmoke.exe` 构建，记录构建版本、规则版本、角色目录版本和团结/Unity 版本。
 - 两台电脑连接同一局域网，处理访客网络隔离和系统局域网权限；程序只提示检查网络，不自动关闭防火墙。
