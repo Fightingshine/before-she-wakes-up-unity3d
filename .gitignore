@@ -19,6 +19,7 @@
 
 # IDE 生成文件
 *.csproj
+!/Tools/CoreTestRunner/CoreTestRunner.csproj
 *.unityproj
 *.sln
 *.suo
