@@ -69,6 +69,7 @@ namespace CoreTestRunner
                 ("Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card", Rules_OneCardAutoSkipAndEndgameWhenAll4Have1Card),
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
                 ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
+                ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
                 ("StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_100FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
@@ -910,6 +911,16 @@ namespace CoreTestRunner
 
             Assert.IsTrue(resYes, "1.0 bluff chance must bluff");
             Assert.IsFalse(resNo, "0.0 bluff chance must not bluff");
+        }
+
+        private static void AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds()
+        {
+            var result = AIBenchmark.RunLegacy(seedStart: 1, matchCount: 100);
+            Assert.AreEqual(100, result.MatchCount);
+            Assert.AreEqual(100, result.OutcomeCounts.Values.Sum());
+            Assert.AreEqual(16, result.CardCountPerMatch);
+            Assert.IsTrue(result.MaxTurns <= 40, "All baseline matches must stay within the turn limit");
+            Assert.IsTrue(result.OutcomeCounts.ContainsKey(EndgameOutcomeType.CriminalWin));
         }
 
         private static void Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd()
