@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ColdHer.Core;
 
 namespace CoreTestRunner
@@ -22,6 +23,57 @@ namespace CoreTestRunner
 
     internal static class AIBenchmark
     {
+        public static void ReportInvestigation(int matchCount)
+        {
+            int investigatedGames = 0, checkedCards = 0, earlyChecks = 0, prisonersFound = 0,
+                prisonersLockedUp = 0, prisonerFinals = 0, totalFirstCheckTurn = 0;
+            var outcomes = new Dictionary<EndgameOutcomeType, int>();
+            for (int seed = 1; seed <= matchCount; seed++)
+            {
+                var engine = new GameRulesEngine();
+                int firstCheckTurn = -1;
+                bool prisonerLocated = false;
+                engine.OnGameEvent += gameEvent =>
+                {
+                    if (gameEvent.EventType == GameEventType.CardPlayed
+                        && gameEvent.ActionType == PlayActionType.FaceUpSkill
+                        && (gameEvent.CardType == CardType.TopStudent || gameEvent.CardType == CardType.Discipline))
+                    {
+                        checkedCards++;
+                        if (firstCheckTurn < 0) firstCheckTurn = engine.State.TurnCount;
+                    }
+                    if (gameEvent.EventType == GameEventType.PrivatePeek && gameEvent.CardType == CardType.Discipline)
+                        prisonerLocated |= gameEvent.TargetPlayerId >= 0
+                            && engine.State.Players[gameEvent.TargetPlayerId].HasHandCardType(CardType.Prisoner);
+                };
+                var agents = Enumerable.Range(0, GameState.PlayerCount).Select(seat =>
+                    (IPlayerAgent)new MemoryAIPlayerAgent(seat, null, seed * 10 + seat + 1)).ToArray();
+                engine.StartNewMatch(agents, seed: seed);
+                var result = engine.LastEndgameResult ?? throw new InvalidOperationException($"第 {seed} 局未结算。");
+                if (engine.State.TotalCardCount() != CardSpec.OfficialFourPlayerDeckSize
+                    || agents.Cast<MemoryAIPlayerAgent>().Any(agent => agent.PolicyErrorCount != 0))
+                    throw new InvalidOperationException($"第 {seed} 局牌数或策略合法性检查失败。");
+                if (firstCheckTurn >= 0)
+                {
+                    investigatedGames++;
+                    totalFirstCheckTurn += firstCheckTurn;
+                    if (firstCheckTurn < 8) earlyChecks++;
+                }
+                if (prisonerLocated) prisonersFound++;
+                int prisoner = Array.IndexOf(result.FinalIdentities, CardType.Prisoner);
+                if (prisoner >= 0)
+                {
+                    prisonerFinals++;
+                    if (result.IsImprisoned(prisoner)) prisonersLockedUp++;
+                }
+                outcomes[result.Outcome] = outcomes.TryGetValue(result.Outcome, out int count) ? count + 1 : 1;
+            }
+            double meanFirst = investigatedGames == 0 ? 0 : (double)totalFirstCheckTurn / investigatedGames;
+            Console.WriteLine($"对局={matchCount}，有调查={investigatedGames}，调查次数={checkedCards}，前8行动调查={earlyChecks}，首查平均回合={meanFirst:F2}（从0计）");
+            Console.WriteLine($"风纪委员亲眼看到犯人的对局={prisonersFound}，犯人留作底牌={prisonerFinals}，其中被监禁={prisonersLockedUp}");
+            Console.WriteLine("终局分布：" + string.Join("，", outcomes.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}={pair.Value}")));
+        }
+
         public static AIBenchmarkResult RunLegacy(int seedStart, int matchCount)
         {
             if (seedStart < 0) throw new ArgumentOutOfRangeException(nameof(seedStart));

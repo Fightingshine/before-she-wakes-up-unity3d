@@ -171,7 +171,8 @@ namespace ColdHer.Core
 
             var checks = new List<ObservedTopStudentCheck>();
             foreach (var item in knowledge.GetTopStudentChecks(viewerPlayerId))
-                checks.Add(new ObservedTopStudentCheck(item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds, item.NonRespondingPlayerIds));
+                checks.Add(new ObservedTopStudentCheck(item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds,
+                    item.NonRespondingPlayerIds, item.LockedNonRespondingPlayerIds));
 
             var choices = new List<ObservedChoiceOption>();
             if (zoneContext != null && zoneContext.Options != null)
@@ -196,7 +197,8 @@ namespace ColdHer.Core
 
             var observation = new PlayerObservation(viewerPlayerId, state.CurrentTurnPlayerId, state.TurnCount,
                 state.PreservationThreshold, stage, ownHand, players, preservation, history, checks, choices,
-                allowSkip, state.MaxTurnLimit);
+                allowSkip, state.MaxTurnLimit, knowledge.GetActiveTopStudentResponders(viewerPlayerId),
+                state.ConfiguredDeckTypes?.Length > 0 ? state.ConfiguredDeckTypes : null);
             return new PlayerObservationContext(observation, tokenMap);
         }
 

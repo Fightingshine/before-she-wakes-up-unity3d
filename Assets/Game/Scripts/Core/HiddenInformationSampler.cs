@@ -56,7 +56,9 @@ namespace ColdHer.Core
             public CardType? Type;
             public int PlayerId;
             public int SlotIndex;
-            public bool IsDoubt;
+            public bool ExcludesPrisoner;
+
+            public bool Allows(CardType type) => !ExcludesPrisoner || type != CardType.Prisoner;
         }
 
         public static SamplingResult Sample(PlayerObservation observation, Random random, int sampleCount)
@@ -69,7 +71,10 @@ namespace ColdHer.Core
             if (remaining == null) return SamplingResult.Failed(error);
             var unlocatedTypes = observation.Players.FirstOrDefault(player => player.PlayerId == observation.ViewerPlayerId)?.UnlocatedKnownTypes?.ToList() ?? new List<CardType>();
             var worlds = new List<SampledWorld>(sampleCount);
-            for (int i = 0; i < sampleCount; i++)
+            var responders = AIStrategyRules.ConstrainedTopStudentResponders(observation);
+            // 回应只能限制可能身份，不能指定哪位是犯人；失败时限量重采样。
+            long attemptLimit = responders.Count > 0 ? (long)sampleCount * 8 : sampleCount;
+            for (long attempt = 0; worlds.Count < sampleCount && attempt < attemptLimit; attempt++)
             {
                 var available = new List<CardType>(remaining);
                 if (!BuildSlots(observation, out var players, out var slots, out var preservationSlots, out error))
@@ -79,7 +84,7 @@ namespace ColdHer.Core
                 foreach (var type in unlocatedTypes)
                 {
                     int index = available.IndexOf(type);
-                    if (index < 0) return SamplingResult.Failed("未定位记忆与标准牌组份数冲突。");
+                    if (index < 0) return SamplingResult.Failed("未定位记忆与本局牌组份数冲突。");
                     available.RemoveAt(index);
                     requiredTypes.Add(type);
                 }
@@ -87,13 +92,13 @@ namespace ColdHer.Core
                 foreach (var type in requiredTypes)
                 {
                     if (!slots.Any(slot => !slot.Type.HasValue && slot.PlayerId != observation.ViewerPlayerId
-                        && (!slot.IsDoubt || type != CardType.Prisoner)))
+                        && slot.Allows(type)))
                         return SamplingResult.Failed("未定位记忆无法放入符合规则的隐藏槽位。");
                 }
 
                 requiredTypes = requiredTypes
                     .OrderBy(type => slots.Count(slot => !slot.Type.HasValue && slot.PlayerId != observation.ViewerPlayerId
-                        && (!slot.IsDoubt || type != CardType.Prisoner)))
+                        && slot.Allows(type)))
                     .ToList();
                 if (!TryAssignUnlocatedTypes(requiredTypes, 0, slots, available, random, observation.ViewerPlayerId))
                     return SamplingResult.Failed("未定位记忆、怀疑区禁牌和剩余牌数无法同时满足。");
@@ -102,10 +107,12 @@ namespace ColdHer.Core
                 foreach (var player in players)
                     sampledPlayers.Add(new SampledPlayerState(player.PlayerId,
                         player.Hand.Select(slot => slot.Type.Value), player.Doubt.Select(slot => slot.Type.Value)));
+                if (responders.Any(id => !sampledPlayers.Any(player => player.PlayerId == id
+                    && (player.Hand.Contains(CardType.Prisoner) || player.Hand.Contains(CardType.Alien))))) continue;
                 worlds.Add(new SampledWorld(sampledPlayers,
                     preservationSlots.OrderBy(slot => slot.SlotIndex).Select(slot => slot.Type.Value)));
             }
-            return SamplingResult.Success(worlds);
+            return worlds.Count > 0 ? SamplingResult.Success(worlds) : SamplingResult.Failed("现有牌组与私密回应无法构成一致样本。");
         }
 
         private static bool BuildSlots(PlayerObservation observation, out List<SampledPlayerSlots> players,
@@ -121,13 +128,17 @@ namespace ColdHer.Core
                 players.Add(player);
                 for (int i = 0; i < observedPlayer.HandCount; i++)
                 {
-                    var slot = new SampleSlot { PlayerId = observedPlayer.PlayerId, SlotIndex = i };
+                    var slot = new SampleSlot
+                    {
+                        PlayerId = observedPlayer.PlayerId, SlotIndex = i,
+                        ExcludesPrisoner = AIStrategyRules.IsLockedNonResponder(observation, observedPlayer)
+                    };
                     player.Hand.Add(slot);
                     allSlots.Add(slot);
                 }
                 for (int i = 0; i < observedPlayer.DoubtCount; i++)
                 {
-                    var slot = new SampleSlot { PlayerId = observedPlayer.PlayerId, SlotIndex = i, IsDoubt = true };
+                    var slot = new SampleSlot { PlayerId = observedPlayer.PlayerId, SlotIndex = i, ExcludesPrisoner = true };
                     player.Doubt.Add(slot);
                     allSlots.Add(slot);
                 }
@@ -158,7 +169,7 @@ namespace ColdHer.Core
                     var player = players.FirstOrDefault(item => item.PlayerId == known.OwnerPlayerId);
                     var zone = known.Zone == CardZone.Hand ? player?.Hand : player?.Doubt;
                     var slot = zone?.FirstOrDefault(item => item.SlotIndex == known.SlotIndex);
-                    if (slot == null || !known.Type.HasValue || slot.Type.HasValue)
+                    if (slot == null || !known.Type.HasValue || slot.Type.HasValue || !slot.Allows(known.Type.Value))
                     {
                         error = "已知暗牌槽位观察无效。";
                         return false;
@@ -189,13 +200,13 @@ namespace ColdHer.Core
             if (index == requiredTypes.Count)
             {
                 var remaining = new List<CardType>(available);
-                var unknownDoubts = slots.Where(slot => slot.IsDoubt && !slot.Type.HasValue).ToList();
-                foreach (var slot in unknownDoubts)
+                var restrictedSlots = slots.Where(slot => slot.ExcludesPrisoner && !slot.Type.HasValue).ToList();
+                foreach (var slot in restrictedSlots)
                 {
                     var eligible = remaining.Where(type => type != CardType.Prisoner).ToList();
                     if (eligible.Count == 0)
                     {
-                        foreach (var assigned in unknownDoubts) assigned.Type = null;
+                        foreach (var assigned in restrictedSlots) assigned.Type = null;
                         return false;
                     }
                     var type = eligible[random.Next(eligible.Count)];
@@ -208,7 +219,7 @@ namespace ColdHer.Core
                 {
                     if (remaining.Count == 0)
                     {
-                        foreach (var assigned in unknownDoubts) assigned.Type = null;
+                        foreach (var assigned in restrictedSlots) assigned.Type = null;
                         foreach (var assigned in unknownSlots) assigned.Type = null;
                         return false;
                     }
@@ -217,13 +228,13 @@ namespace ColdHer.Core
                     slot.Type = type;
                 }
                 if (remaining.Count == 0) return true;
-                foreach (var assigned in unknownDoubts) assigned.Type = null;
+                foreach (var assigned in restrictedSlots) assigned.Type = null;
                 foreach (var assigned in unknownSlots) assigned.Type = null;
                 return false;
             }
 
             var candidates = slots.Where(slot => !slot.Type.HasValue && slot.PlayerId != viewerPlayerId
-                && (!slot.IsDoubt || requiredTypes[index] != CardType.Prisoner)).ToList();
+                && slot.Allows(requiredTypes[index])).ToList();
             Shuffle(candidates, random);
             foreach (var slot in candidates)
             {
@@ -256,7 +267,7 @@ namespace ColdHer.Core
 
         private static List<CardType> BuildRemainingDeck(PlayerObservation observation, out string error)
         {
-            var counts = CardSpec.CreateStandardDeck().GroupBy(card => card.Type).ToDictionary(group => group.Key, group => group.Count());
+            var counts = observation.DeckTypes.GroupBy(type => type).ToDictionary(group => group.Key, group => group.Count());
             void Remove(CardType type)
             {
                 if (!counts.TryGetValue(type, out int count) || count <= 0) throw new InvalidOperationException(type.ToString());
@@ -287,7 +298,7 @@ namespace ColdHer.Core
             }
             catch (Exception ex)
             {
-                error = "已知牌超出标准牌组份数：" + ex.Message;
+                error = "已知牌超出本局牌组份数：" + ex.Message;
                 return null;
             }
             var result = new List<CardType>();

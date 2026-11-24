@@ -45,6 +45,8 @@ namespace ColdHer.Core
         public int PreservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold;
         public int MaxTurnLimit = 60;
         public int MatchSeed;
+        // 空表示原有标准牌组。显式组成由开局配置提供，不从对局暗牌推断。
+        public CardType[] ConfiguredDeckTypes;
         public GamePhase Phase = GamePhase.NotStarted;
         public List<string> ActionLogs = new List<string>();
         public List<PublicActionRecord> PublicActionHistory = new List<PublicActionRecord>();

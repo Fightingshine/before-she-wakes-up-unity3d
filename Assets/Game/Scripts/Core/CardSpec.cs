@@ -165,10 +165,11 @@ namespace ColdHer.Core
             return list;
         }
 
-        public static List<CardInstance> CreateStandardDeck()
+        public static IReadOnlyList<CardType> StandardDeckTypes { get; } = BuildStandardDeckTypes();
+
+        private static IReadOnlyList<CardType> BuildStandardDeckTypes()
         {
-            var deck = new List<CardInstance>(OfficialFourPlayerDeckSize);
-            int nextId = 1;
+            var deck = new List<CardType>(OfficialFourPlayerDeckSize);
             CardType[] order =
             {
                 CardType.President,
@@ -191,10 +192,18 @@ namespace ColdHer.Core
                 var spec = SpecMap[type];
                 for (int i = 0; i < spec.CopiesInFourPlayer; i++)
                 {
-                    deck.Add(CardInstance.Create(nextId++, type));
+                    deck.Add(type);
                 }
             }
 
+            return deck.AsReadOnly();
+        }
+
+        public static List<CardInstance> CreateStandardDeck()
+        {
+            var deck = new List<CardInstance>(StandardDeckTypes.Count);
+            foreach (var type in StandardDeckTypes)
+                deck.Add(CardInstance.Create(deck.Count + 1, type));
             return deck;
         }
     }

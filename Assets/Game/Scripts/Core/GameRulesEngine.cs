@@ -510,7 +510,7 @@ namespace ColdHer.Core
                     Knowledge.ObserveCard(actorId, picked);
                     Knowledge.ForgetCardForAllExcept(picked.InstanceId, actorId);
                     Knowledge.ForgetCardsForAllExcept(State.PreservationZone, actorId);
-                    Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand);
+                    Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand, mayHaveMovedPrisoner: false);
 
                     string logMsg = $"{seat.SeatName} 通过【感染者】从调和区取回了 1 张牌。";
                     State.AddLog(logMsg);
@@ -618,7 +618,7 @@ namespace ColdHer.Core
 
                 Knowledge.ObserveCard(actorId, card);
                 Knowledge.ForgetCardForAllExcept(card.InstanceId, actorId);
-                Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand);
+                Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand, mayHaveMovedPrisoner: false);
 
                 string logMsg = $"{seat.SeatName} 向中央调和区扣置了 1 张牌。";
                 State.AddLog(logMsg);
@@ -650,7 +650,7 @@ namespace ColdHer.Core
 
                 Knowledge.ObserveCard(actorId, card);
                 Knowledge.ForgetCardForAllExcept(card.InstanceId, actorId);
-                Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand);
+                Knowledge.InvalidateHandMemoriesForOthers(actorId, seat.Hand, mayHaveMovedPrisoner: false);
 
                 string logMsg = $"{seat.SeatName} 向 {targetSeat.SeatName} 扣置了 1 张怀疑牌。";
                 State.AddLog(logMsg);
@@ -844,6 +844,8 @@ namespace ColdHer.Core
                                         Knowledge.ObserveCard(targetId, cardFromTarget);
                                         Knowledge.ForgetCardForAllExcept(cardFromActor.InstanceId, actorId, targetId);
                                         Knowledge.ForgetCardForAllExcept(cardFromTarget.InstanceId, actorId, targetId);
+                                        Knowledge.RecordHiddenHandDeparture(actorId, cardFromActor.Type, targetId);
+                                        Knowledge.RecordHiddenHandDeparture(targetId, cardFromTarget.Type, actorId);
                                         Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand, targetId);
                                         Knowledge.InvalidateHandMemoriesForOthers(targetId, State.Players[targetId].Hand, actorId);
 
@@ -914,7 +916,8 @@ namespace ColdHer.Core
                 Action finalizeTopStudent = () =>
                 {
                     responders.Sort();
-                    Knowledge.RecordTopStudentCheck(actorId, State.TurnCount, actorId, responders);
+                    var locked = State.Players.Where(player => player.Hand.Count == 1).Select(player => player.PlayerId);
+                    Knowledge.RecordTopStudentCheck(actorId, State.TurnCount, actorId, responders, locked);
 
                     string body;
                     if (responders.Count == 0)
@@ -1045,6 +1048,9 @@ namespace ColdHer.Core
                     State.Players[actorId].Hand.Add(drawnCard);
 
                     Knowledge.ObserveCard(actorId, drawnCard);
+                    Knowledge.ObserveCard(targetId, drawnCard); // 原持有人能从自己的手牌变化确认哪张被抽走。
+                    Knowledge.ForgetCardForAllExcept(drawnCard.InstanceId, actorId, targetId);
+                    Knowledge.RecordHiddenHandDeparture(targetId, drawnCard.Type, actorId);
                     Knowledge.InvalidateHandMemoriesForOthers(targetId, targetHand, actorId);
 
                     string drawMsg = $"{State.Players[actorId].SeatName} 从 {State.Players[targetId].SeatName} 随机抽走了 1 张牌。";
@@ -1088,6 +1094,7 @@ namespace ColdHer.Core
                             Knowledge.ObserveCard(targetId, retCard);
                             Knowledge.ObserveCard(actorId, retCard);
                             Knowledge.ForgetCardForAllExcept(retCard.InstanceId, actorId, targetId);
+                            Knowledge.RecordHiddenHandDeparture(actorId, retCard.Type, targetId);
                             Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand, targetId);
 
                             string retMsg = $"{State.Players[actorId].SeatName} 向 {State.Players[targetId].SeatName} 背面返还了 1 张牌。";
@@ -1182,14 +1189,21 @@ namespace ColdHer.Core
                     Knowledge.ObserveCard(receiver, card);
                     Knowledge.ObserveCard(sender, card);
                     Knowledge.ForgetCardForAllExcept(card.InstanceId, sender, receiver);
+                    Knowledge.RecordHiddenHandDeparture(sender, card.Type, receiver);
+                }
+
+                for (int i = 0; i < participants.Count; i++)
+                {
+                    int sender = participants[i];
+                    int receiver = participants[(i + 1) % participants.Count];
+                    Knowledge.InvalidateHandMemoriesForOthers(sender, State.Players[sender].Hand, receiver);
                 }
 
                 for (int i = 0; i < participants.Count; i++)
                 {
                     int sender = participants[i];
                     int nextSeat = participants[(i + 1) % participants.Count];
-                    Knowledge.InvalidateHandMemoriesForOthers(sender, State.Players[sender].Hand);
-                    // 保留自己刚传出给下家的那张牌的记忆
+                    // 所有旁观者的旧位置失效后，再写入双方亲自经手的牌。
                     Knowledge.ObserveCard(sender, cardsToPass[i]);
                     Knowledge.ObserveCard(nextSeat, cardsToPass[i]);
                 }
@@ -1575,6 +1589,7 @@ namespace ColdHer.Core
                         Knowledge.ObserveCard(actorId, presCard);
                         Knowledge.ObserveCard(actorId, handCard);
                         Knowledge.ForgetCardForAllExcept(handCard.InstanceId, actorId);
+                        Knowledge.RecordHiddenHandDeparture(actorId, handCard.Type);
                         Knowledge.ForgetCardForAllExcept(presCard.InstanceId, actorId);
                         Knowledge.ForgetCardsForAllExcept(State.PreservationZone, actorId);
                         Knowledge.InvalidateHandMemoriesForOthers(actorId, State.Players[actorId].Hand);
@@ -1610,7 +1625,7 @@ namespace ColdHer.Core
                 var doubts = State.Players[p].DoubtCards;
                 for (int i = 0; i < doubts.Count; i++)
                 {
-                    CardType? known = Knowledge.TryGetKnownType(actorId, doubts[i].InstanceId, out var kt) ? kt : (CardType?)null;
+                    CardType? known = Knowledge.TryGetLocatedKnownType(actorId, doubts[i].InstanceId, out var kt) ? kt : (CardType?)null;
                     ctx.Options.Add(new ZoneCardOption
                     {
                         CardInstanceId = doubts[i].InstanceId,
@@ -1770,7 +1785,7 @@ namespace ColdHer.Core
             for (int i = 0; i < State.PreservationZone.Count; i++)
             {
                 var c = State.PreservationZone[i];
-                CardType? known = Knowledge.TryGetKnownType(viewerId, c.InstanceId, out var kt) ? kt : (CardType?)null;
+                CardType? known = Knowledge.TryGetLocatedKnownType(viewerId, c.InstanceId, out var kt) ? kt : (CardType?)null;
                 ctx.Options.Add(new ZoneCardOption
                 {
                     CardInstanceId = c.InstanceId,

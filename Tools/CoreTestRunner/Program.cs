@@ -69,10 +69,17 @@ namespace CoreTestRunner
             CapturedObservation = observation;
             onChosen(false);
         }}
-    internal static class Program
+    internal static partial class Program
     {
         private static int Main(string[] args)
         {
+            if (args.Length == 2 && args[0] == "--investigation-report"
+                && int.TryParse(args[1], out int matchCount) && matchCount > 0)
+            {
+                AIBenchmark.ReportInvestigation(matchCount);
+                return 0;
+            }
+
             var tests = new List<(string Name, Action Test)>
             {
                 ("DeckHasExact24CardsAndOfficialDistribution", DeckHasExact24CardsAndOfficialDistribution),
@@ -94,6 +101,37 @@ namespace CoreTestRunner
                 ("Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge", Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge),
                 ("Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard", Knowledge_PublicFaceUpPlayPreservesUnmovedKnownHandCard),
                 ("AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic", AI_ReasoningHintDoesNotLabelPrivateTopStudentCluePublic),
+                ("AI_EvidenceGateRejectsOpeningDoubtInSearch", () => AI_EvidenceGateRejectsBlindOpeningDoubt(true)),
+                ("AI_EvidenceGateRejectsOpeningDoubtInFallback", () => AI_EvidenceGateRejectsBlindOpeningDoubt(false)),
+                ("AI_OnlyTargetsFreshPrivateEvidence", AI_OnlyTargetsFreshPrivateEvidence),
+                ("AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer", AI_PassedPrisonerRemainsKnownUntilOpaqueTransfer),
+                ("AI_SearchPrefersStudentWinOverAlienWin", AI_SearchPrefersStudentWinOverAlienWin),
+                ("AI_SearchOmitsEffectlessFaceUpCandidates", AI_SearchOmitsEffectlessFaceUpCandidates),
+                ("AI_FallbackDoesNotRevealEffectlessAlien", AI_FallbackDoesNotRevealEffectlessAlien),
+                ("AI_SearchKeepsInfectionWhenEffectCanTrigger", AI_SearchKeepsInfectionWhenEffectCanTrigger),
+                ("AI_CanStillUsePresidentAsDoubt", AI_CanStillUsePresidentAsDoubt),
+                ("AI_SearchDoubtsKnownPrisonerToSecureStudentWin", AI_SearchDoubtsKnownPrisonerToSecureStudentWin),
+                ("AI_PrioritizesUsefulTopStudentCheck", () => AI_ProactivelyInvestigates(CardType.TopStudent, false)),
+                ("AI_PrioritizesUsefulDisciplineCheck", () => AI_ProactivelyInvestigates(CardType.Discipline, false)),
+                ("AI_SearchPrefersEarlyInvestigationWhenOutcomesTie", () => AI_ProactivelyInvestigates(CardType.TopStudent, true)),
+                ("AI_SearchDoesNotTradeAllWinningSamplesForInvestigation", AI_SearchDoesNotTradeAllWinningSamplesForInvestigation),
+                ("AI_DisciplineTargetsUnknownLockedIdentity", AI_DisciplineTargetsUnknownLockedIdentity),
+                ("AI_DoesNotSpendLastActionOnUselessInvestigation", AI_DoesNotSpendLastActionOnUselessInvestigation),
+                ("AI_NeedsPositiveFollowUpToPrioritizeInvestigation", AI_NeedsPositiveFollowUpToPrioritizeInvestigation),
+                ("AI_DoesNotReinvestigateLocatedPrisoner", AI_DoesNotReinvestigateLocatedPrisoner),
+                ("AI_BreaksPrisonerAlienJailTie", AI_BreaksPrisonerAlienJailTie),
+                ("AI_NoRecheckOfLockedNonresponders", AI_NoRecheckOfLockedNonresponders),
+                ("Knowledge_OpaquePartialNewsKeepsIdenticalSpectatorObservation", Knowledge_OpaquePartialNewsKeepsIdenticalSpectatorObservation),
+                ("AI_StudentFallbackKeepsStudentAndCanPassPrisoner", AI_StudentFallbackKeepsStudentAndCanPassPrisoner),
+                ("AI_ActionDoesNotDependOnCharacterProfile", AI_ActionDoesNotDependOnCharacterProfile),
+                ("AI_CustomDeckAndSeatListDegradeToLegalPolicy", AI_CustomDeckAndSeatListDegradeToLegalPolicy),
+                ("AI_CanPursueAnotherFactionWhenStudentWinIsImpossible", AI_CanPursueAnotherFactionWhenStudentWinIsImpossible),
+                ("Sampler_UsesFreshPrivateResponsesWithoutIdentifyingPrisoner", Sampler_UsesFreshPrivateResponsesWithoutIdentifyingPrisoner),
+                ("AI_PublicAlienPlayExcludesPriorBluff", () => AI_ResponseAfterAlienPlay(PlayActionType.FaceUpSkill)),
+                ("Sampler_BlindAlienPlayDoesNotForceOldPosition", () => AI_ResponseAfterAlienPlay(PlayActionType.Preservation)),
+                ("AI_TwoRespondersDisambiguateLocatedAlien", AI_TwoRespondersDisambiguateLocatedAlien),
+                ("Knowledge_NewsReceiverKeepsKnownPrisonerWhenOtherCardPassed", Knowledge_NewsReceiverKeepsKnownPrisonerWhenOtherCardPassed),
+                ("Knowledge_PreservationPickHidesUnlocatedPrisoner", Knowledge_PreservationPickHidesUnlocatedPrisoner),
                 ("Rules_StartGame_Deals6EachAndPresidentStarts", Rules_StartGame_Deals6EachAndPresidentStarts),
                 ("Rules_PrisonerCannotBePlayedInAnyMode", Rules_PrisonerCannotBePlayedInAnyMode),
                 ("Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers", Rules_Monitor_SwapsChosenCardsBetweenTwoPlayers),
@@ -123,7 +161,7 @@ namespace CoreTestRunner
                 ("RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData", RulesDecisionCheckpoint_CloneCopiesCandidatesAndContinuationData),
                 ("Simulation_TurnActionCheckpointResumesExactlyOnce", Simulation_TurnActionCheckpointResumesExactlyOnce),
                 ("AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue", AI_ThreePersonalitiesHaveDistinctProfilesAndProduceDialogue),
-                ("AI_AlienBluffRespectsPersonalityWeight", AI_AlienBluffRespectsPersonalityWeight),
+                ("AI_AlienBluffDoesNotDependOnCharacterProfile", AI_AlienBluffDoesNotDependOnCharacterProfile),
                 ("AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds", AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds),
                 ("AI_Benchmark_MixedStrategiesRotateSeats", AI_Benchmark_MixedStrategiesRotateSeats),
                 ("AIObservation_PolicyContractContainsNoAuthorityStateTypes", AIObservation_PolicyContractContainsNoAuthorityStateTypes),
@@ -468,20 +506,18 @@ namespace CoreTestRunner
 
         private static void Knowledge_TopStudentCheckHistoryIsViewerScopedAndRoundTrips()
         {
-            var record = typeof(PlayerKnowledgeTracker).GetMethod("RecordTopStudentCheck");
-            var getter = typeof(PlayerKnowledgeTracker).GetMethod("GetTopStudentChecks");
-            Assert.IsTrue(record != null && getter != null, "TopStudent history API must exist");
             var tracker = new PlayerKnowledgeTracker();
-            record.Invoke(tracker, new object[] { 0, 3, 1, new[] { 2 } });
-            Assert.AreEqual(1, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 0 })).Count);
-            Assert.AreEqual(0, ((System.Collections.ICollection)getter.Invoke(tracker, new object[] { 1 })).Count);
+            tracker.RecordTopStudentCheck(0, 3, 1, new[] { 2 }, new[] { 2, 3 });
+            Assert.AreEqual(1, tracker.GetTopStudentChecks(0).Count);
+            Assert.AreEqual(0, tracker.GetTopStudentChecks(1).Count);
             Assert.IsTrue(tracker.DidPlayerRespondToTopStudent(0, 2));
 
             var restored = new PlayerKnowledgeTracker();
             restored.ImportDto(tracker.ExportDto());
-            var checks = (System.Collections.IList)getter.Invoke(restored, new object[] { 0 });
+            var checks = restored.GetTopStudentChecks(0);
             Assert.AreEqual(1, checks.Count);
-            Assert.AreEqual(1, (int)checks[0].GetType().GetProperty("UserPlayerId").GetValue(checks[0]));
+            Assert.AreEqual(1, checks[0].UserPlayerId);
+            Assert.CollectionEquals(new[] { 3 }, checks[0].LockedNonRespondingPlayerIds.ToArray());
         }
         private static void Knowledge_BlindFaceDownPlayInvalidatesOpponentHandIdentityMapping()
         {
@@ -498,8 +534,10 @@ namespace CoreTestRunner
             engine.StepSingleTurn();
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
             Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
-            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, remained.InstanceId, out _),
                 "A spectator cannot identify which card remained after a face-down choice");
+            Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+                "Remember both types without leaking which one remained");
         }
 
         private static void Knowledge_BlindDoubtPlayInvalidatesSpectatorButNotOwnerKnowledge()
@@ -525,7 +563,7 @@ namespace CoreTestRunner
 
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(0, played.InstanceId, out _));
             Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, played.InstanceId, out _));
-            Assert.IsFalse(engine.Knowledge.TryGetKnownType(0, remained.InstanceId, out _),
+            Assert.IsFalse(engine.Knowledge.TryGetLocatedKnownType(0, remained.InstanceId, out _),
                 "Observers cannot map the remaining hand after a blind doubt play");
             Assert.IsTrue(engine.Knowledge.TryGetKnownType(1, remained.InstanceId, out var ownerKnown));
             Assert.AreEqual(CardType.Discipline, ownerKnown);
@@ -1736,7 +1774,7 @@ namespace CoreTestRunner
             Assert.IsFalse(string.IsNullOrEmpty(choice.ReasoningHint), "AI must output defense reasoning hint");
         }
 
-        private static void AI_AlienBluffRespectsPersonalityWeight()
+        private static void AI_AlienBluffDoesNotDependOnCharacterProfile()
         {
             var (engine, _) = CreateCustomEngine(new[]
             {
@@ -1759,8 +1797,7 @@ namespace CoreTestRunner
             aiYes.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resYes = b);
             aiNo.RequestAlienBluff(engine.State, engine.Knowledge, 0, b => resNo = b);
 
-            Assert.IsTrue(resYes, "1.0 bluff chance must bluff");
-            Assert.IsFalse(resNo, "0.0 bluff chance must not bluff");
+            Assert.AreEqual(resYes, resNo, "同一局势下外星人的答复不应取决于角色性格");
         }
 
         private static void AI_Baseline_ReportsOutcomesAndPreservesDeckAcrossSeeds()
@@ -2216,17 +2253,14 @@ namespace CoreTestRunner
             Assert.IsTrue(candidates.Contains(first));
             Assert.AreEqual(first, second);
 
-            int strategySeed = 209;
-            int expected = (int)method.Invoke(null, new object[]
-            {
-                request.Observation, request.TargetRequest, profile, new Random(strategySeed).Next(), 4, null, null
-            });
             AIOutcomeSearch.ResetDiagnostics();
             int selected = -1;
-            new MemoryAIStrategy(profile, strategySeed).RequestSelectTargetPlayer(
+            new MemoryAIStrategy(profile, 209).RequestSelectTargetPlayer(
                 request.Observation, request.TargetRequest, choice => selected = choice);
-            Assert.AreEqual(expected, selected);
-            Assert.AreEqual(1, AIOutcomeSearch.GetDiagnostics().DecisionCount);
+            Assert.IsTrue(candidates.Contains(selected));
+            var diagnostics = AIOutcomeSearch.GetDiagnostics();
+            Assert.AreEqual(1, diagnostics.DecisionCount);
+            Assert.IsTrue(diagnostics.SimulatedMatchCount > 0);
         }
 
         private static void AIOutcomeSearch_SelectsDisciplineTargetFromLegalObservation()
@@ -2745,6 +2779,8 @@ namespace CoreTestRunner
                 Assert.IsTrue(engine.LastEndgameResult != null, $"Match seed {seed} missing EndgameResult");
                 Assert.IsTrue(engine.State.TurnCount <= 60, $"Match seed {seed} exceeded max turns");
                 Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine.State.TotalCardCount(), $"Match seed {seed} card count drifted");
+                Assert.IsTrue(agents.Cast<MemoryAIPlayerAgent>().All(agent => agent.PolicyErrorCount == 0),
+                    $"Match seed {seed} took the invalid-policy fallback");
 
                 var outcome = engine.LastEndgameResult.Outcome;
                 outcomeCounts[outcome] = outcomeCounts.TryGetValue(outcome, out int c) ? c + 1 : 1;

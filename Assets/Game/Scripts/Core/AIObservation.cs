@@ -119,13 +119,16 @@ namespace ColdHer.Core
         public int UserPlayerId { get; }
         public IReadOnlyList<int> ResponderPlayerIds { get; }
         public IReadOnlyList<int> NonResponderPlayerIds { get; }
+        public IReadOnlyList<int> LockedNonResponderPlayerIds { get; }
 
-        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds, IEnumerable<int> nonResponderPlayerIds)
+        public ObservedTopStudentCheck(int turnCount, int userPlayerId, IEnumerable<int> responderPlayerIds,
+            IEnumerable<int> nonResponderPlayerIds, IEnumerable<int> lockedNonResponderPlayerIds = null)
         {
             TurnCount = turnCount;
             UserPlayerId = userPlayerId;
             ResponderPlayerIds = CopyReadOnly(responderPlayerIds);
             NonResponderPlayerIds = CopyReadOnly(nonResponderPlayerIds);
+            LockedNonResponderPlayerIds = CopyReadOnly(lockedNonResponderPlayerIds);
         }
 
         private static IReadOnlyList<T> CopyReadOnly<T>(IEnumerable<T> source)
@@ -147,6 +150,8 @@ namespace ColdHer.Core
         public IReadOnlyList<ObservedCard> PreservationCards { get; }
         public IReadOnlyList<ObservedPublicAction> PublicHistory { get; }
         public IReadOnlyList<ObservedTopStudentCheck> TopStudentChecks { get; }
+        public IReadOnlyList<int> ActiveTopStudentResponders { get; }
+        public IReadOnlyList<CardType> DeckTypes { get; }
         public IReadOnlyList<ObservedChoiceOption> Candidates { get; }
         public bool AllowSkip { get; }
 
@@ -163,7 +168,9 @@ namespace ColdHer.Core
             IEnumerable<ObservedTopStudentCheck> topStudentChecks,
             IEnumerable<ObservedChoiceOption> candidates,
             bool allowSkip,
-            int maxTurnLimit = 60)
+            int maxTurnLimit = 60,
+            IEnumerable<int> activeTopStudentResponders = null,
+            IEnumerable<CardType> deckTypes = null)
         {
             ViewerPlayerId = viewerPlayerId;
             CurrentTurnPlayerId = currentTurnPlayerId;
@@ -176,6 +183,8 @@ namespace ColdHer.Core
             PreservationCards = CopyReadOnly(preservationCards);
             PublicHistory = CopyReadOnly(publicHistory);
             TopStudentChecks = CopyReadOnly(topStudentChecks);
+            ActiveTopStudentResponders = CopyReadOnly(activeTopStudentResponders);
+            DeckTypes = deckTypes == null ? CardSpec.StandardDeckTypes : CopyReadOnly(deckTypes);
             Candidates = CopyReadOnly(candidates);
             AllowSkip = allowSkip;
         }
