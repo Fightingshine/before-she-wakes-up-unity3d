@@ -33,6 +33,7 @@ namespace ColdHer.UI
         private Slider _masterSlider;
         private Slider _bgmSlider;
         private Slider _sfxSlider;
+        private LanRoomPanel _lanRoomPanel;
 
         public void BindBackgroundCamera(Transform cam)
         {
@@ -48,6 +49,7 @@ namespace ColdHer.UI
             AudioManager.EnsureInstance().PlayBgm();
             BuildMenuUI();
             RefreshMenuState();
+            if (LanRoomConnection.Existing is LanRoomConnection lan && (lan.HasRoom || lan.ShowLobbyOnMain)) OpenLanRooms();
         }
 
         private void Update()
@@ -127,7 +129,10 @@ namespace ColdHer.UI
                     _encyclopediaJuice?.PlayPopIn(0.92f);
                 },
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.45f);
-            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -(tagStepY * 2f) - 4f, 382f, 58f);
+            var lanBtn = UIStyleHelper.CreatePaperTagButton("BtnLanRooms", tagRoot, "局域网联机", OpenLanRooms,
+                out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.25f);
+            PlaceTag(lanBtn.GetComponent<RectTransform>(), 4f, -(tagStepY * 2f) - 4f, 382f, 58f);
+            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -(tagStepY * 3f) - 4f, 382f, 58f);
 
             var setBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnSettings", tagRoot, "战绩统计与音频设置", () =>
@@ -138,12 +143,12 @@ namespace ColdHer.UI
                     _settingsJuice?.PlayPopIn(0.92f);
                 },
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: -0.4f);
-            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -(tagStepY * 3f) - 2f, 378f, 58f);
+            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -(tagStepY * 4f) - 2f, 378f, 58f);
 
             var quitBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnQuit", tagRoot, "离开旧校舍", OnClickQuit,
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.3f);
-            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -(tagStepY * 4f) - 14f, 344f, 54f);
+            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -(tagStepY * 5f) - 14f, 344f, 54f);
 
             // 5. 右上异常/存档提示胶囊
             var notice = UIStyleHelper.CreateBrassPill("NoticeBar", transform, 0.96f);
@@ -169,6 +174,13 @@ namespace ColdHer.UI
 
             BuildEncyclopediaModal();
             BuildSettingsModal();
+        }
+
+        private void OpenLanRooms()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (_lanRoomPanel == null) _lanRoomPanel = LanRoomPanel.Create(transform);
+            _lanRoomPanel.Open();
         }
 
         private static void PlaceTag(RectTransform rt, float x, float y, float w, float h)

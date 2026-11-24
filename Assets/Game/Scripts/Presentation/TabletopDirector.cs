@@ -63,6 +63,13 @@ namespace ColdHer.Presentation
         {
             Config = ResourceLoader.LoadGameConfig();
             AudioManager.EnsureInstance().PlayBgm();
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            {
+                gameObject.AddComponent<LanTabletopSession>().Bind(lan, this, Config, slotLayout, raycastController,
+                    hudController, skillModal, endgameOverlay, actionLogPanel);
+                enabled = false; // 联机只使用收到的视图，不启动本机单人规则或存档。
+                return;
+            }
 
             var profile = SaveManager.LoadProfile(Config);
             FastSpeedMode = profile.FastDemoSpeed;
@@ -181,6 +188,8 @@ namespace ColdHer.Presentation
 
         public void RestartNewMatch()
         {
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            { lan.ReturnToLobby(); return; }
             AudioManager.EnsureInstance().PlayUiClick();
             SaveManager.ClearMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
@@ -189,6 +198,8 @@ namespace ColdHer.Presentation
 
         public void ReturnToMainMenu()
         {
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            { lan.ReturnToLobby(); return; }
             AudioManager.EnsureInstance().PlayUiClick();
             if (Engine != null) Engine.Cancel();
             SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("MainMenuScene");

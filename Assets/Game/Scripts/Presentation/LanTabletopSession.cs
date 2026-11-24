@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ColdHer.Core;
+using ColdHer.Data;
+using ColdHer.Lan;
+using ColdHer.UI;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ColdHer.Presentation
+{
+    /// <summary>客机牌桌只渲染席位投影，不实例化规则引擎。房主本机也使用同一视图。</summary>
+    public sealed class LanTabletopSession : MonoBehaviour
+    {
+        private readonly Dictionary<int, CardView> _cards = new Dictionary<int, CardView>();
+        private readonly Dictionary<int, int> _ownSlots = new Dictionary<int, int>();
+        private readonly HashSet<int> _rendered = new HashSet<int>();
+        private readonly string[] _avatars = new string[4];
+        private LanRoomConnection _session;
+        private TabletopDirector _director;
+        private TableSlotLayout _layout;
+        private TableRaycastController _raycast;
+        private SkillPromptModal _modal;
+        private GameHUDController _gameHud;
+        private EndgameOverlayController _ending;
+        private ActionLogPanel _logs;
+        private GameConfigSO _config;
+        private GameObject _cardPrefab;
+        private RectTransform _hud, _journal;
+        private TMP_Text _journalText;
+        private Button _face, _preserve, _doubt;
+        private LanSeatView _lastView;
+        private LanDecision _lastDecision;
+        private int _selectedSlot = -1;
+        private int _hoveredSeat = -1;
+        private string _lastStatus;
+        private GameState _names;
+
+        public void Bind(LanRoomConnection session, TabletopDirector director, GameConfigSO config,
+            TableSlotLayout layout, TableRaycastController raycast, GameHUDController hud, SkillPromptModal modal,
+            EndgameOverlayController ending, ActionLogPanel logs)
+        {
+            _session = session;
+            _director = director;
+            _config = config;
+            _layout = layout;
+            _raycast = raycast;
+            _gameHud = hud;
+            _modal = modal;
+            _ending = ending;
+            _logs = logs;
+            _cardPrefab = ResourceLoader.LoadCardViewPrefab();
+            Transform canvas = hud != null ? hud.transform : FindObjectOfType<Canvas>().transform;
+            BuildHud(canvas);
+            if (_raycast != null)
+            {
+                _raycast.OnCardClicked += SelectCard;
+                _raycast.OnCardHovered += HoverCard;
+                _raycast.OnStudentHovered += HoverStudent;
+                _raycast.OnCancelRequested += ClearSelection;
+            }
+            _session.TableChanged += Refresh;
+            _session.Changed += Refresh;
+            _session.NotifyTableReady();
+            Refresh();
+        }
+
+        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
+        private int LogicalSeat(int displaySeat) => (displaySeat + _session.LocalSeat) % GameState.PlayerCount;
+        private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
+
+        private void BuildHud(Transform canvas)
+        {
+            _gameHud?.InitializeLan(ShowJournal, _session.ReturnToLobby);
+            _hud = UIStyleHelper.CreateRect("LanActions", canvas);
+            Span(_hud, .56f, .035f, .98f, .112f);
+            _face = Button("正面技能", _hud, 0f, .06f, .32f, .94f, () => Play(PlayActionType.FaceUpSkill));
+            _preserve = Button("投入调和", _hud, .34f, .06f, .66f, .94f, () => Play(PlayActionType.Preservation));
+            _doubt = Button("扣置怀疑", _hud, .68f, .06f, 1f, .94f, () => Play(PlayActionType.Doubt));
+            _journal = UIStyleHelper.CreateObsidianModal("LanPrivateJournal", canvas, 1f).rectTransform;
+            Span(_journal, .18f, .20f, .82f, .81f);
+            _journalText = Text("Entries", _journal, "", .07f, .18f, .93f, .93f);
+            _journalText.alignment = TextAlignmentOptions.TopLeft;
+            _journalText.fontSize = 19;
+            Button("合上手账", _journal, .68f, .04f, .93f, .15f, () => _journal.gameObject.SetActive(false));
+            _journal.gameObject.SetActive(false);
+        }
+
+        private void Update() { if (_session != null) UpdateClock(); }
+
+        private void Refresh()
+        {
+            if (_session == null || !isActiveAndEnabled) return;
+            var view = _session.CurrentView;
+            if (view != null && view != _lastView)
+            {
+                _lastView = view;
+                _names = GameState.CreateEmpty(view.PreservationThreshold);
+                foreach (var seat in view.Seats)
+                {
+                    var avatar = MatchAvatarCatalog.Find(seat.AvatarId);
+                    _names.Players[seat.SeatId].SeatName = avatar != null && avatar.DisplayName != seat.DisplayName
+                        ? $"{seat.DisplayName} · {avatar.DisplayName}" : seat.DisplayName;
+                    var player = _names.Players[seat.SeatId];
+                    player.AvatarId = seat.AvatarId;
+                    for (int i = 0; i < seat.HandCount; i++) player.Hand.Add(null);
+                    for (int i = 0; i < seat.Doubt.Length; i++) player.DoubtCards.Add(null);
+                    if (_avatars[seat.SeatId] == seat.AvatarId) continue;
+                    _avatars[seat.SeatId] = seat.AvatarId;
+                    MatchAvatarPresenter.ApplySeat(DisplaySeat(seat.SeatId), seat.AvatarId, _names.Players[seat.SeatId].SeatName);
+                }
+                if (view.HasPublicEvent)
+                {
+                    _logs?.AppendLog(view.PublicEvent.Message);
+                    PlayGesture(view.PublicEvent);
+                }
+                SeatedStudentController.BroadcastHoldingCards(-1, true);
+                SeatedStudentController.BroadcastActiveSeat(DisplaySeat(view.CurrentTurnSeat));
+                _gameHud?.RefreshLanProgress(view.Preservation.Length, view.PreservationThreshold,
+                    view.Seats.Sum(seat => seat.HandCount), view.HasEndgame);
+                HoverStudent(_hoveredSeat);
+                RenderCards(view);
+                if (view.HasEndgame && view.Endgame != null) ShowEnding(view.Endgame);
+            }
+
+            var current = _session.CurrentDecision;
+            if (!ReferenceEquals(current, _lastDecision))
+            {
+                _lastDecision = current;
+                _selectedSlot = -1;
+                foreach (var card in _cards.Values) card.SetSelected(false);
+                _modal?.Hide();
+                if (current != null)
+                {
+                    _journal.gameObject.SetActive(false);
+                    if (current.Kind != LanDecisionKind.TurnAction) PresentChoice(current);
+                }
+            }
+            if (_raycast != null) _raycast.InputEnabled = current?.Kind == LanDecisionKind.TurnAction;
+            if (_lastView?.HasEndgame == true && _session.Lobby?.People != null)
+                _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
+                    .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
+            UpdateButtons();
+            UpdateClock();
+        }
+
+        private void RenderCards(LanSeatView view)
+        {
+            if (_layout == null || _cardPrefab == null) return;
+            _rendered.Clear(); _ownSlots.Clear();
+            foreach (var seat in view.Seats)
+            {
+                RenderZone(seat.Hand, view.HasEndgame);
+                RenderZone(seat.FaceUp, view.HasEndgame);
+                RenderZone(seat.Doubt, view.HasEndgame);
+            }
+            RenderZone(view.Preservation, view.HasEndgame);
+            foreach (var key in _cards.Keys.Where(key => !_rendered.Contains(key)).ToArray())
+            {
+                Destroy(_cards[key].gameObject);
+                _cards.Remove(key);
+            }
+        }
+
+        private void RenderZone(LanCardSlot[] slots, bool endgame)
+        {
+            foreach (var slot in slots)
+            {
+                int key = SlotKey(slot);
+                int owner = DisplaySeat(slot.OwnerSeat);
+                bool canSee = slot.CardType >= 0 && Enum.IsDefined(typeof(CardType), slot.CardType);
+                var type = canSee ? (CardType)slot.CardType : CardType.HomeGoer;
+                bool localHand = owner == 0 && slot.Zone == (int)CardZone.Hand;
+                bool faceUp = canSee && (slot.IsFaceUp || localHand || endgame);
+                _rendered.Add(key);
+                if (!_cards.TryGetValue(key, out var card) || card.CardType != type)
+                {
+                    if (card != null) Destroy(card.gameObject);
+                    card = Instantiate(_cardPrefab, transform).GetComponent<CardView>();
+                    var model = CardInstance.Create(key, type);
+                    model.OwnerPlayerId = owner;
+                    model.Zone = (CardZone)slot.Zone;
+                    model.IsFaceUp = faceUp;
+                    card.Initialize(model, _config);
+                    _cards[key] = card;
+                }
+                _layout.GetCardTransform((CardZone)slot.Zone, owner, slot.SlotIndex, slots.Length, faceUp, out var pos, out var rot);
+                card.SnapTo(pos, rot, faceUp);
+                card.IsInteractable = localHand && canSee && !endgame;
+                card.RefreshBackBadge(canSee ? (CardType?)type : null, false);
+                if (localHand) _ownSlots[key] = slot.SlotIndex;
+            }
+        }
+
+        private void PlayGesture(LanPublicEvent evt)
+        {
+            int actor = DisplaySeat(evt.ActorSeat);
+            if (evt.Kind == LanPublicEventKind.CardPlayed && _layout != null)
+            {
+                int target = DisplaySeat(evt.TargetSeat);
+                _layout.GetCardTransform((CardZone)evt.ToZone, target >= 0 ? target : actor,
+                    0, 1, false, out var point, out _);
+                SeatedStudentController.TriggerPlayCardGesture(actor, point, .45f);
+                if (evt.ActionType == (int)PlayActionType.Doubt)
+                    SeatedStudentController.BroadcastDoubtEvent(actor, target);
+            }
+        }
+
+        private void SelectCard(CardView card)
+        {
+            if (card == null || _session.CurrentDecision?.Kind != LanDecisionKind.TurnAction
+                || !_ownSlots.TryGetValue(card.InstanceId, out int slot)) return;
+            _selectedSlot = slot;
+            foreach (var view in _cards.Values) view.SetSelected(view == card);
+            UpdateButtons();
+        }
+
+        private void HoverCard(CardView hovered)
+        {
+            foreach (var card in _cards.Values) card.SetHovered(card == hovered && card.IsInteractable);
+        }
+
+        private void ClearSelection()
+        {
+            _selectedSlot = -1;
+            foreach (var card in _cards.Values) card.SetSelected(false);
+            UpdateButtons();
+        }
+
+        private void HoverStudent(int displaySeat)
+        {
+            _hoveredSeat = displaySeat;
+            if (_lastView == null || displaySeat <= 0 || _lastView.HasEndgame)
+            {
+                _gameHud?.HideStudentDossier();
+                return;
+            }
+            int logicalSeat = LogicalSeat(displaySeat);
+            var seat = _lastView.Seats[logicalSeat];
+            _gameHud?.ShowStudentDossier(displaySeat, null, _lastView.CurrentTurnSeat == logicalSeat,
+                seat.AvatarId, seat.DisplayName, seat.IsAiControlled);
+        }
+
+        private void UpdateButtons()
+        {
+            var prompt = _session.CurrentDecision;
+            var options = prompt?.Kind == LanDecisionKind.TurnAction
+                ? prompt.Options.Where(option => option.SlotIndex == _selectedSlot).ToArray() : Array.Empty<LanDecisionOption>();
+            _hud.gameObject.SetActive(prompt?.Kind == LanDecisionKind.TurnAction);
+            _face.interactable = options.Any(option => option.ActionType == (int)PlayActionType.FaceUpSkill);
+            _preserve.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Preservation);
+            _doubt.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Doubt);
+        }
+
+        private void Play(PlayActionType action)
+        {
+            var prompt = _session.CurrentDecision;
+            if (prompt?.Kind != LanDecisionKind.TurnAction) return;
+            var options = prompt.Options.Where(option => option.SlotIndex == _selectedSlot && option.ActionType == (int)action).ToArray();
+            if (options.Length == 0) return;
+            if (action == PlayActionType.Doubt)
+                _modal.ShowSelectTarget(_names, "请选择怀疑的对象：", options.Select(option => option.TargetSeat).ToList(),
+                    target => _session.SubmitChoice(options.First(option => option.TargetSeat == target).OptionId));
+            else _session.SubmitChoice(options[0].OptionId);
+        }
+
+        private void PresentChoice(LanDecision prompt)
+        {
+            if (_modal == null || _names == null) return;
+            var options = prompt.Options.Where(o => !o.IsSkip).ToArray();
+            var skip = prompt.Options.FirstOrDefault(o => o.IsSkip);
+            switch (prompt.Kind)
+            {
+                case LanDecisionKind.TargetPlayer:
+                    _modal.ShowSelectTarget(_names, prompt.Prompt, options.Select(o => o.TargetSeat).ToList(),
+                        seat => _session.SubmitChoice(options.First(o => o.TargetSeat == seat).OptionId));
+                    break;
+                case LanDecisionKind.HandCard:
+                    var state = GameState.CreateEmpty();
+                    foreach (var o in options) state.Players[_session.LocalSeat].Hand.Add(CardInstance.Create(o.OptionId, (CardType)o.CardType));
+                    _modal.ShowSelectHandCard(state, _session.LocalSeat, prompt.Prompt, options.Select(o => o.OptionId).ToList(),
+                        skip != null, cid => _session.SubmitChoice(cid < 0 && skip != null ? skip.OptionId : cid));
+                    break;
+                case LanDecisionKind.ZoneCard:
+                    var zone = new ZonePickContext { Kind = (ZonePickKind)prompt.ZonePickKind, Prompt = prompt.Prompt,
+                        Options = options.Select(o => new ZoneCardOption
+                        {
+                            CardInstanceId = o.OptionId, OwnerPlayerId = o.OwnerSeat, SlotIndex = o.SlotIndex,
+                            KnownTypeForViewer = o.CardType < 0 ? (CardType?)null : (CardType)o.CardType,
+                            IsFaceUp = o.Zone == (int)CardZone.FaceUp
+                        }).ToList() };
+                    _modal.ShowSelectZoneCard(_names, zone, skip != null,
+                        cid => _session.SubmitChoice(cid < 0 && skip != null ? skip.OptionId : cid));
+                    break;
+                case LanDecisionKind.AlienBluff:
+                    int user = options.Length == 0 ? -1 : options[0].TargetSeat;
+                    _modal.ShowAlienBluffPrompt(user >= 0 ? _names.Players[user].SeatName : "优等生",
+                        yes => _session.SubmitChoice(options.First(o => o.Bluff == (yes ? 1 : 0)).OptionId));
+                    break;
+            }
+        }
+
+        private void ShowJournal()
+        {
+            if (_session.CurrentDecision != null) return;
+            var entries = _session.PrivateJournal;
+            _journalText.text = entries.Count == 0 ? "本局尚未收到私密查验结果。" : string.Join("\n\n",
+                entries.Select(info => info.Title + "\n" + info.Body + (info.RevealedCards.Length == 0 ? "" :
+                    "\n" + string.Join("、", info.RevealedCards.Where(card => card.CardType >= 0).Select(card => CardSpec.Get((CardType)card.CardType).DisplayName)))));
+            _journal.gameObject.SetActive(true);
+            _journal.SetAsLastSibling();
+        }
+
+        private void UpdateClock()
+        {
+            var choice = _session.CurrentDecision;
+            string status = "联机牌局 · 等待发牌";
+            if (_lastView?.HasEndgame == true) status = "本局已结算";
+            else if (choice != null) status = $"请操作 · {_session.SecondsRemaining} 秒";
+            else if (_lastView != null && _lastView.CurrentTurnSeat >= 0)
+                status = $"第 {_lastView.TurnCount + 1} 回合 · {_lastView.Seats[_lastView.CurrentTurnSeat].DisplayName}";
+            if (_lastStatus == status) return;
+            _lastStatus = status;
+            _gameHud?.RefreshLanStatus(status, choice != null);
+        }
+
+        private void ShowEnding(LanEndgameView result)
+        {
+            _ending?.Show(_names, new EndgameResult
+            {
+                PreservationSum = result.PreservationSum, PreservationThreshold = result.PreservationThreshold,
+                IsPreservationSuccess = result.IsPreservationSuccess, DoubtSums = result.DoubtSums,
+                ImprisonedPlayerId = result.ImprisonedSeat, ImprisonedPlayerIds = result.ImprisonedSeats.ToList(),
+                FinalIdentities = result.FinalIdentities.Select(x => (CardType)x).ToArray(),
+                WinningPriority = result.WinningPriority, Outcome = result.Outcome, WinnerPlayerIds = result.WinnerSeats.ToList(),
+                Headline = result.Headline, DetailReason = result.DetailReason
+            }, _director, _session.LocalSeat, isLan: true);
+        }
+
+        private void OnDestroy()
+        {
+            if (_session != null) { _session.TableChanged -= Refresh; _session.Changed -= Refresh; }
+            if (_raycast != null)
+            {
+                _raycast.OnCardClicked -= SelectCard;
+                _raycast.OnCardHovered -= HoverCard;
+                _raycast.OnStudentHovered -= HoverStudent;
+                _raycast.OnCancelRequested -= ClearSelection;
+            }
+        }
+
+        private static Button Button(string label, Transform parent, float x1, float y1, float x2, float y2,
+            UnityEngine.Events.UnityAction action)
+        {
+            var button = UIStyleHelper.CreateButton(label, parent, label, 17, UIStyleHelper.ButtonAccentJade, action);
+            Span(button.GetComponent<RectTransform>(), x1, y1, x2, y2);
+            return button;
+        }
+
+        private static TMP_Text Text(string name, Transform parent, string content, float x1, float y1, float x2, float y2)
+        {
+            var text = UIStyleHelper.CreateText(name, parent, content, 18, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft);
+            text.raycastTarget = false;
+            Span(text.rectTransform, x1, y1, x2, y2);
+            return text;
+        }
+
+        private static void Span(RectTransform rect, float x1, float y1, float x2, float y2)
+        {
+            rect.anchorMin = new Vector2(x1, y1); rect.anchorMax = new Vector2(x2, y2);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+    }
+}

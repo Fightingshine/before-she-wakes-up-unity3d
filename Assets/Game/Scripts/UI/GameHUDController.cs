@@ -47,6 +47,8 @@ namespace ColdHer.UI
         private TMP_Text _speedBtnLabel;
         private TMP_Text _demoBtnLabel;
         private Image _demoBtnImage;
+        private RectTransform _toolRow;
+        private Button _speedButton, _demoButton, _menuButton;
 
         // 选中手牌后的三枚手绘复古印章坞
         private GameObject _actionBarRoot;
@@ -83,6 +85,37 @@ namespace ColdHer.UI
         public void Initialize(TabletopDirector director)
         {
             _director = director;
+        }
+
+        public void InitializeLan(UnityEngine.Events.UnityAction openJournal, UnityEngine.Events.UnityAction returnToRoom)
+        {
+            _speedButton.gameObject.SetActive(false);
+            _demoButton.gameObject.SetActive(false);
+            _turnStatusText.overflowMode = TextOverflowModes.Ellipsis;
+            var journal = UIStyleHelper.CreatePillButton("LanJournalBtn", _toolRow, "调查手账", 15f, Color.white, openJournal);
+            journal.GetComponent<RectTransform>().sizeDelta = new Vector2(96f, 38f);
+            journal.transform.SetSiblingIndex(_menuButton.transform.GetSiblingIndex());
+            _menuButton.onClick.RemoveAllListeners();
+            _menuButton.onClick.AddListener(returnToRoom);
+            _menuButton.GetComponentInChildren<TMP_Text>().text = "返回房间";
+            _menuButton.GetComponent<RectTransform>().sizeDelta = new Vector2(96f, 38f);
+            RefreshLanProgress(0, CardSpec.OfficialFourPlayerPreservationThreshold, CardSpec.OfficialFourPlayerDeckSize, false);
+        }
+
+        public void RefreshLanStatus(string status, bool canAct)
+        {
+            _turnStatusText.SetText(status);
+            _turnWaxSeal.color = canAct ? Color.white : new Color(0.86f, 0.80f, 0.76f, 0.95f);
+        }
+
+        public void RefreshLanProgress(int preservationCount, int threshold, int handCount, bool ended)
+        {
+            int remaining = Mathf.Max(0, handCount - GameState.PlayerCount);
+            int total = CardSpec.OfficialFourPlayerDeckSize - GameState.PlayerCount;
+            _targetSerumFill = ended ? 1f : Mathf.Clamp01((total - remaining) / (float)total);
+            _preservationCounterText.text = ended
+                ? $"牌局终结 · 调和区 {preservationCount} 张（目标 ≥ {threshold} 点）"
+                : $"剩余 {remaining} 步 · 调和区 {preservationCount} 张（目标 ≥ {threshold} 点）";
         }
 
         private void Update()
@@ -212,6 +245,7 @@ namespace ColdHer.UI
 
             // 1c. 右上暗黄铜精简工具胶囊
             var toolRow = UIStyleHelper.CreateRect("TopTools", transform);
+            _toolRow = toolRow;
             toolRow.anchorMin = new Vector2(1f, 1f);
             toolRow.anchorMax = new Vector2(1f, 1f);
             toolRow.pivot = new Vector2(1f, 1f);
@@ -225,10 +259,12 @@ namespace ColdHer.UI
             thlg.childControlHeight = true;
 
             var speedBtn = UIStyleHelper.CreatePillButton("SpeedBtn", toolRow, "速度 1x", 15f, Color.white, () => _director?.ToggleFastSpeedMode());
+            _speedButton = speedBtn;
             speedBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(84f, 38f);
             _speedBtnLabel = speedBtn.GetComponentInChildren<TMP_Text>();
 
             var demoBtn = UIStyleHelper.CreatePillButton("DemoBtn", toolRow, "F2 透视", 15f, Color.white, () => _director?.ToggleDemoXrayMode());
+            _demoButton = demoBtn;
             demoBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(96f, 38f);
             _demoBtnLabel = demoBtn.GetComponentInChildren<TMP_Text>();
             _demoBtnImage = demoBtn.GetComponent<Image>();
@@ -246,6 +282,7 @@ namespace ColdHer.UI
             rulesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(94f, 38f);
 
             var menuBtn = UIStyleHelper.CreatePillButton("MenuBtn", toolRow, "主菜单", 15f, UIStyleHelper.ButtonAccentWine, () => _director?.ReturnToMainMenu(), useBrassStyle: false);
+            _menuButton = menuBtn;
             menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(80f, 38f);
 
             // 2. 移除不搭的常驻名牌，改为「鼠标悬停 3D 人物浮现的人物档案卡」+ 共犯选自己时的临时底部胶囊
@@ -601,7 +638,8 @@ namespace ColdHer.UI
             _studentDossierRoot.SetActive(false);
         }
 
-        public void ShowStudentDossier(int seatId, string lastSpokenLine, bool isActiveTurn)
+        public void ShowStudentDossier(int seatId, string lastSpokenLine, bool isActiveTurn,
+            string avatarId = null, string participantName = null, bool isAiControlled = false)
         {
             if (_studentDossierRoot == null || seatId < 1 || seatId > 3)
             {
@@ -618,7 +656,7 @@ namespace ColdHer.UI
             string body;
             string defaultWhisper;
 
-            var avatar = MatchAvatarCatalog.Find(_director?.Engine?.State?.Players[seatId].AvatarId);
+            var avatar = MatchAvatarCatalog.Find(avatarId ?? _director?.Engine?.State?.Players[seatId].AvatarId);
             if (avatar != null)
             {
                 accent = new Color(0.63f, 0.53f, 0.36f, 1f);
@@ -626,6 +664,11 @@ namespace ColdHer.UI
                 subLine = "圣莉莉旧校舍 · 本局同桌";
                 body = "人物外观与底牌无关。请根据公开行动和查验线索推断身份。";
                 defaultWhisper = "◆ 正观察桌上的变化…";
+                if (participantName != null)
+                {
+                    subLine = isAiControlled ? $"{participantName} · AI 操作" : $"{participantName} · 真人";
+                    body = "圣莉莉旧校舍 · 本局同桌";
+                }
             }
             else if (seatId == 1)
             {

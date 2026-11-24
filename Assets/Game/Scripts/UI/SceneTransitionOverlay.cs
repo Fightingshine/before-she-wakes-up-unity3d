@@ -17,6 +17,7 @@ namespace ColdHer.UI
         private Image _progressFill;
         private TMP_Text _statusText;
         private bool _isLoading;
+        public bool IsLoading => _isLoading;
 
         public static SceneTransitionOverlay EnsureInstance()
         {
