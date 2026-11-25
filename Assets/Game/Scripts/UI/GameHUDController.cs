@@ -61,6 +61,11 @@ namespace ColdHer.UI
         private Button _btnFaceUp;
         private Button _btnPreservation;
         private Button _btnDoubt;
+        private System.Action _onFaceUpAction;
+        private System.Action _onPreservationAction;
+        private System.Action _onDoubtAction;
+        private System.Action<int> _onPreviewZoneHover;
+        private System.Action _onSelfTargetAction;
 
         // 右侧高清实体卡面检视框
         private GameObject _inspectorRoot;
@@ -91,12 +96,24 @@ namespace ColdHer.UI
             _director = director;
         }
 
-        public void InitializeLan(UnityEngine.Events.UnityAction openJournal, UnityEngine.Events.UnityAction returnToRoom)
+        public void InitializeLan(
+            UnityEngine.Events.UnityAction openJournal,
+            UnityEngine.Events.UnityAction returnToRoom,
+            System.Action onFaceUp = null,
+            System.Action onPreservation = null,
+            System.Action onDoubt = null,
+            System.Action<int> onPreviewZoneHover = null,
+            System.Action onSelfTarget = null)
         {
+            _onFaceUpAction = onFaceUp;
+            _onPreservationAction = onPreservation;
+            _onDoubtAction = onDoubt;
+            _onPreviewZoneHover = onPreviewZoneHover;
+            _onSelfTargetAction = onSelfTarget;
             _speedButton.gameObject.SetActive(false);
             _demoButton.gameObject.SetActive(false);
             _turnStatusText.overflowMode = TextOverflowModes.Ellipsis;
-            var journal = UIStyleHelper.CreatePillButton("LanJournalBtn", _toolRow, "调查手账", 15f, Color.white, openJournal);
+            var journal = UIStyleHelper.CreatePillButton("LanJournalBtn", _toolRow, "私密手账", 15f, Color.white, openJournal);
             journal.GetComponent<RectTransform>().sizeDelta = new Vector2(96f, 38f);
             journal.transform.SetSiblingIndex(_menuButton.transform.GetSiblingIndex());
             _menuButton.onClick.RemoveAllListeners();
@@ -172,14 +189,14 @@ namespace ColdHer.UI
             topScrim.rectTransform.anchoredPosition = Vector2.zero;
             topScrim.rectTransform.sizeDelta = new Vector2(0f, 118f);
 
-            // 1a. 左上角「红蜡封回合档案签」（加宽至 356px 且禁折行，两位数回合也稳居单行）
+            // 1a. 左上角「红蜡封回合档案签」（加宽至 412px 且禁折行，两位数回合与倒计时也稳居单行）
             var turnTag = UIStyleHelper.CreateBrassPill("TurnTag", transform, 0.96f);
             _turnTagRoot = turnTag.gameObject;
             turnTag.rectTransform.anchorMin = new Vector2(0f, 1f);
             turnTag.rectTransform.anchorMax = new Vector2(0f, 1f);
             turnTag.rectTransform.pivot = new Vector2(0f, 1f);
             turnTag.rectTransform.anchoredPosition = new Vector2(24f, -16f);
-            turnTag.rectTransform.sizeDelta = new Vector2(356f, 48f);
+            turnTag.rectTransform.sizeDelta = new Vector2(412f, 48f);
             turnTag.raycastTarget = false;
 
             _turnWaxSeal = UIStyleHelper.CreateIcon("TurnWaxSeal", turnTag.transform, "ui_wax_seal");
@@ -301,7 +318,11 @@ namespace ColdHer.UI
             // 2. 移除不搭的常驻名牌，改为「鼠标悬停 3D 人物浮现的人物档案卡」+ 共犯选自己时的临时底部胶囊
             BuildStudentDossierCard();
 
-            var selfBtn = UIStyleHelper.CreatePillButton("SelectSelfTargetBtn", transform, "选择自己（移至我面前）", 17f, new Color(0.46f, 0.34f, 0.14f, 0.96f), () => _director?.OnHumanClickSelfTarget(), useBrassStyle: false);
+            var selfBtn = UIStyleHelper.CreatePillButton("SelectSelfTargetBtn", transform, "选择自己（移至我面前）", 17f, new Color(0.46f, 0.34f, 0.14f, 0.96f), () =>
+            {
+                if (_onSelfTargetAction != null) _onSelfTargetAction.Invoke();
+                else _director?.OnHumanClickSelfTarget();
+            }, useBrassStyle: false);
             var selfRt = selfBtn.GetComponent<RectTransform>();
             selfRt.anchorMin = new Vector2(0.5f, 0.055f);
             selfRt.anchorMax = new Vector2(0.5f, 0.055f);
@@ -340,22 +361,22 @@ namespace ColdHer.UI
             _btnFaceUp = UIStyleHelper.CreateActionSealButton(
                 "BtnFaceUp", btnRow, "ui_stamp_eye", "正面打出", "发动角色技能",
                 UIStyleHelper.AccentCyan,
-                () => _director?.OnHumanChooseFaceUp(),
-                hovered => _director?.PreviewActionZoneHover(hovered ? 1 : 0),
+                () => { if (_onFaceUpAction != null) _onFaceUpAction.Invoke(); else _director?.OnHumanChooseFaceUp(); },
+                hovered => { if (_onPreviewZoneHover != null) _onPreviewZoneHover.Invoke(hovered ? 1 : 0); else _director?.PreviewActionZoneHover(hovered ? 1 : 0); },
                 restTiltDeg: -1.6f);
 
             _btnPreservation = UIStyleHelper.CreateActionSealButton(
                 "BtnPreservation", btnRow, "ui_stamp_vial", "注入调和区", "扣置计入调和点数",
                 UIStyleHelper.AccentEmerald,
-                () => _director?.OnHumanChoosePreservation(),
-                hovered => _director?.PreviewActionZoneHover(hovered ? 2 : 0),
+                () => { if (_onPreservationAction != null) _onPreservationAction.Invoke(); else _director?.OnHumanChoosePreservation(); },
+                hovered => { if (_onPreviewZoneHover != null) _onPreviewZoneHover.Invoke(hovered ? 2 : 0); else _director?.PreviewActionZoneHover(hovered ? 2 : 0); },
                 restTiltDeg: 0f);
 
             _btnDoubt = UIStyleHelper.CreateActionSealButton(
                 "BtnDoubt", btnRow, "ui_stamp_doubt", "盖章怀疑", "扣置指控对手",
                 new Color(0.92f, 0.44f, 0.42f, 1f),
-                () => _director?.OnHumanChooseDoubtMode(),
-                hovered => _director?.PreviewActionZoneHover(hovered ? 3 : 0),
+                () => { if (_onDoubtAction != null) _onDoubtAction.Invoke(); else _director?.OnHumanChooseDoubtMode(); },
+                hovered => { if (_onPreviewZoneHover != null) _onPreviewZoneHover.Invoke(hovered ? 3 : 0); else _director?.PreviewActionZoneHover(hovered ? 3 : 0); },
                 restTiltDeg: 1.6f);
 
             _actionBarRoot = actionPanel.gameObject;
@@ -840,13 +861,16 @@ namespace ColdHer.UI
             var profile = ResolveStudentDossier(resolvedAvatarId, screenSlot);
 
             Color accent = profile.Accent;
-            string nameLine = $"{profile.DisplayName}   <size=13><color={profile.TagColorHex}>{profile.ArchiveTag}</color></size>";
+            string seatTag = worldSeatId >= 0 ? $"{worldSeatId + 1}号位 · " : "";
+            string nameLine = $"{profile.DisplayName}   <size=13><color={profile.TagColorHex}>{seatTag}{profile.ArchiveTag}</color></size>";
             string subLine = profile.SchoolhouseRole;
-            if (!string.IsNullOrEmpty(participantName))
+            if (isAiControlled)
             {
-                subLine = isAiControlled
-                    ? $"{profile.SchoolhouseRole} · {participantName} (AI)"
-                    : $"{profile.SchoolhouseRole} · 玩家：{participantName}";
+                subLine = $"{profile.SchoolhouseRole} · AI 补位";
+            }
+            else if (!string.IsNullOrEmpty(participantName) && participantName != profile.DisplayName)
+            {
+                subLine = $"{profile.SchoolhouseRole} · 同席真人";
             }
             string body = profile.Body;
             string defaultWhisper = profile.DefaultWhisper;
@@ -924,9 +948,12 @@ namespace ColdHer.UI
             bool isHumanTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == viewerSeat;
             _activeTurnSeat = state.Phase == GamePhase.InProgress ? state.CurrentTurnPlayerId : -1;
 
+            int actingSeat = state.CurrentTurnPlayerId;
             _turnStatusText.text = state.Phase == GamePhase.Endgame
                 ? "终局结案揭示"
-                : $"第 {state.TurnCount + 1} 回合 · {currentSeat.SeatName} 行动 ({viewerSeat + 1}号位)";
+                : (isHumanTurn
+                    ? $"第 {state.TurnCount + 1} 回合 · {currentSeat.SeatName} ({actingSeat + 1}号位 · 你的回合)"
+                    : $"第 {state.TurnCount + 1} 回合 · {currentSeat.SeatName} ({actingSeat + 1}号位)");
             if (_turnWaxSeal != null)
             {
                 _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
@@ -974,13 +1001,21 @@ namespace ColdHer.UI
 
         public void ShowActionChoiceBar(CardType cardType, bool canPlay)
         {
+            ShowActionChoiceBar(cardType, canPlay, canPlay, canPlay);
+        }
+
+        public void ShowActionChoiceBar(CardType cardType, bool canFaceUp, bool canPreservation, bool canDoubt)
+        {
             var spec = CardSpec.Get(cardType);
-            _actionBarTitle.text = canPlay
+            bool anyPlayable = canFaceUp || canPreservation || canDoubt;
+            _actionBarTitle.text = anyPlayable
                 ? $"已选中【{spec.DisplayName} · 手掌 {spec.Value} 点】  请盖下行动印章"
-                : "【犯人】不可主动打出，仅能通过技能交换或传递";
-            _btnFaceUp.interactable = canPlay;
-            _btnPreservation.interactable = canPlay;
-            _btnDoubt.interactable = canPlay;
+                : (cardType == CardType.Prisoner
+                    ? "【犯人】不可主动打出，仅能通过技能交换或传递"
+                    : $"【{spec.DisplayName}】当前不可打出");
+            _btnFaceUp.interactable = canFaceUp;
+            _btnPreservation.interactable = canPreservation;
+            _btnDoubt.interactable = canDoubt;
             _actionBarRoot.SetActive(true);
             _actionBarJuice?.PlayPopIn(0.88f);
         }

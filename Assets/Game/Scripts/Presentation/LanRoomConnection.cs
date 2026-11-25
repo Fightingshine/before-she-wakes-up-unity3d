@@ -193,7 +193,7 @@ namespace ColdHer.Presentation
                 _upstream = upstream;
                 if (!Send(upstream, new LanAppMessage
                 {
-                    Kind = "join", ClientId = _clientId.ToString("N"), Nickname = CleanText(nickname, "调查员"),
+                    Kind = "join", ClientId = _clientId.ToString("N"), Nickname = CleanText(nickname, "夜访学生"),
                     RoomId = _roomId.ToString("N"), RulesVersion = RulesVersion, CatalogVersion = _catalog,
                     ProtocolVersion = LanWireCodec.ProtocolVersion
                 }))
@@ -316,7 +316,7 @@ namespace ColdHer.Presentation
                 && message.ProtocolVersion == LanWireCodec.ProtocolVersion;
             LanRoomSeat seat = null;
             var result = match && Guid.TryParse(message.ClientId, out var id)
-                ? _room.TryJoin(peer, id, CleanText(message.Nickname, "调查员"),
+                ? _room.TryJoin(peer, id, CleanText(message.Nickname, "夜访学生"),
                     (ushort)message.ProtocolVersion, message.CatalogVersion, out seat)
                 : LanRoomJoinResult.ProtocolVersionMismatch;
             if (result != LanRoomJoinResult.Joined)

@@ -632,10 +632,11 @@ namespace ColdHer.Presentation
                     SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null)
                     {
+                        string selfName = Engine.State.Players[HumanSeat].SeatName;
                         if (SeatCount == 4)
                         {
                             actionLogPanel.AppendLog(
-                                $"随机落座：你位于 {HumanSeat + 1} 号位（左：{Engine.State.Players[ToLogicalSeat(1)].SeatName} / 对面：{Engine.State.Players[ToLogicalSeat(2)].SeatName} / 右：{Engine.State.Players[ToLogicalSeat(3)].SeatName}）");
+                                $"随机落座：你扮演【{selfName}】位于 {HumanSeat + 1} 号位（左：{Engine.State.Players[ToLogicalSeat(1)].SeatName} / 对面：{Engine.State.Players[ToLogicalSeat(2)].SeatName} / 右：{Engine.State.Players[ToLogicalSeat(3)].SeatName}）");
                         }
                         else
                         {
@@ -643,7 +644,7 @@ namespace ColdHer.Presentation
                             for (int off = 1; off < SeatCount; off++)
                                 peers.Add(Engine.State.Players[ToLogicalSeat(off)].SeatName);
                             actionLogPanel.AppendLog(
-                                $"随机落座（{SeatCount}人局）：你位于 {HumanSeat + 1} 号位（顺时针：{string.Join(" → ", peers)}）");
+                                $"随机落座（{SeatCount}人局）：你扮演【{selfName}】位于 {HumanSeat + 1} 号位（顺时针：{string.Join(" → ", peers)}）");
                         }
                         actionLogPanel.AppendLog(evt.Message);
                     }

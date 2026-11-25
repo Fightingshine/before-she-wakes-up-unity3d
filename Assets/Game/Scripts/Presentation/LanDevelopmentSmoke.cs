@@ -395,15 +395,18 @@ namespace ColdHer.Presentation
 
         private void ObserveTakeover()
         {
-            if (_rounds != 0) return;
-            var seat = _session.CurrentView?.Seats.SingleOrDefault(item => item.DisplayName == DepartingPlayer);
-            if (seat == null) return;
-            if (!seat.IsAiControlled && _departedSeat < 0)
+            if (_rounds != 0 || _session.CurrentView == null) return;
+            int mySeat = _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
+            if (_departedSeat < 0)
             {
-                _departedSeat = seat.SeatId;
-                _departedAvatar = seat.AvatarId;
+                var peer = _session.CurrentView.Seats.FirstOrDefault(item => item.IsHuman && !item.IsAiControlled && item.SeatId != mySeat);
+                if (peer == null) return;
+                _departedSeat = peer.SeatId;
+                _departedAvatar = peer.AvatarId;
+                return;
             }
-            if (seat.IsAiControlled && seat.SeatId == _departedSeat && seat.AvatarId == _departedAvatar)
+            var seat = _session.CurrentView.Seats.SingleOrDefault(item => item.SeatId == _departedSeat);
+            if (seat != null && seat.IsAiControlled && seat.AvatarId == _departedAvatar)
                 _sawTakeover = true;
         }
 
@@ -490,18 +493,18 @@ namespace ColdHer.Presentation
         private void ProbeDoubtTarget(LanDecision decision)
         {
             var raycast = FindObjectOfType<TableRaycastController>();
-            var button = FindObjectsOfType<Button>().SingleOrDefault(candidate => candidate.name == "扣置怀疑");
+            var button = Resources.FindObjectsOfTypeAll<Button>().FirstOrDefault(candidate => candidate.name == "BtnDoubt" && candidate.gameObject.scene.IsValid());
             if (raycast == null || button == null || Camera.main == null)
             { Finish(false, "缺少三维选牌或怀疑入口"); return; }
             Physics.SyncTransforms();
             var camera = Camera.main.transform.position;
             Ray At(Vector3 point) => new Ray(camera, point - camera);
-            foreach (var card in FindObjectsOfType<CardView>().Where(card => card.OwnerPlayerId == 0 && card.IsInteractable))
+            foreach (var card in FindObjectsOfType<CardView>().Where(card => card.OwnerPlayerId == (_session.RoundSeat >= 0 ? _session.RoundSeat : 0) && card.IsInteractable))
             {
                 raycast.UpdateCardRaycast(At(card.transform.position), clicked: true);
-                if (button.interactable) break;
+                if (button.gameObject.activeInHierarchy && button.interactable) break;
             }
-            if (!button.interactable) { Finish(false, "实际牌桌射线没有选中可怀疑的手牌"); return; }
+            if (!button.gameObject.activeInHierarchy || !button.interactable) { Finish(false, "实际牌桌射线没有选中可怀疑的手牌"); return; }
             int remaining = _session.SecondsRemaining;
             button.onClick.Invoke();
             if (!raycast.IsSelectingDoubtZone) { Finish(false, "怀疑未开启三维目标模式"); return; }

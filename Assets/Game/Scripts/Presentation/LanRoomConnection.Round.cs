@@ -67,9 +67,11 @@ namespace ColdHer.Presentation
             for (int rSeat = 0; rSeat < seatCount; rSeat++)
             {
                 var seat = lobbySeats[_roundToLobbySeat[rSeat]];
+                var avatar = MatchAvatarCatalog.Find(draw[rSeat]);
+                string characterName = avatar != null ? avatar.DisplayName : seat.Nickname;
                 identities[rSeat] = new MatchSeatIdentity(
                     !seat.IsAi,
-                    seat.IsAi ? MatchAvatarCatalog.Find(draw[rSeat]).DisplayName : seat.Nickname,
+                    characterName,
                     draw[rSeat]);
             }
 

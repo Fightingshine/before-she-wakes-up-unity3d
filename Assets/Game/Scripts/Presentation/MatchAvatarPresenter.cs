@@ -35,7 +35,7 @@ namespace ColdHer.Presentation
             int clampedHuman = ((humanSeat % count) + count) % count;
             return roster.Select((id, seat) => new MatchSeatIdentity(
                 seat == clampedHuman,
-                seat == clampedHuman ? "你" : MatchAvatarCatalog.Find(id).DisplayName,
+                MatchAvatarCatalog.Find(id).DisplayName,
                 id)).ToArray();
         }
 

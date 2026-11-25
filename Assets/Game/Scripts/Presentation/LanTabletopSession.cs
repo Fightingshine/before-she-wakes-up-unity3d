@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using ColdHer.Core;
@@ -14,8 +15,23 @@ namespace ColdHer.Presentation
     /// <summary>客机牌桌只渲染席位投影，不实例化规则引擎。房主本机也使用同一视图。</summary>
     public sealed class LanTabletopSession : MonoBehaviour
     {
+        private readonly struct CardInspectMeta
+        {
+            public readonly CardType Type;
+            public readonly bool CanSee;
+            public readonly bool IsFromMemory;
+
+            public CardInspectMeta(CardType type, bool canSee, bool isFromMemory)
+            {
+                Type = type;
+                CanSee = canSee;
+                IsFromMemory = isFromMemory;
+            }
+        }
+
         private readonly Dictionary<int, CardView> _cards = new Dictionary<int, CardView>();
         private readonly Dictionary<int, int> _ownSlots = new Dictionary<int, int>();
+        private readonly Dictionary<int, CardInspectMeta> _cardMeta = new Dictionary<int, CardInspectMeta>();
         private readonly HashSet<int> _rendered = new HashSet<int>();
         private readonly string[] _avatars = new string[GameState.MaxPlayerCount];
         private LanRoomConnection _session;
@@ -28,9 +44,10 @@ namespace ColdHer.Presentation
         private ActionLogPanel _logs;
         private GameConfigSO _config;
         private GameObject _cardPrefab;
-        private RectTransform _hud, _journal, _targetActions;
+        private RectTransform _journal, _targetActions;
+        private UIMotionJuice _journalJuice;
         private TMP_Text _journalText;
-        private Button _face, _preserve, _doubt, _cancelTarget;
+        private Button _cancelTarget;
         private DoubtZoneTarget[] _doubtZones;
         private LanDecision _targetDecision;
         private LanDecisionOption[] _targetOptions;
@@ -38,14 +55,17 @@ namespace ColdHer.Presentation
         private string _targetPrompt;
         private LanSeatView _lastView;
         private LanDecision _lastDecision;
+        private CardView _selectedCard;
         private int _selectedSlot = -1;
         private int _hoveredSeat = -1;
         private string _lastStatus;
         private GameState _names;
         private TableAtmosphereController _atmosphere;
         private TabletopReplayController _replay;
+        private Coroutine _skillBannerCoroutine;
         private bool _raycastSubscribed;
         private bool _viewSeatInitialized;
+        private bool _seatIntroLogged;
 
         public void Bind(LanRoomConnection session, TabletopDirector director, GameConfigSO config,
             TableSlotLayout layout, TableRaycastController raycast, GameHUDController hud, SkillPromptModal modal,
@@ -104,25 +124,125 @@ namespace ColdHer.Presentation
         private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + SeatCount) % SeatCount;
         private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
 
+        private string GetCharacterName(int seatId)
+        {
+            if (_lastView?.Seats != null && seatId >= 0 && seatId < _lastView.Seats.Length)
+            {
+                var seat = _lastView.Seats[seatId];
+                var avatar = MatchAvatarCatalog.Find(seat.AvatarId);
+                if (avatar != null) return avatar.DisplayName;
+                if (!string.IsNullOrEmpty(seat.DisplayName)) return seat.DisplayName;
+            }
+            if (_names != null && seatId >= 0 && seatId < _names.SeatCount)
+                return _names.Players[seatId].SeatName;
+            return $"{seatId + 1}号位";
+        }
+
         private void BuildHud(Transform canvas)
         {
-            _gameHud?.InitializeLan(ShowJournal, _session.ReturnToLobby);
-            _hud = UIStyleHelper.CreateRect("LanActions", canvas);
-            Span(_hud, .56f, .035f, .98f, .112f);
-            _face = Button("正面技能", _hud, 0f, .06f, .32f, .94f, () => Play(PlayActionType.FaceUpSkill));
-            _preserve = Button("投入调和", _hud, .34f, .06f, .66f, .94f, () => Play(PlayActionType.Preservation));
-            _doubt = Button("扣置怀疑", _hud, .68f, .06f, 1f, .94f, () => Play(PlayActionType.Doubt));
+            // 统一复用单人模式同款三枚手绘复古印章坞、右侧高清检视框与底部自选胶囊
+            _gameHud?.InitializeLan(
+                ShowJournal,
+                _session.ReturnToLobby,
+                onFaceUp: () => Play(PlayActionType.FaceUpSkill),
+                onPreservation: () => Play(PlayActionType.Preservation),
+                onDoubt: () => Play(PlayActionType.Doubt),
+                onPreviewZoneHover: PreviewActionZoneHover,
+                onSelfTarget: () => SubmitTarget(ActiveRoundSeat));
+
+            // 仅在 3D 选人/怀疑模式下轻巧浮现于右下角的暗铜辅助胶囊（不遮挡手牌）
             _targetActions = UIStyleHelper.CreateRect("LanTargetActions", canvas);
-            Span(_targetActions, .69f, .035f, .98f, .112f);
-            Button("名单选人", _targetActions, .0f, .06f, .48f, .94f, OpenTargetList);
-            _cancelTarget = Button("取消怀疑", _targetActions, .52f, .06f, 1f, .94f, ClearSelection);
+            _targetActions.anchorMin = new Vector2(1f, 0f);
+            _targetActions.anchorMax = new Vector2(1f, 0f);
+            _targetActions.pivot = new Vector2(1f, 0f);
+            _targetActions.anchoredPosition = new Vector2(-24f, 24f);
+            _targetActions.sizeDelta = new Vector2(248f, 42f);
+            var hlg = _targetActions.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 10f;
+            hlg.childAlignment = TextAnchor.MiddleRight;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = true;
+
+            var listBtn = UIStyleHelper.CreatePillButton("名单选人", _targetActions, "名单选人", 15f, Color.white, OpenTargetList);
+            listBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(114f, 40f);
+            _cancelTarget = UIStyleHelper.CreatePillButton("取消怀疑", _targetActions, "取消怀疑", 15f, UIStyleHelper.ButtonAccentWine, ClearSelection, useBrassStyle: false);
+            _cancelTarget.GetComponent<RectTransform>().sizeDelta = new Vector2(114f, 40f);
             _targetActions.gameObject.SetActive(false);
-            _journal = UIStyleHelper.CreateObsidianModal("LanPrivateJournal", canvas, 1f).rectTransform;
-            Span(_journal, .18f, .20f, .82f, .81f);
-            _journalText = Text("Entries", _journal, "", .07f, .18f, .93f, .93f);
-            _journalText.alignment = TextAlignmentOptions.TopLeft;
-            _journalText.fontSize = 19;
-            Button("合上手账", _journal, .68f, .04f, .93f, .15f, () => _journal.gameObject.SetActive(false));
+
+            // 旧校舍暗黑曜石×天鹅绒托盘风格「私密查验手账」弹窗
+            var journalBackdrop = UIStyleHelper.CreatePanel("LanPrivateJournal", canvas, new Color(0.02f, 0.015f, 0.012f, 0.78f), addOutline: false);
+            UIStyleHelper.StretchFull(journalBackdrop.rectTransform);
+            _journal = journalBackdrop.rectTransform;
+
+            var win = UIStyleHelper.CreateObsidianModal("JournalWindow", journalBackdrop.transform, 0.99f).rectTransform;
+            win.anchorMin = new Vector2(0.5f, 0.5f);
+            win.anchorMax = new Vector2(0.5f, 0.5f);
+            win.pivot = new Vector2(0.5f, 0.5f);
+            win.sizeDelta = new Vector2(880f, 600f);
+            _journalJuice = win.gameObject.AddComponent<UIMotionJuice>();
+            _journalJuice.HoverScale = 1f;
+
+            var seal = UIStyleHelper.CreateIcon("JournalSeal", win, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-28f, -24f);
+            seal.rectTransform.sizeDelta = new Vector2(52f, 52f);
+            seal.color = new Color(1f, 1f, 1f, 0.86f);
+
+            var title = UIStyleHelper.CreateText("JournalTitle", win, "私密查验手账", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            title.rectTransform.anchorMin = new Vector2(0.10f, 0.845f);
+            title.rectTransform.anchorMax = new Vector2(0.90f, 0.935f);
+            title.rectTransform.offsetMin = Vector2.zero;
+            title.rectTransform.offsetMax = Vector2.zero;
+
+            var divider = UIStyleHelper.CreateGoldDivider("JournalDivider", win, 0.58f);
+            divider.rectTransform.anchorMin = new Vector2(0.12f, 0.832f);
+            divider.rectTransform.anchorMax = new Vector2(0.88f, 0.837f);
+            divider.rectTransform.offsetMin = Vector2.zero;
+            divider.rectTransform.offsetMax = Vector2.zero;
+
+            var tray = UIStyleHelper.CreateVelvetTray("JournalTray", win, 0.96f);
+            tray.rectTransform.anchorMin = new Vector2(0.06f, 0.165f);
+            tray.rectTransform.anchorMax = new Vector2(0.94f, 0.805f);
+            tray.rectTransform.offsetMin = Vector2.zero;
+            tray.rectTransform.offsetMax = Vector2.zero;
+
+            var scroll = tray.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = tray.rectTransform;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            tray.gameObject.AddComponent<RectMask2D>();
+
+            var content = UIStyleHelper.CreateRect("JournalContent", tray.transform);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = Vector2.one;
+            content.pivot = new Vector2(0.5f, 1f);
+            content.offsetMin = new Vector2(24f, 0f);
+            content.offsetMax = new Vector2(-24f, -18f);
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var vlg = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(0, 0, 0, 18);
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            scroll.content = content;
+
+            _journalText = UIStyleHelper.CreateText("Entries", content, "", 18f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            _journalText.lineSpacing = 6f;
+
+            var closeBtn = UIStyleHelper.CreateButton("合上手账", win, "合上手账", 18f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _journal.gameObject.SetActive(false);
+            }, useSerif: true);
+            var closeRt = closeBtn.GetComponent<RectTransform>();
+            closeRt.anchorMin = new Vector2(0.5f, 0.042f);
+            closeRt.anchorMax = new Vector2(0.5f, 0.042f);
+            closeRt.pivot = new Vector2(0.5f, 0f);
+            closeRt.sizeDelta = new Vector2(220f, 48f);
             _journal.gameObject.SetActive(false);
         }
 
@@ -150,25 +270,42 @@ namespace ColdHer.Presentation
                 foreach (var seat in view.Seats)
                 {
                     var avatar = MatchAvatarCatalog.Find(seat.AvatarId);
-                    _names.Players[seat.SeatId].SeatName = avatar != null && avatar.DisplayName != seat.DisplayName
-                        ? $"{seat.DisplayName} · {avatar.DisplayName}" : seat.DisplayName;
+                    string characterName = avatar != null ? avatar.DisplayName : seat.DisplayName;
                     var player = _names.Players[seat.SeatId];
+                    player.SeatName = characterName;
                     player.AvatarId = seat.AvatarId;
                     for (int i = 0; i < seat.HandCount; i++) player.Hand.Add(null);
                     for (int i = 0; i < seat.Doubt.Length; i++) player.DoubtCards.Add(null);
                     if (seat.SeatId >= 0 && seat.SeatId < _avatars.Length && _avatars[seat.SeatId] == seat.AvatarId) continue;
                     if (seat.SeatId >= 0 && seat.SeatId < _avatars.Length) _avatars[seat.SeatId] = seat.AvatarId;
-                    MatchAvatarPresenter.ApplySeat(seat.SeatId, seat.AvatarId, _names.Players[seat.SeatId].SeatName);
+                    MatchAvatarPresenter.ApplySeat(seat.SeatId, seat.AvatarId, characterName);
                 }
                 foreach (var zone in _doubtZones)
                 {
                     if (zone.TargetPlayerId >= 0 && zone.TargetPlayerId < _names.SeatCount)
                         zone.SetOwnerDisplayName(_names.Players[zone.TargetPlayerId].SeatName);
                 }
+                if (!_seatIntroLogged && _logs != null && mySeat >= 0 && mySeat < _names.SeatCount)
+                {
+                    _seatIntroLogged = true;
+                    var peers = new List<string>(SeatCount - 1);
+                    for (int off = 1; off < SeatCount; off++)
+                    {
+                        int logical = (mySeat + off) % SeatCount;
+                        peers.Add($"{_names.Players[logical].SeatName}({logical + 1}号位)");
+                    }
+                    _logs.AppendLog($"随机落座（{SeatCount}人局）：你扮演【{_names.Players[mySeat].SeatName}】位于 {mySeat + 1} 号位（顺时针：{string.Join(" → ", peers)}）");
+                }
                 if (view.HasPublicEvent)
                 {
                     _logs?.AppendLog(view.PublicEvent.Message);
                     PlayGesture(view.PublicEvent);
+                    if (view.PublicEvent.Kind == LanPublicEventKind.SkillAnnounced
+                        || (view.PublicEvent.Kind == LanPublicEventKind.CardPlayed
+                            && view.PublicEvent.ActionType == (int)PlayActionType.FaceUpSkill))
+                    {
+                        ShowSkillBannerTimed(view.PublicEvent.Message);
+                    }
                 }
                 SeatedStudentController.BroadcastHoldingCards(-1, true);
                 SeatedStudentController.BroadcastActiveSeat(view.CurrentTurnSeat);
@@ -185,12 +322,23 @@ namespace ColdHer.Presentation
                 EndTargetSelection();
                 _lastDecision = current;
                 _selectedSlot = -1;
+                _selectedCard = null;
                 foreach (var card in _cards.Values) card.SetSelected(false);
+                _layout?.SetActionPreviewZone(0);
+                _gameHud?.HideActionChoiceBar();
+                _gameHud?.HideToast();
                 _modal?.Hide();
                 if (current != null)
                 {
                     _journal.gameObject.SetActive(false);
-                    if (current.Kind != LanDecisionKind.TurnAction) PresentChoice(current);
+                    if (current.Kind == LanDecisionKind.TurnAction)
+                    {
+                        _gameHud?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+                    }
+                    else
+                    {
+                        PresentChoice(current);
+                    }
                 }
             }
             bool inReplay = _replay != null && _replay.IsActive;
@@ -198,14 +346,16 @@ namespace ColdHer.Presentation
             if (_lastView?.HasEndgame == true && _session.Lobby?.People != null)
                 _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
                     .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
-            if (!inReplay) UpdateButtons();
+            if (!inReplay) SyncTurnActionBar();
             UpdateClock();
         }
 
         private void RenderCards(LanSeatView view)
         {
             if (_layout == null || _cardPrefab == null) return;
-            _rendered.Clear(); _ownSlots.Clear();
+            _rendered.Clear();
+            _ownSlots.Clear();
+            _cardMeta.Clear();
             foreach (var seat in view.Seats)
             {
                 RenderZone(seat.Hand, view.HasEndgame);
@@ -215,6 +365,7 @@ namespace ColdHer.Presentation
             RenderZone(view.Preservation, view.HasEndgame);
             foreach (var key in _cards.Keys.Where(key => !_rendered.Contains(key)).ToArray())
             {
+                if (_selectedCard == _cards[key]) _selectedCard = null;
                 Destroy(_cards[key].gameObject);
                 _cards.Remove(key);
             }
@@ -231,10 +382,16 @@ namespace ColdHer.Presentation
                 var type = canSee ? (CardType)slot.CardType : CardType.HomeGoer;
                 bool localHand = ownerSeat == mySeat && slot.Zone == (int)CardZone.Hand;
                 bool faceUp = canSee && (slot.IsFaceUp || localHand || endgame);
+                bool isFromMemory = canSee && !slot.IsFaceUp && !localHand && !endgame;
                 _rendered.Add(key);
+                _cardMeta[key] = new CardInspectMeta(type, canSee, isFromMemory);
                 if (!_cards.TryGetValue(key, out var card) || card.CardType != type)
                 {
-                    if (card != null) Destroy(card.gameObject);
+                    if (card != null)
+                    {
+                        if (_selectedCard == card) _selectedCard = null;
+                        Destroy(card.gameObject);
+                    }
                     card = Instantiate(_cardPrefab, transform).GetComponent<CardView>();
                     var model = CardInstance.Create(key, type);
                     model.OwnerPlayerId = ownerSeat;
@@ -250,7 +407,11 @@ namespace ColdHer.Presentation
                 card.SnapTo(pos, rot, faceUp, targetScale);
                 card.IsInteractable = localHand && canSee && !endgame;
                 card.RefreshBackBadge(canSee ? (CardType?)type : null, false);
-                if (localHand) _ownSlots[key] = slot.SlotIndex;
+                if (localHand)
+                {
+                    _ownSlots[key] = slot.SlotIndex;
+                    if (slot.SlotIndex == _selectedSlot) _selectedCard = card;
+                }
             }
         }
 
@@ -267,18 +428,91 @@ namespace ColdHer.Presentation
             }
         }
 
+        private void ShowSkillBannerTimed(string message)
+        {
+            if (_gameHud == null || string.IsNullOrEmpty(message)) return;
+            if (_skillBannerCoroutine != null) StopCoroutine(_skillBannerCoroutine);
+            _skillBannerCoroutine = StartCoroutine(ShowSkillBannerRoutine(message));
+        }
+
+        private IEnumerator ShowSkillBannerRoutine(string message)
+        {
+            _gameHud.ShowSkillBanner(message);
+            yield return new WaitForSeconds(1.85f);
+            _gameHud?.HideSkillBanner();
+            _skillBannerCoroutine = null;
+        }
+
         private void SelectCard(CardView card)
         {
             if (card == null || _session.CurrentDecision?.Kind != LanDecisionKind.TurnAction
+                || _targetDecision != null
                 || !_ownSlots.TryGetValue(card.InstanceId, out int slot)) return;
+
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (_selectedSlot == slot)
+            {
+                ClearSelection();
+                return;
+            }
+
             _selectedSlot = slot;
+            _selectedCard = card;
             foreach (var view in _cards.Values) view.SetSelected(view == card);
-            UpdateButtons();
+            _gameHud?.HideToast();
+            SyncTurnActionBar();
         }
 
         private void HoverCard(CardView hovered)
         {
             foreach (var card in _cards.Values) card.SetHovered(card == hovered && card.IsInteractable);
+            if (_gameHud == null) return;
+            if (hovered == null)
+            {
+                _gameHud.HideCardInspector();
+                return;
+            }
+            _gameHud.HideStudentDossier();
+            if (_cardMeta.TryGetValue(hovered.InstanceId, out var meta) && meta.CanSee)
+            {
+                _gameHud.ShowCardInspector(meta.Type, isFromMemory: meta.IsFromMemory);
+            }
+            else
+            {
+                _gameHud.ShowUnknownCardInspector(hovered.CurrentZone);
+            }
+        }
+
+        private void PreviewActionZoneHover(int mode)
+        {
+            if (_targetDecision != null || _selectedSlot < 0 || _selectedCard == null) mode = 0;
+            var prompt = _session.CurrentDecision;
+            if (prompt == null || prompt.Kind != LanDecisionKind.TurnAction) mode = 0;
+
+            if (mode == 1 && !HasSelectedOption(prompt, PlayActionType.FaceUpSkill)) mode = 0;
+            if (mode == 2 && !HasSelectedOption(prompt, PlayActionType.Preservation)) mode = 0;
+            if (mode == 3 && !HasSelectedOption(prompt, PlayActionType.Doubt)) mode = 0;
+
+            _layout?.SetActionPreviewZone(mode == 3 ? 0 : mode);
+            if (mode == 3)
+            {
+                var doubtTargets = prompt.Options
+                    .Where(option => option.SlotIndex == _selectedSlot && option.ActionType == (int)PlayActionType.Doubt)
+                    .Select(option => option.TargetSeat)
+                    .Distinct()
+                    .ToList();
+                SeatedStudentController.BroadcastSelectableTargets(doubtTargets, isDoubtMode: true);
+            }
+            else
+            {
+                SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: true);
+            }
+        }
+
+        private bool HasSelectedOption(LanDecision prompt, PlayActionType action)
+        {
+            if (prompt == null || _selectedSlot < 0) return false;
+            return prompt.Options.Any(option => option.SlotIndex == _selectedSlot && option.ActionType == (int)action);
         }
 
         private void ClearSelection()
@@ -287,15 +521,23 @@ namespace ColdHer.Presentation
             {
                 if (_targetIsDoubt)
                 {
+                    AudioManager.EnsureInstance().PlayUiClick();
                     EndTargetSelection();
                     _modal?.Hide();
-                    UpdateButtons();
+                    SyncTurnActionBar();
                 }
                 return;
             }
             _selectedSlot = -1;
+            _selectedCard = null;
             foreach (var card in _cards.Values) card.SetSelected(false);
-            UpdateButtons();
+            _layout?.SetActionPreviewZone(0);
+            SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
+            _gameHud?.HideActionChoiceBar();
+            if (_session.CurrentDecision?.Kind == LanDecisionKind.TurnAction)
+            {
+                _gameHud?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+            }
         }
 
         private void HoverStudent(int logicalSeat)
@@ -310,29 +552,49 @@ namespace ColdHer.Presentation
             int screenSlot = DisplaySeat(logicalSeat);
             var seat = _lastView.Seats[logicalSeat];
             _gameHud?.ShowStudentDossier(screenSlot, null, _lastView.CurrentTurnSeat == logicalSeat,
-                seat.AvatarId, seat.DisplayName, seat.IsAiControlled, worldSeatId: logicalSeat);
+                seat.AvatarId, GetCharacterName(logicalSeat), seat.IsAiControlled, worldSeatId: logicalSeat);
         }
 
-        private void UpdateButtons()
+        private void SyncTurnActionBar()
         {
             var prompt = _session.CurrentDecision;
-            var options = prompt?.Kind == LanDecisionKind.TurnAction
-                ? prompt.Options.Where(option => option.SlotIndex == _selectedSlot).ToArray() : Array.Empty<LanDecisionOption>();
-            _hud.gameObject.SetActive(prompt?.Kind == LanDecisionKind.TurnAction && _targetDecision == null);
-            _face.interactable = options.Any(option => option.ActionType == (int)PlayActionType.FaceUpSkill);
-            _preserve.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Preservation);
-            _doubt.interactable = options.Any(option => option.ActionType == (int)PlayActionType.Doubt);
+            if (prompt == null || prompt.Kind != LanDecisionKind.TurnAction || _targetDecision != null
+                || _selectedSlot < 0 || _selectedCard == null)
+            {
+                _gameHud?.HideActionChoiceBar();
+                return;
+            }
+            var options = prompt.Options.Where(option => option.SlotIndex == _selectedSlot).ToArray();
+            bool canFaceUp = options.Any(option => option.ActionType == (int)PlayActionType.FaceUpSkill);
+            bool canPreservation = options.Any(option => option.ActionType == (int)PlayActionType.Preservation);
+            bool canDoubt = options.Any(option => option.ActionType == (int)PlayActionType.Doubt);
+            _gameHud?.ShowActionChoiceBar(_selectedCard.CardType, canFaceUp, canPreservation, canDoubt);
         }
 
         private void Play(PlayActionType action)
         {
             var prompt = _session.CurrentDecision;
-            if (prompt?.Kind != LanDecisionKind.TurnAction) return;
+            if (prompt?.Kind != LanDecisionKind.TurnAction || _selectedSlot < 0) return;
             var options = prompt.Options.Where(option => option.SlotIndex == _selectedSlot && option.ActionType == (int)action).ToArray();
             if (options.Length == 0) return;
+
+            AudioManager.EnsureInstance().PlayUiClick();
+            _layout?.SetActionPreviewZone(0);
             if (action == PlayActionType.Doubt)
-                BeginTargetSelection(prompt, options, "请选择怀疑的对象：", isDoubt: true);
-            else _session.SubmitChoice(options[0].OptionId);
+            {
+                _gameHud?.HideActionChoiceBar();
+                BeginTargetSelection(prompt, options, "请直接点击画面中的对手人物进行怀疑（右键取消）", isDoubt: true);
+            }
+            else
+            {
+                _selectedSlot = -1;
+                _selectedCard = null;
+                foreach (var card in _cards.Values) card.SetSelected(false);
+                SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
+                _gameHud?.HideActionChoiceBar();
+                _gameHud?.HideToast();
+                _session.SubmitChoice(options[0].OptionId);
+            }
         }
 
         private void BeginTargetSelection(LanDecision decision, LanDecisionOption[] options, string prompt, bool isDoubt)
@@ -341,7 +603,8 @@ namespace ColdHer.Presentation
             _targetOptions = options;
             _targetIsDoubt = isDoubt;
             _targetPrompt = prompt;
-            var logicalSeats = options.Select(option => option.TargetSeat).ToList();
+            var logicalSeats = options.Select(option => option.TargetSeat).Distinct().ToList();
+            bool canSelectSelf = logicalSeats.Contains(ActiveRoundSeat);
             SeatedStudentController.BroadcastSelectableTargets(logicalSeats, isDoubt);
             foreach (var zone in _doubtZones) zone.SetSelectable(isDoubt && logicalSeats.Contains(zone.TargetPlayerId));
             if (_raycast != null)
@@ -350,11 +613,15 @@ namespace ColdHer.Presentation
                 _raycast.SetDoubtZoneSelectionMode(isDoubt);
                 _raycast.SetPlayerTargetSelectionMode(!isDoubt);
             }
+            _gameHud?.HideActionChoiceBar();
             _gameHud?.HideStudentDossier();
-            _gameHud?.ShowToast(prompt);
+            _gameHud?.SetPlayerTargetSelectionMode(true, canSelectSelf ? new[] { 0 } : Array.Empty<int>(), isDoubtStyle: isDoubt);
+            string toast = isDoubt
+                ? prompt
+                : (canSelectSelf ? prompt + "（直接点击人物，或点击下方按钮选择自己）" : prompt + "（请直接点击画面中的人物进行选择）");
+            _gameHud?.ShowToast(toast);
             _cancelTarget.gameObject.SetActive(isDoubt);
             _targetActions.gameObject.SetActive(true);
-            UpdateButtons();
             if (_raycast == null || logicalSeats.All(seat => seat == ActiveRoundSeat)) OpenTargetList();
         }
 
@@ -362,6 +629,7 @@ namespace ColdHer.Presentation
         {
             var decision = _targetDecision;
             if (decision == null || !ReferenceEquals(decision, _session.CurrentDecision)) return;
+            AudioManager.EnsureInstance().PlayUiClick();
             _modal?.ShowSelectTarget(_names, _targetPrompt, _targetOptions.Select(option => option.TargetSeat).ToList(),
                 seat => { if (ReferenceEquals(decision, _targetDecision)) SubmitTarget(seat); });
         }
@@ -375,7 +643,11 @@ namespace ColdHer.Presentation
         {
             if (_targetDecision == null || !ReferenceEquals(_targetDecision, _session.CurrentDecision)) return;
             var option = _targetOptions.FirstOrDefault(item => item.TargetSeat == logicalSeat);
-            if (option != null) _session.SubmitChoice(option.OptionId);
+            if (option != null)
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _session.SubmitChoice(option.OptionId);
+            }
         }
 
         private void EndTargetSelection()
@@ -384,6 +656,7 @@ namespace ColdHer.Presentation
             _targetDecision = null;
             _targetOptions = null;
             _targetActions.gameObject.SetActive(false);
+            _gameHud?.SetPlayerTargetSelectionMode(false, null, isDoubtStyle: false);
             _gameHud?.HideToast();
             SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
             foreach (var zone in _doubtZones) zone.SetSelectable(false);
@@ -432,22 +705,40 @@ namespace ColdHer.Presentation
         private void ShowJournal()
         {
             if (_session.CurrentDecision != null) return;
+            AudioManager.EnsureInstance().PlayUiClick();
             var entries = _session.PrivateJournal;
-            _journalText.text = entries.Count == 0 ? "本局尚未收到私密查验结果。" : string.Join("\n\n",
-                entries.Select(info => info.Title + "\n" + info.Body + (info.RevealedCards.Length == 0 ? "" :
-                    "\n" + string.Join("、", info.RevealedCards.Where(card => card.CardType >= 0).Select(card => CardSpec.Get((CardType)card.CardType).DisplayName)))));
+            _journalText.text = entries.Count == 0
+                ? "<color=#B8AB98>本局尚未收到私密查验结果。\n发动【图书委员 / 风纪委员 / 优等生 / 大小姐】后的私密线索都会自动归档于此。</color>"
+                : string.Join("\n\n<color=#8C764D>────────────────────────────</color>\n\n",
+                    entries.Select(info => $"<b><color=#F2D396>◆ {info.Title}</color></b>\n{info.Body}" + (info.RevealedCards.Length == 0 ? "" :
+                        "\n<color=#8CC8E4>查验卡牌：" + string.Join("、", info.RevealedCards.Where(card => card.CardType >= 0).Select(card => CardSpec.Get((CardType)card.CardType).DisplayName)) + "</color>")));
             _journal.gameObject.SetActive(true);
             _journal.SetAsLastSibling();
+            _journalJuice?.PlayPopIn(0.92f);
         }
 
         private void UpdateClock()
         {
             var choice = _session.CurrentDecision;
             string status = "联机牌局 · 等待发牌";
-            if (_lastView?.HasEndgame == true) status = "本局已结算";
-            else if (choice != null) status = $"请操作 · {_session.SecondsRemaining} 秒";
-            else if (_lastView != null && _lastView.CurrentTurnSeat >= 0)
-                status = $"第 {_lastView.TurnCount + 1} 回合 · {_lastView.Seats[_lastView.CurrentTurnSeat].DisplayName} ({ActiveRoundSeat + 1}号位)";
+            if (_lastView?.HasEndgame == true)
+            {
+                status = "终局结案揭示";
+            }
+            else if (choice != null)
+            {
+                int mySeat = ActiveRoundSeat;
+                string myName = GetCharacterName(mySeat);
+                status = choice.Kind == LanDecisionKind.TurnAction && _lastView != null
+                    ? $"第 {_lastView.TurnCount + 1} 回合 · {myName} ({mySeat + 1}号位) · {_session.SecondsRemaining}s"
+                    : $"请回应 · {myName} ({mySeat + 1}号位) · {_session.SecondsRemaining}s";
+            }
+            else if (_lastView != null && _lastView.CurrentTurnSeat >= 0 && _lastView.CurrentTurnSeat < _lastView.Seats.Length)
+            {
+                int actingSeat = _lastView.CurrentTurnSeat;
+                string actingName = GetCharacterName(actingSeat);
+                status = $"第 {_lastView.TurnCount + 1} 回合 · {actingName} ({actingSeat + 1}号位)";
+            }
             if (_lastStatus == status) return;
             _lastStatus = status;
             _gameHud?.RefreshLanStatus(status, choice != null);
@@ -455,6 +746,9 @@ namespace ColdHer.Presentation
 
         private void ShowEnding(LanEndgameView result)
         {
+            _gameHud?.HideActionChoiceBar();
+            _gameHud?.HideCardInspector();
+            _gameHud?.HideToast();
             Action reviewAction = _session.CurrentRoundReplay != null ? (Action)OpenLanReplay : null;
             _ending?.Show(_names, new EndgameResult
             {
@@ -480,7 +774,8 @@ namespace ColdHer.Presentation
             if (_session.CurrentRoundReplay == null) return;
             AudioManager.EnsureInstance().PlayUiClick();
             if (_ending != null) _ending.Hide();
-            if (_hud != null) _hud.gameObject.SetActive(false);
+            _gameHud?.HideActionChoiceBar();
+            _gameHud?.HideCardInspector();
             if (_targetActions != null) _targetActions.gameObject.SetActive(false);
             if (_journal != null) _journal.gameObject.SetActive(false);
             UnsubscribeRaycast();
@@ -518,28 +813,6 @@ namespace ColdHer.Presentation
                 _session.ReplayAvailable -= RefreshEndgameReplayButton;
             }
             UnsubscribeRaycast();
-        }
-
-        private static Button Button(string label, Transform parent, float x1, float y1, float x2, float y2,
-            UnityEngine.Events.UnityAction action)
-        {
-            var button = UIStyleHelper.CreateButton(label, parent, label, 17, UIStyleHelper.ButtonAccentJade, action);
-            Span(button.GetComponent<RectTransform>(), x1, y1, x2, y2);
-            return button;
-        }
-
-        private static TMP_Text Text(string name, Transform parent, string content, float x1, float y1, float x2, float y2)
-        {
-            var text = UIStyleHelper.CreateText(name, parent, content, 18, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft);
-            text.raycastTarget = false;
-            Span(text.rectTransform, x1, y1, x2, y2);
-            return text;
-        }
-
-        private static void Span(RectTransform rect, float x1, float y1, float x2, float y2)
-        {
-            rect.anchorMin = new Vector2(x1, y1); rect.anchorMax = new Vector2(x2, y2);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
     }
 }

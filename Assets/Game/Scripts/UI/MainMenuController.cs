@@ -387,7 +387,7 @@ namespace ColdHer.UI
             seal.rectTransform.sizeDelta = new Vector2(54f, 54f);
             seal.color = new Color(1f, 1f, 1f, 0.84f);
 
-            var title = UIStyleHelper.CreateText("Title", win, "调查员履历与音频设定", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            var title = UIStyleHelper.CreateText("Title", win, "对局履历与音频设定", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             title.rectTransform.anchorMin = new Vector2(0.08f, 0.855f);
             title.rectTransform.anchorMax = new Vector2(0.92f, 0.945f);
             title.rectTransform.offsetMin = Vector2.zero;
