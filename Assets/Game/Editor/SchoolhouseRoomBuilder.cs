@@ -7,10 +7,18 @@ using UnityEngine;
 
 namespace ColdHer.Editor
 {
+    public enum SchoolhouseRoomTheme
+    {
+        Study4P = 0,
+        Infirmary3P = 1,
+        Library5P = 2,
+        CouncilHall6P = 3
+    }
+
     /// <summary>
-    /// 深夜旧校舍「图书档案室 × 秘密药剂角」室内实景模块化装配器。
-    /// 负责四墙围合建筑硬装、真镂空木格月光高窗、窗外细雨与摇曳树影、
-    /// Poly Haven CC0 写实家具/小物归一化布位、发光药剂标本瓶、六灯三色温与体积月光束。
+    /// 深夜旧校舍室内实景模块化装配器（支持 4 人深夜自习室 / 3 人保健暗室 / 5 人钟楼图书室 / 6 人学生会档案厅）。
+    /// 负责四墙围合建筑硬装、定制正多边形胡桃木牌桌、真镂空木格月光高窗、窗外细雨与摇曳树影、
+    /// Poly Haven CC0 写实家具/小物归一化布位、发光药剂标本瓶与多灯三色温氛围。
     /// 严格位于 Editor/ 目录，不进入独立打包运行时程序集。
     /// </summary>
     public static class SchoolhouseRoomBuilder
@@ -43,6 +51,20 @@ namespace ColdHer.Editor
 
         public static RoomAtmosphereBindings BuildRoom(bool includePreservationMat, bool holdCardsOnStart = false, bool includeSeatedStudents = true)
         {
+            return BuildRoomForTheme(SchoolhouseRoomTheme.Study4P, includePreservationMat, holdCardsOnStart, includeSeatedStudents);
+        }
+
+        public static RoomAtmosphereBindings BuildRoomForTheme(
+            SchoolhouseRoomTheme theme,
+            bool includePreservationMat,
+            bool holdCardsOnStart = false,
+            bool includeSeatedStudents = true)
+        {
+            if (theme != SchoolhouseRoomTheme.Study4P)
+            {
+                return BuildMultiPlayerThemedRoom(theme, includePreservationMat, holdCardsOnStart, includeSeatedStudents);
+            }
+
             EnsureRoomMaterialFolder();
             ConfigureRoomLightingGlobals();
 
@@ -1067,7 +1089,8 @@ namespace ColdHer.Editor
             float targetStandingHeight,
             float chairSeatSurfaceY,
             float phaseOffset,
-            bool holdCardsOnStart)
+            bool holdCardsOnStart,
+            int totalSeats = 4)
         {
             string prefabPath = baseAssetPath + ".prefab";
             string vrmPath = baseAssetPath + ".vrm";
@@ -1099,7 +1122,7 @@ namespace ColdHer.Editor
             NormalizeModelToHeightAndBottomY(wrapper, targetStandingHeight, FloorY, seatXZ, maxFootprintXZ: 2.2f);
 
             var controller = wrapper.AddComponent<SeatedStudentController>();
-            controller.ConfigureSeat(seatId, chairSeatSurfaceY, phaseOffset, holdCardsOnStart);
+            controller.ConfigureSeat(seatId, chairSeatSurfaceY, phaseOffset, holdCardsOnStart, totalSeats);
         }
 
         private static void BuildSeatTrinkets(Transform parent)
@@ -1872,6 +1895,1179 @@ namespace ColdHer.Editor
                 "Legacy Shaders/Particles/Alpha Blended",
                 "Assets/Game/Resources/UI/dust_soft.png",
                 new Color(0.95f, 0.90f, 0.78f, 0.42f));
+        }
+
+        #endregion
+
+        #region 6. 多人数主题房间与正多边形定制牌桌 (3P 保健暗室 / 5P 钟楼图书室 / 6P 学生会档案厅)
+
+        private static readonly string[] DefaultMultiSeatAvatarPaths =
+        {
+            "Assets/Game/Characters/Pool_WeiQi",
+            "Assets/Game/Characters/Seat1_LinQian",
+            "Assets/Game/Characters/Seat2_SuYan",
+            "Assets/Game/Characters/Seat3_XiaMi",
+            "Assets/Game/Characters/Pool_Alicia",
+            "Assets/Game/Characters/Pool_XingYao"
+        };
+
+        private static RoomAtmosphereBindings BuildMultiPlayerThemedRoom(
+            SchoolhouseRoomTheme theme,
+            bool includePreservationMat,
+            bool holdCardsOnStart,
+            bool includeSeatedStudents)
+        {
+            EnsureRoomMaterialFolder();
+
+            int seatCount;
+            float roomHalf;
+            float ceilingY;
+            float chairRadius;
+            float rugSize;
+            string roomTag;
+            string tableName;
+            int tableSides;
+            float tableOuterR;
+            Color feltColor;
+            Color ambientColor;
+            Color fogColor;
+            float fogDensity;
+            Color floorTint;
+            Color rugTint;
+            Color wainscotTint;
+            Color upperWallTint;
+            Color sideWallTint;
+            Color ceilingTint;
+            Color spotColor;
+            Color centerFillColor;
+            float centerFillIntensity;
+            float centerFillRange;
+
+            switch (theme)
+            {
+                case SchoolhouseRoomTheme.Infirmary3P:
+                    seatCount = 3;
+                    roomHalf = 3.20f;
+                    ceilingY = 2.90f;
+                    chairRadius = 1.44f;
+                    rugSize = 3.70f;
+                    roomTag = "Infirmary3P";
+                    tableName = "RoundApothecaryTable_3P";
+                    tableSides = 36;
+                    tableOuterR = 1.08f;
+                    feltColor = new Color(0.13f, 0.24f, 0.22f, 1f);
+                    ambientColor = new Color(0.13f, 0.175f, 0.185f, 1f);
+                    fogColor = new Color(0.024f, 0.050f, 0.062f, 1f);
+                    fogDensity = 0.024f;
+                    floorTint = new Color(0.46f, 0.44f, 0.40f, 1f);
+                    rugTint = new Color(0.14f, 0.27f, 0.26f, 1f);
+                    wainscotTint = new Color(0.30f, 0.34f, 0.32f, 1f);
+                    upperWallTint = new Color(0.36f, 0.49f, 0.50f, 1f);
+                    sideWallTint = new Color(0.34f, 0.44f, 0.46f, 1f);
+                    ceilingTint = new Color(0.20f, 0.25f, 0.27f, 1f);
+                    spotColor = new Color(0.95f, 0.88f, 0.72f, 1f);
+                    centerFillColor = new Color(0.86f, 0.94f, 0.90f, 1f);
+                    centerFillIntensity = 1.15f;
+                    centerFillRange = 5.4f;
+                    break;
+
+                case SchoolhouseRoomTheme.Library5P:
+                    seatCount = 5;
+                    roomHalf = 4.00f;
+                    ceilingY = 3.25f;
+                    chairRadius = 1.58f;
+                    rugSize = 4.60f;
+                    roomTag = "Library5P";
+                    tableName = "PentagonalLibraryTable_5P";
+                    tableSides = 5;
+                    tableOuterR = 1.48f;
+                    feltColor = new Color(0.27f, 0.11f, 0.13f, 1f);
+                    ambientColor = new Color(0.185f, 0.155f, 0.135f, 1f);
+                    fogColor = new Color(0.048f, 0.036f, 0.030f, 1f);
+                    fogDensity = 0.018f;
+                    floorTint = new Color(0.58f, 0.44f, 0.33f, 1f);
+                    rugTint = new Color(0.46f, 0.18f, 0.14f, 1f);
+                    wainscotTint = new Color(0.50f, 0.36f, 0.24f, 1f);
+                    upperWallTint = new Color(0.50f, 0.43f, 0.35f, 1f);
+                    sideWallTint = new Color(0.46f, 0.39f, 0.32f, 1f);
+                    ceilingTint = new Color(0.28f, 0.23f, 0.19f, 1f);
+                    spotColor = new Color(1.0f, 0.79f, 0.50f, 1f);
+                    centerFillColor = new Color(1.0f, 0.85f, 0.66f, 1f);
+                    centerFillIntensity = 1.32f;
+                    centerFillRange = 6.8f;
+                    break;
+
+                case SchoolhouseRoomTheme.CouncilHall6P:
+                default:
+                    seatCount = 6;
+                    roomHalf = 4.40f;
+                    ceilingY = 3.45f;
+                    chairRadius = 1.76f;
+                    rugSize = 5.20f;
+                    roomTag = "CouncilHall6P";
+                    tableName = "HexagonalCouncilTable_6P";
+                    tableSides = 6;
+                    tableOuterR = 1.62f;
+                    feltColor = new Color(0.15f, 0.16f, 0.19f, 1f);
+                    ambientColor = new Color(0.145f, 0.155f, 0.195f, 1f);
+                    fogColor = new Color(0.026f, 0.034f, 0.064f, 1f);
+                    fogDensity = 0.016f;
+                    floorTint = new Color(0.48f, 0.40f, 0.34f, 1f);
+                    rugTint = new Color(0.52f, 0.13f, 0.16f, 1f);
+                    wainscotTint = new Color(0.36f, 0.26f, 0.20f, 1f);
+                    upperWallTint = new Color(0.34f, 0.39f, 0.50f, 1f);
+                    sideWallTint = new Color(0.32f, 0.36f, 0.46f, 1f);
+                    ceilingTint = new Color(0.21f, 0.23f, 0.29f, 1f);
+                    spotColor = new Color(1.0f, 0.84f, 0.60f, 1f);
+                    centerFillColor = new Color(0.98f, 0.89f, 0.78f, 1f);
+                    centerFillIntensity = 1.45f;
+                    centerFillRange = 7.8f;
+                    break;
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = ambientColor;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = fogColor;
+            RenderSettings.fogDensity = fogDensity;
+
+            GameObject envRoot = new GameObject($"SchoolhouseEnvironment_{roomTag}");
+            var bindings = new RoomAtmosphereBindings();
+
+            // 1. 定制正多边形胡桃木牌桌、中央调和阵、避让全部牌区的顶点灯具与三色温主光
+            BuildPolygonalCardTable(envRoot.transform, tableName, roomTag, tableSides, tableOuterR, feltColor, isRoundPedestal: seatCount == 3);
+            BuildMultiPlayerCenterMatAndLamps(
+                envRoot.transform, seatCount, tableOuterR, includePreservationMat,
+                spotColor, centerFillColor, centerFillIntensity, centerFillRange,
+                out bindings.DeskLampLight, out bindings.OilLampLight);
+
+            // 2. 360° 全向围合定制尺幅建筑硬装 + 复古南门
+            float winMinX = roomHalf * 0.08f;
+            float winMaxX = roomHalf * 0.54f;
+            float winMinY = 0.12f;
+            float winMaxY = Mathf.Min(ceilingY - 0.52f, 2.52f);
+            BuildThemedRoomArchitecture(
+                envRoot.transform, roomTag, roomHalf, ceilingY, rugSize,
+                winMinX, winMaxX, winMinY, winMaxY,
+                floorTint, rugTint, wainscotTint, upperWallTint, sideWallTint, ceilingTint);
+
+            // 3. 北墙真镂空月光高窗、冷月细雨、树影与丁达尔光束
+            BuildThemedMoonlightWindow(envRoot.transform, roomHalf, winMinX, winMaxX, winMinY, winMaxY, out bindings.WindowBranchPivot);
+
+            // 4. N 把极坐标对称木椅、N 名落座 VRM 校园角色与专属主题家具陈设
+            BuildThemedFurnitureAndSeats(
+                envRoot.transform, theme, seatCount, roomHalf, ceilingY, chairRadius,
+                winMinX, winMinY, holdCardsOnStart, includeSeatedStudents, out bindings.CabinetCandleLight);
+
+            // 5. 室内微尘粒子
+            BuildFloatingDustParticles(envRoot.transform);
+
+            return bindings;
+        }
+
+        /// <summary>
+        /// 构建实体胡桃木正 K 边形牌桌（3P 正圆 K=36 + 三爪立柱 / 5P 正五边形 K=5 + 五顶点车旋腿 / 6P 正六边形 K=6 + 六顶点车旋腿），
+        /// 保证 0 号位南向为平整直边、桌面牌布严格齐平 Y = 0.000f、外圈胡桃木围框高出 4mm 且严密镶嵌黄铜线脚。
+        /// </summary>
+        private static void BuildPolygonalCardTable(
+            Transform parent,
+            string tableName,
+            string roomTag,
+            int sides,
+            float outerRadius,
+            Color feltTint,
+            bool isRoundPedestal)
+        {
+            GameObject tableRoot = new GameObject(tableName);
+            tableRoot.transform.SetParent(parent, false);
+
+            Material walnutTopMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/SquareTable_WalnutTop.mat",
+                ModelsDir + "/wooden_table_02/textures/wooden_table_02_diff_1k.jpg",
+                ModelsDir + "/wooden_table_02/textures/wooden_table_02_nor_gl_1k.exr",
+                new Color(0.68f, 0.56f, 0.46f, 1f), 0.30f, 0.04f, new Vector2(1.6f, 1.6f));
+
+            Material walnutDarkMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/SquareTable_WalnutDark.mat",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_diff_1k.jpg",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_nor_gl_1k.jpg",
+                new Color(0.48f, 0.38f, 0.31f, 1f), 0.24f, 0.04f, new Vector2(1.4f, 1.4f));
+
+            Material brassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/SquareTable_AntiqueBrass.mat", "Standard",
+                new Color(0.66f, 0.52f, 0.27f, 1f), 0.68f, 0.78f);
+
+            Material feltMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/TableFelt_{roomTag}.mat",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_diff_1k.jpg",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_nor_gl_1k.jpg",
+                feltTint, 0.12f, 0.01f, new Vector2(3.4f, 3.4f));
+
+            Mesh polyMesh = GetOrBuildPolygonPrismMesh(sides);
+            const float rimWidth = 0.11f;
+            float halfAngleRad = Mathf.PI / sides;
+            float cosHalf = Mathf.Cos(halfAngleRad);
+            float sinHalf = Mathf.Sin(halfAngleRad);
+            float outerInRadius = outerRadius * cosHalf;
+            float feltInRadius = outerInRadius - rimWidth;
+            float feltOuterRadius = feltInRadius / cosHalf;
+
+            // 1. 实木承重底板与下层阶梯线脚
+            CreateMeshObject("TableTopCoreSlab", tableRoot.transform, polyMesh, walnutDarkMat,
+                new Vector3(0f, -0.032f, 0f), Quaternion.identity,
+                new Vector3(outerRadius - 0.02f, 0.056f, outerRadius - 0.02f));
+
+            CreateMeshObject("TableTopLowerLip", tableRoot.transform, polyMesh, walnutDarkMat,
+                new Vector3(0f, -0.064f, 0f), Quaternion.identity,
+                new Vector3(outerRadius - 0.055f, 0.020f, outerRadius - 0.055f));
+
+            // 2. 嵌入式提花牌布（顶面精确 Y = 0.000f）
+            CreateMeshObject("TableSurfacePad", tableRoot.transform, polyMesh, feltMat,
+                new Vector3(0f, -0.003f, 0f), Quaternion.identity,
+                new Vector3(feltOuterRadius + 0.006f, 0.006f, feltOuterRadius + 0.006f));
+
+            // 3. 正 K 边形实木围框（高出牌布 4mm）与内缘黄铜细镶线
+            float rimCenterIn = (outerInRadius + feltInRadius) * 0.5f;
+            float rimSegLen = 2f * outerRadius * sinHalf + (sides <= 6 ? 0.018f : 0.012f);
+            float inlayIn = feltInRadius + 0.005f;
+            float inlayLen = 2f * (inlayIn / cosHalf) * sinHalf + 0.010f;
+            float stepDeg = 360f / sides;
+
+            for (int s = 0; s < sides; s++)
+            {
+                Quaternion rot = Quaternion.Euler(0f, s * stepDeg, 0f);
+                var rail = CreateBox($"RimRail_{s}", tableRoot.transform,
+                    rot * new Vector3(0f, -0.020f, -rimCenterIn),
+                    new Vector3(rimSegLen, 0.048f, rimWidth), walnutTopMat);
+                rail.transform.rotation = rot;
+
+                var inlay = CreateBox($"BrassInlay_{s}", tableRoot.transform,
+                    rot * new Vector3(0f, 0.0042f, -inlayIn),
+                    new Vector3(inlayLen, 0.003f, 0.010f), brassMat);
+                inlay.transform.rotation = rot;
+            }
+
+            if (isRoundPedestal)
+            {
+                // 3P 正圆药剂桌：圆形围裙 + 中央雕花车旋立柱 + 60°/180°/300° 三爪实木支脚（严格错开 0°/120°/240° 三把座椅）
+                CreateMeshObject("RoundApronBand", tableRoot.transform, polyMesh, walnutDarkMat,
+                    new Vector3(0f, -0.125f, 0f), Quaternion.identity,
+                    new Vector3(outerRadius - 0.14f, 0.112f, outerRadius - 0.14f));
+
+                var colUpper = CreateNoColliderPrimitive(PrimitiveType.Cylinder, "PedestalCapital", tableRoot.transform);
+                colUpper.transform.position = new Vector3(0f, -0.22f, 0f);
+                colUpper.transform.localScale = new Vector3(0.32f, 0.08f, 0.32f);
+                colUpper.GetComponent<MeshRenderer>().sharedMaterial = walnutDarkMat;
+
+                var colShaft = CreateNoColliderPrimitive(PrimitiveType.Cylinder, "PedestalShaft", tableRoot.transform);
+                colShaft.transform.position = new Vector3(0f, -0.49f, 0f);
+                colShaft.transform.localScale = new Vector3(0.22f, 0.24f, 0.22f);
+                colShaft.GetComponent<MeshRenderer>().sharedMaterial = walnutTopMat;
+
+                var colRing = CreateNoColliderPrimitive(PrimitiveType.Cylinder, "PedestalBrassRing", tableRoot.transform);
+                colRing.transform.position = new Vector3(0f, -0.46f, 0f);
+                colRing.transform.localScale = new Vector3(0.255f, 0.022f, 0.255f);
+                colRing.GetComponent<MeshRenderer>().sharedMaterial = brassMat;
+
+                var colBase = CreateNoColliderPrimitive(PrimitiveType.Cylinder, "PedestalBaseHub", tableRoot.transform);
+                colBase.transform.position = new Vector3(0f, -0.71f, 0f);
+                colBase.transform.localScale = new Vector3(0.34f, 0.075f, 0.34f);
+                colBase.GetComponent<MeshRenderer>().sharedMaterial = walnutDarkMat;
+
+                float[] clawAngles = { 60f, 180f, 300f };
+                for (int i = 0; i < clawAngles.Length; i++)
+                {
+                    Quaternion rot = Quaternion.Euler(0f, clawAngles[i], 0f);
+                    var claw = CreateBox($"PedestalClaw_{i}", tableRoot.transform,
+                        rot * new Vector3(0f, -0.745f, -0.34f),
+                        new Vector3(0.088f, 0.086f, 0.62f), walnutTopMat);
+                    claw.transform.rotation = rot * Quaternion.Euler(-12f, 0f, 0f);
+
+                    var paw = CreateBox($"PedestalClawBrass_{i}", tableRoot.transform,
+                        rot * new Vector3(0f, FloorY + 0.024f, -0.62f),
+                        new Vector3(0.098f, 0.048f, 0.11f), brassMat);
+                    paw.transform.rotation = rot;
+                }
+            }
+            else
+            {
+                // 5P / 6P 正多边形桌：K 面围板 + 黄铜抽屉拉手 + K 根顶点车旋方锥桌腿 + K 辐放射状拉撑
+                float apronIn = outerInRadius - 0.145f;
+                float apronLen = 2f * (apronIn / cosHalf) * sinHalf - 0.04f;
+                const float apronH = 0.118f;
+                const float apronY = -0.129f;
+                float legVertexR = outerRadius - 0.175f;
+                const float stretcherY = -0.645f;
+
+                for (int s = 0; s < sides; s++)
+                {
+                    Quaternion sideRot = Quaternion.Euler(0f, s * stepDeg, 0f);
+                    var skirt = CreateBox($"TableApron_{s}", tableRoot.transform,
+                        sideRot * new Vector3(0f, apronY, -apronIn),
+                        new Vector3(apronLen, apronH, 0.046f), walnutDarkMat);
+                    skirt.transform.rotation = sideRot;
+
+                    var pullPlate = CreateBox($"DrawerPull_{s}", tableRoot.transform,
+                        sideRot * new Vector3(0f, apronY, -apronIn - 0.032f),
+                        new Vector3(0.11f, 0.032f, 0.010f), brassMat);
+                    pullPlate.transform.rotation = sideRot;
+
+                    // 桌腿落在每两个相邻席位之间的多边形顶点处，完全避开全部座椅腿部空间
+                    Quaternion vRot = Quaternion.Euler(0f, (s + 0.5f) * stepDeg, 0f);
+                    Vector3 vPos = vRot * new Vector3(0f, 0f, -legVertexR);
+                    float lx = vPos.x;
+                    float lz = vPos.z;
+
+                    var cap = CreateBox($"TableLegCapital_{s}", tableRoot.transform, new Vector3(lx, -0.130f, lz), new Vector3(0.116f, 0.140f, 0.116f), walnutTopMat);
+                    cap.transform.rotation = vRot;
+                    var uCol = CreateBox($"TableLegUpperCollar_{s}", tableRoot.transform, new Vector3(lx, -0.214f, lz), new Vector3(0.126f, 0.028f, 0.126f), walnutDarkMat);
+                    uCol.transform.rotation = vRot;
+                    var shaft = CreateBox($"TableLegShaft_{s}", tableRoot.transform, new Vector3(lx, -0.452f, lz), new Vector3(0.092f, 0.448f, 0.092f), walnutTopMat);
+                    shaft.transform.rotation = vRot;
+                    var lCol = CreateBox($"TableLegLowerCollar_{s}", tableRoot.transform, new Vector3(lx, -0.688f, lz), new Vector3(0.104f, 0.024f, 0.104f), walnutDarkMat);
+                    lCol.transform.rotation = vRot;
+                    var foot = CreateBox($"TableLegFoot_{s}", tableRoot.transform, new Vector3(lx, -0.742f, lz), new Vector3(0.076f, 0.084f, 0.076f), walnutTopMat);
+                    foot.transform.rotation = vRot;
+                    var fer = CreateBox($"TableLegBrassFerrule_{s}", tableRoot.transform, new Vector3(lx, FloorY + 0.022f, lz), new Vector3(0.082f, 0.044f, 0.082f), brassMat);
+                    fer.transform.rotation = vRot;
+
+                    // 顶点拉撑辐射至中心枢纽
+                    var spoke = CreateBox($"RadialStretcher_{s}", tableRoot.transform,
+                        vRot * new Vector3(0f, stretcherY, -legVertexR * 0.5f),
+                        new Vector3(0.052f, 0.044f, legVertexR - 0.06f), walnutDarkMat);
+                    spoke.transform.rotation = vRot;
+                }
+
+                CreateMeshObject("StretcherCenterHub", tableRoot.transform, polyMesh, walnutTopMat,
+                    new Vector3(0f, stretcherY + 0.010f, 0f), Quaternion.identity,
+                    new Vector3(0.24f, 0.084f, 0.24f));
+                CreateMeshObject("StretcherHubFinial", tableRoot.transform, polyMesh, brassMat,
+                    new Vector3(0f, stretcherY + 0.068f, 0f), Quaternion.identity,
+                    new Vector3(0.10f, 0.042f, 0.10f));
+            }
+        }
+
+        private static Mesh GetOrBuildPolygonPrismMesh(int sides)
+        {
+            string meshPath = $"{RoomMaterialsDir}/PolyPrism_K{sides}.asset";
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            bool isNew = mesh == null;
+            if (isNew) mesh = new Mesh { name = $"PolyPrism_K{sides}" };
+            else mesh.Clear();
+
+            var verts = new List<Vector3>(sides * 6 + 2);
+            var uvs = new List<Vector2>(sides * 6 + 2);
+            var tris = new List<int>(sides * 12);
+
+            var ringX = new float[sides];
+            var ringZ = new float[sides];
+            float step = 360f / sides;
+            for (int i = 0; i < sides; i++)
+            {
+                // 顶点偏移半步使 0 号边精准朝向 -Z（正南平直边）
+                float rad = (i + 0.5f) * step * Mathf.Deg2Rad;
+                ringX[i] = -Mathf.Sin(rad);
+                ringZ[i] = -Mathf.Cos(rad);
+            }
+
+            // 顶面圆盘 (+Y)
+            int topCenter = verts.Count;
+            verts.Add(new Vector3(0f, 0.5f, 0f));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            int topStart = verts.Count;
+            for (int i = 0; i < sides; i++)
+            {
+                verts.Add(new Vector3(ringX[i], 0.5f, ringZ[i]));
+                uvs.Add(new Vector2(ringX[i] * 0.5f + 0.5f, ringZ[i] * 0.5f + 0.5f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                Vector3 v1 = verts[topStart + i] - verts[topCenter];
+                Vector3 v2 = verts[topStart + next] - verts[topCenter];
+                if (Vector3.Cross(v1, v2).y >= 0f)
+                {
+                    tris.Add(topCenter); tris.Add(topStart + i); tris.Add(topStart + next);
+                }
+                else
+                {
+                    tris.Add(topCenter); tris.Add(topStart + next); tris.Add(topStart + i);
+                }
+            }
+
+            // 底面圆盘 (-Y)
+            int botCenter = verts.Count;
+            verts.Add(new Vector3(0f, -0.5f, 0f));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            int botStart = verts.Count;
+            for (int i = 0; i < sides; i++)
+            {
+                verts.Add(new Vector3(ringX[i], -0.5f, ringZ[i]));
+                uvs.Add(new Vector2(ringX[i] * 0.5f + 0.5f, ringZ[i] * 0.5f + 0.5f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                Vector3 v1 = verts[botStart + i] - verts[botCenter];
+                Vector3 v2 = verts[botStart + next] - verts[botCenter];
+                if (Vector3.Cross(v1, v2).y <= 0f)
+                {
+                    tris.Add(botCenter); tris.Add(botStart + i); tris.Add(botStart + next);
+                }
+                else
+                {
+                    tris.Add(botCenter); tris.Add(botStart + next); tris.Add(botStart + i);
+                }
+            }
+
+            // K 面垂直侧壁（向外法线）
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                Vector3 b0 = new Vector3(ringX[i], -0.5f, ringZ[i]);
+                Vector3 t0 = new Vector3(ringX[i],  0.5f, ringZ[i]);
+                Vector3 t1 = new Vector3(ringX[next],  0.5f, ringZ[next]);
+                Vector3 b1 = new Vector3(ringX[next], -0.5f, ringZ[next]);
+                Vector3 outward = new Vector3(ringX[i] + ringX[next], 0f, ringZ[i] + ringZ[next]).normalized;
+                float u0 = i / (float)sides;
+                float u1 = (i + 1) / (float)sides;
+                AddOrientedQuad(verts, uvs, tris, b0, t0, t1, b1,
+                    new Vector2(u0, 0f), new Vector2(u0, 1f), new Vector2(u1, 1f), new Vector2(u1, 0f), outward);
+            }
+
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            if (isNew) AssetDatabase.CreateAsset(mesh, meshPath);
+            else EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
+        private static GameObject CreateMeshObject(
+            string name,
+            Transform parent,
+            Mesh mesh,
+            Material mat,
+            Vector3 pos,
+            Quaternion rot,
+            Vector3 scale)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(pos, rot);
+            go.transform.localScale = scale;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            return go;
+        }
+
+        private static void BuildMultiPlayerCenterMatAndLamps(
+            Transform parent,
+            int seatCount,
+            float tableOuterR,
+            bool includePreservationMat,
+            Color spotColor,
+            Color centerFillColor,
+            float centerFillIntensity,
+            float centerFillRange,
+            out Light deskLampLight,
+            out Light oilLampLight)
+        {
+            if (includePreservationMat)
+            {
+                Texture2D presTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/preservation_mat.png");
+                Material presMat = CreateOrLoadMaterial(MaterialsDir + "/PreservationMat.mat", "Standard", new Color(0.82f, 0.80f, 0.78f, 1f), 0.12f, 0.02f);
+                if (presTex != null)
+                {
+                    presMat.mainTexture = presTex;
+                    presMat.EnableKeyword("_EMISSION");
+                    presMat.SetTexture("_EmissionMap", presTex);
+                    presMat.SetColor("_EmissionColor", new Color(0.24f, 0.23f, 0.22f, 1f));
+                    EditorUtility.SetDirty(presMat);
+                }
+
+                GameObject matQuad = CreateNoColliderPrimitive(PrimitiveType.Quad, "PreservationRitualMat", parent);
+                matQuad.transform.position = new Vector3(0f, 0.004f, 0f);
+                matQuad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                matQuad.transform.localScale = new Vector3(0.42f, 0.60f, 1f);
+                matQuad.GetComponent<MeshRenderer>().sharedMaterial = presMat;
+            }
+
+            // 将台灯与油灯精准落在相邻席位之间的空闲多边形顶点区（避开所有 3/5/6 席牌区）
+            float propR = tableOuterR - 0.22f;
+            float lampAngle = seatCount == 3 ? 180f : (seatCount == 5 ? 180f : 150f);
+            float oilAngle = seatCount == 3 ? 60f : (seatCount == 5 ? 252f : 210f);
+            Vector3 lampVec = Quaternion.Euler(0f, lampAngle, 0f) * new Vector3(0f, 0f, -propR);
+            Vector3 oilVec = Quaternion.Euler(0f, oilAngle, 0f) * new Vector3(0f, 0f, -propR);
+
+            GameObject lampFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/desk_lamp_arm_01/desk_lamp_arm_01_1k.fbx");
+            Material lampMat = CreatePbrMaterial(
+                MaterialsDir + "/PolyHaven_DeskLamp.mat",
+                ModelsDir + "/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_1k.jpg",
+                ModelsDir + "/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_1k.exr",
+                new Color(0.85f, 0.82f, 0.76f, 1f), 0.45f, 0.65f);
+
+            if (lampFbx != null)
+            {
+                GameObject lamp = (GameObject)PrefabUtility.InstantiatePrefab(lampFbx);
+                lamp.name = "DeskLamp_CC0";
+                lamp.transform.SetParent(parent, false);
+                StripAllColliders(lamp);
+                lamp.transform.rotation = Quaternion.Euler(0f, lampAngle, 0f);
+                ApplyMaterialRecursive(lamp, lampMat);
+                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.50f, targetBottomY: 0.0f, centerXZ: new Vector2(lampVec.x, lampVec.z));
+            }
+
+            GameObject lampLightGo = new GameObject("DeskLampSpotLight");
+            lampLightGo.transform.SetParent(parent, false);
+            lampLightGo.transform.position = new Vector3(lampVec.x * 0.78f, 1.24f, lampVec.z * 0.78f);
+            lampLightGo.transform.LookAt(Vector3.zero);
+            deskLampLight = lampLightGo.AddComponent<Light>();
+            deskLampLight.type = LightType.Spot;
+            deskLampLight.color = spotColor;
+            deskLampLight.intensity = seatCount >= 5 ? 2.65f : 2.35f;
+            deskLampLight.range = seatCount >= 5 ? 10.5f : 8.5f;
+            deskLampLight.spotAngle = seatCount >= 5 ? 132f : 122f;
+            deskLampLight.shadows = LightShadows.Soft;
+            deskLampLight.shadowStrength = 0.68f;
+
+            GameObject centerFillGo = new GameObject("TableCenterWarmLight");
+            centerFillGo.transform.SetParent(parent, false);
+            centerFillGo.transform.position = new Vector3(0f, 1.48f, 0f);
+            var centerFill = centerFillGo.AddComponent<Light>();
+            centerFill.type = LightType.Point;
+            centerFill.color = centerFillColor;
+            centerFill.intensity = centerFillIntensity;
+            centerFill.range = centerFillRange;
+            centerFill.shadows = LightShadows.None;
+
+            GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
+            Material oilMat = CreatePbrMaterial(
+                MaterialsDir + "/PolyHaven_OilLamp.mat",
+                ModelsDir + "/vintage_oil_lamp/textures/vintage_oil_lamp_diff_1k.jpg",
+                ModelsDir + "/vintage_oil_lamp/textures/vintage_oil_lamp_nor_gl_1k.exr",
+                new Color(0.88f, 0.76f, 0.58f, 1f), 0.48f, 0.60f);
+
+            if (oilFbx != null)
+            {
+                GameObject oil = (GameObject)PrefabUtility.InstantiatePrefab(oilFbx);
+                oil.name = "VintageOilLamp_CC0";
+                oil.transform.SetParent(parent, false);
+                StripAllColliders(oil);
+                ApplyMaterialRecursive(oil, oilMat);
+                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.32f, targetBottomY: 0.0f, centerXZ: new Vector2(oilVec.x, oilVec.z));
+            }
+
+            GameObject oilLightGo = new GameObject("OilLampPointLight");
+            oilLightGo.transform.SetParent(parent, false);
+            oilLightGo.transform.position = new Vector3(oilVec.x, 0.36f, oilVec.z);
+            oilLampLight = oilLightGo.AddComponent<Light>();
+            oilLampLight.type = LightType.Point;
+            oilLampLight.color = new Color(1.0f, 0.62f, 0.28f, 1f);
+            oilLampLight.intensity = 1.55f;
+            oilLampLight.range = 4.6f;
+            oilLampLight.shadows = LightShadows.None;
+
+            GameObject moonDirGo = new GameObject("MoonlightDirectional");
+            moonDirGo.transform.SetParent(parent, false);
+            moonDirGo.transform.rotation = Quaternion.Euler(44f, 24f, 0f);
+            var moonDir = moonDirGo.AddComponent<Light>();
+            moonDir.type = LightType.Directional;
+            moonDir.color = new Color(0.45f, 0.62f, 0.88f, 1f);
+            moonDir.intensity = 0.30f;
+            moonDir.shadows = LightShadows.None;
+
+            // 其余空闲顶点点缀桌缘微叙事小物（完全避开所有席位出牌区）
+            GameObject trinketRoot = new GameObject("SeatStoryTrinkets");
+            trinketRoot.transform.SetParent(parent, false);
+            float stepDeg = 360f / seatCount;
+            for (int k = 0; k < seatCount; k++)
+            {
+                float vAngle = (k + 0.5f) * stepDeg;
+                if (Mathf.Abs(Mathf.DeltaAngle(vAngle, lampAngle)) < 5f
+                    || Mathf.Abs(Mathf.DeltaAngle(vAngle, oilAngle)) < 5f)
+                {
+                    continue;
+                }
+                Vector3 p = Quaternion.Euler(0f, vAngle, 0f) * new Vector3(0f, 0f, -propR);
+                if (k % 3 == 0)
+                {
+                    BuildGlowingApothecaryVials(trinketRoot.transform, $"TableVertexVials_{k}", new Vector3(p.x, 0.001f, p.z), scale: 0.55f);
+                }
+                else if (k % 3 == 1)
+                {
+                    PlaceModelByMaxExtent(trinketRoot.transform, $"TableVertexClipboard_{k}", "clipboard",
+                        targetMaxExtent: 0.16f, bottomY: 0.001f, centerXZ: new Vector2(p.x, p.z),
+                        eulerDeg: new Vector3(0f, vAngle + 28f, 0f),
+                        tint: new Color(0.84f, 0.78f, 0.70f, 1f), smoothness: 0.25f);
+                }
+                else
+                {
+                    PlaceModelByHeight(trinketRoot.transform, $"TableVertexCandle_{k}", "brass_candleholders",
+                        targetHeight: 0.19f, bottomY: 0.001f, centerXZ: new Vector2(p.x, p.z), yawDeg: vAngle,
+                        tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
+                }
+            }
+        }
+
+        private static void BuildThemedRoomArchitecture(
+            Transform parent,
+            string roomTag,
+            float roomHalf,
+            float ceilingY,
+            float rugSize,
+            float winMinX, float winMaxX, float winMinY, float winMaxY,
+            Color floorTint, Color rugTint, Color wainscotTint, Color upperWallTint, Color sideWallTint, Color ceilingTint)
+        {
+            GameObject archRoot = new GameObject("RoomArchitecture");
+            archRoot.transform.SetParent(parent, false);
+
+            Material woodFloorMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_WoodFloor.mat",
+                TexturesDir + "/old_wood_floor/old_wood_floor_diff_1k.jpg",
+                TexturesDir + "/old_wood_floor/old_wood_floor_nor_gl_1k.jpg",
+                floorTint, 0.26f, 0.02f, new Vector2(roomHalf, roomHalf));
+
+            Material rugMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_Rug.mat",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_diff_1k.jpg",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_nor_gl_1k.jpg",
+                rugTint, 0.08f, 0.0f, new Vector2(3.8f, 3.8f));
+
+            Material rugTrimMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/AntiqueRugTrim.mat", "Standard",
+                new Color(0.38f, 0.29f, 0.15f, 1f), 0.16f, 0.22f);
+
+            Material wainscotMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_Wainscot.mat",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_diff_1k.jpg",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_nor_gl_1k.jpg",
+                wainscotTint, 0.28f, 0.04f, new Vector2(3.6f, 1.4f));
+
+            Material trimWoodMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/DarkTimberTrim_CC0.mat",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_diff_1k.jpg",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_nor_gl_1k.jpg",
+                new Color(0.30f, 0.22f, 0.16f, 1f), 0.32f, 0.05f, new Vector2(2.0f, 1.0f));
+
+            Material upperWallMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_UpperWall.mat",
+                TexturesDir + "/blue_plaster_wall/blue_plaster_wall_diff_1k.jpg",
+                TexturesDir + "/blue_plaster_wall/blue_plaster_wall_nor_gl_1k.jpg",
+                upperWallTint, 0.08f, 0.0f, new Vector2(3.0f, 1.8f));
+
+            Material sideWallpaperMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_SideWallpaper.mat",
+                TexturesDir + "/decrepit_wallpaper/decrepit_wallpaper_diff_1k.jpg",
+                TexturesDir + "/decrepit_wallpaper/decrepit_wallpaper_nor_gl_1k.jpg",
+                sideWallTint, 0.08f, 0.0f, new Vector2(3.6f, 1.8f));
+
+            Material ceilingMat = CreatePbrMaterial(
+                $"{RoomMaterialsDir}/{roomTag}_Ceiling.mat",
+                TexturesDir + "/blue_plaster_wall/blue_plaster_wall_diff_1k.jpg",
+                TexturesDir + "/blue_plaster_wall/blue_plaster_wall_nor_gl_1k.jpg",
+                ceilingTint, 0.05f, 0.0f, new Vector2(3.5f, 3.5f));
+
+            float roomSpan = roomHalf * 2f;
+            float minX = -roomHalf;
+            float maxX = roomHalf;
+            float minZ = -roomHalf;
+            float maxZ = roomHalf;
+            float wainscotTopY = 0.60f;
+            float wainscotH = wainscotTopY - FloorY;
+            float upperH = ceilingY - wainscotTopY;
+            float wallT = 0.18f;
+
+            // 1. 地板与中心对称提花地毯
+            CreateBox("RoomFloor", archRoot.transform,
+                new Vector3(0f, FloorY - 0.05f, 0f),
+                new Vector3(roomSpan + 0.6f, 0.10f, roomSpan + 0.6f), woodFloorMat);
+
+            CreateBox("AntiqueRugBase", archRoot.transform,
+                new Vector3(0f, FloorY + 0.004f, 0f),
+                new Vector3(rugSize, 0.008f, rugSize), rugTrimMat);
+            CreateBox("AntiqueRugCenter", archRoot.transform,
+                new Vector3(0f, FloorY + 0.007f, 0f),
+                new Vector3(rugSize - 0.20f, 0.008f, rugSize - 0.20f), rugMat);
+
+            // 2. 北墙（开窗洞）
+            float backZ = maxZ + wallT * 0.5f;
+            float leftSpanW = winMinX - minX;
+            float leftSpanX = (minX + winMinX) * 0.5f;
+            CreateBox("BackWall_LeftWainscot", archRoot.transform,
+                new Vector3(leftSpanX, FloorY + wainscotH * 0.5f, backZ), new Vector3(leftSpanW, wainscotH, wallT), wainscotMat);
+            CreateBox("BackWall_LeftUpper", archRoot.transform,
+                new Vector3(leftSpanX, wainscotTopY + upperH * 0.5f, backZ), new Vector3(leftSpanW, upperH, wallT), upperWallMat);
+
+            float rightSpanW = maxX - winMaxX;
+            float rightSpanX = (winMaxX + maxX) * 0.5f;
+            CreateBox("BackWall_RightWainscot", archRoot.transform,
+                new Vector3(rightSpanX, FloorY + wainscotH * 0.5f, backZ), new Vector3(rightSpanW, wainscotH, wallT), wainscotMat);
+            CreateBox("BackWall_RightUpper", archRoot.transform,
+                new Vector3(rightSpanX, wainscotTopY + upperH * 0.5f, backZ), new Vector3(rightSpanW, upperH, wallT), upperWallMat);
+
+            float winW = winMaxX - winMinX;
+            float winMidX = (winMinX + winMaxX) * 0.5f;
+            float belowH = winMinY - FloorY;
+            CreateBox("BackWall_BelowWindow", archRoot.transform,
+                new Vector3(winMidX, FloorY + belowH * 0.5f, backZ), new Vector3(winW, belowH, wallT), wainscotMat);
+            float aboveH = ceilingY - winMaxY;
+            CreateBox("BackWall_AboveWindow", archRoot.transform,
+                new Vector3(winMidX, winMaxY + aboveH * 0.5f, backZ), new Vector3(winW, aboveH, wallT), upperWallMat);
+
+            CreateBox("BackChairRail_Left", archRoot.transform,
+                new Vector3(leftSpanX, wainscotTopY, maxZ - 0.025f), new Vector3(leftSpanW, 0.065f, 0.055f), trimWoodMat);
+            CreateBox("BackChairRail_Right", archRoot.transform,
+                new Vector3(rightSpanX, wainscotTopY, maxZ - 0.025f), new Vector3(rightSpanW, 0.065f, 0.055f), trimWoodMat);
+            CreateBox("BackBaseboard", archRoot.transform,
+                new Vector3(0f, FloorY + 0.075f, maxZ - 0.02f), new Vector3(roomSpan, 0.15f, 0.045f), trimWoodMat);
+
+            // 3. 东西两侧墙
+            float leftWallX = minX - wallT * 0.5f;
+            float rightWallX = maxX + wallT * 0.5f;
+            CreateBox("LeftWall_Wainscot", archRoot.transform,
+                new Vector3(leftWallX, FloorY + wainscotH * 0.5f, 0f), new Vector3(wallT, wainscotH, roomSpan), wainscotMat);
+            CreateBox("LeftWall_Upper", archRoot.transform,
+                new Vector3(leftWallX, wainscotTopY + upperH * 0.5f, 0f), new Vector3(wallT, upperH, roomSpan), sideWallpaperMat);
+            CreateBox("LeftChairRail", archRoot.transform,
+                new Vector3(minX + 0.025f, wainscotTopY, 0f), new Vector3(0.055f, 0.065f, roomSpan), trimWoodMat);
+            CreateBox("LeftBaseboard", archRoot.transform,
+                new Vector3(minX + 0.02f, FloorY + 0.075f, 0f), new Vector3(0.045f, 0.15f, roomSpan), trimWoodMat);
+
+            CreateBox("RightWall_Wainscot", archRoot.transform,
+                new Vector3(rightWallX, FloorY + wainscotH * 0.5f, 0f), new Vector3(wallT, wainscotH, roomSpan), wainscotMat);
+            CreateBox("RightWall_Upper", archRoot.transform,
+                new Vector3(rightWallX, wainscotTopY + upperH * 0.5f, 0f), new Vector3(wallT, upperH, roomSpan), sideWallpaperMat);
+            CreateBox("RightChairRail", archRoot.transform,
+                new Vector3(maxX - 0.025f, wainscotTopY, 0f), new Vector3(0.055f, 0.065f, roomSpan), trimWoodMat);
+            CreateBox("RightBaseboard", archRoot.transform,
+                new Vector3(maxX - 0.02f, FloorY + 0.075f, 0f), new Vector3(0.045f, 0.15f, roomSpan), trimWoodMat);
+
+            // 4. 南墙 + 双开旧校舍长廊木门 + 天花板
+            float frontZ = minZ - wallT * 0.5f;
+            CreateBox("FrontWall_Wainscot", archRoot.transform,
+                new Vector3(0f, FloorY + wainscotH * 0.5f, frontZ), new Vector3(roomSpan + 0.4f, wainscotH, wallT), wainscotMat);
+            CreateBox("FrontWall_Upper", archRoot.transform,
+                new Vector3(0f, wainscotTopY + upperH * 0.5f, frontZ), new Vector3(roomSpan + 0.4f, upperH, wallT), upperWallMat);
+            CreateBox("FrontChairRail", archRoot.transform,
+                new Vector3(0f, wainscotTopY, minZ + 0.025f), new Vector3(roomSpan, 0.065f, 0.055f), trimWoodMat);
+            CreateBox("FrontBaseboard", archRoot.transform,
+                new Vector3(0f, FloorY + 0.075f, minZ + 0.02f), new Vector3(roomSpan, 0.15f, 0.045f), trimWoodMat);
+
+            BuildSouthHallwayDoorAtZ(archRoot.transform, trimWoodMat, wainscotMat, minZ + 0.03f);
+
+            CreateBox("RoomCeiling", archRoot.transform,
+                new Vector3(0f, ceilingY + 0.06f, 0f), new Vector3(roomSpan + 0.6f, 0.12f, roomSpan + 0.6f), ceilingMat);
+
+            // 5. 四角与中段立柱、顶梁与四壁阴角线
+            float fullH = ceilingY - FloorY;
+            float pilasterY = (FloorY + ceilingY) * 0.5f;
+            Vector3[] pilasterPositions =
+            {
+                new Vector3(minX + 0.08f, pilasterY, maxZ - 0.08f),
+                new Vector3(maxX - 0.08f, pilasterY, maxZ - 0.08f),
+                new Vector3(minX + 0.08f, pilasterY, minZ + 0.08f),
+                new Vector3(maxX - 0.08f, pilasterY, minZ + 0.08f),
+                new Vector3(-roomHalf * 0.38f, pilasterY, maxZ - 0.05f),
+                new Vector3(-1.18f, pilasterY, minZ + 0.05f),
+                new Vector3( 1.18f, pilasterY, minZ + 0.05f),
+                new Vector3(minX + 0.06f, pilasterY, 0.0f),
+                new Vector3(maxX - 0.06f, pilasterY, 0.0f)
+            };
+            for (int i = 0; i < pilasterPositions.Length; i++)
+            {
+                CreateBox($"TimberPilaster_{i}", archRoot.transform,
+                    pilasterPositions[i], new Vector3(0.15f, fullH, 0.15f), trimWoodMat);
+            }
+
+            float[] beamFracs = { -0.60f, -0.20f, 0.20f, 0.60f };
+            for (int i = 0; i < beamFracs.Length; i++)
+            {
+                CreateBox($"CeilingBeam_{i}", archRoot.transform,
+                    new Vector3(0f, ceilingY - 0.11f, roomHalf * beamFracs[i]),
+                    new Vector3(roomSpan, 0.22f, 0.18f), trimWoodMat);
+            }
+            CreateBox("CrownMolding_North", archRoot.transform, new Vector3(0f, ceilingY - 0.06f, maxZ - 0.06f), new Vector3(roomSpan, 0.12f, 0.12f), trimWoodMat);
+            CreateBox("CrownMolding_South", archRoot.transform, new Vector3(0f, ceilingY - 0.06f, minZ + 0.06f), new Vector3(roomSpan, 0.12f, 0.12f), trimWoodMat);
+            CreateBox("CrownMolding_West",  archRoot.transform, new Vector3(minX + 0.06f, ceilingY - 0.06f, 0f), new Vector3(0.12f, 0.12f, roomSpan), trimWoodMat);
+            CreateBox("CrownMolding_East",  archRoot.transform, new Vector3(maxX - 0.06f, ceilingY - 0.06f, 0f), new Vector3(0.12f, 0.12f, roomSpan), trimWoodMat);
+        }
+
+        private static void BuildSouthHallwayDoorAtZ(Transform parent, Material trimWoodMat, Material panelWoodMat, float zWall)
+        {
+            GameObject doorRoot = new GameObject("SouthHallwayDoor");
+            doorRoot.transform.SetParent(parent, false);
+
+            Material brassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/DoorBrassHardware.mat", "Standard",
+                new Color(0.76f, 0.62f, 0.34f, 1f), 0.72f, 0.85f);
+            Material transomGlassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/DoorTransomGlass.mat", "Standard",
+                new Color(0.18f, 0.24f, 0.32f, 1f), 0.78f, 0.12f);
+
+            const float doorW = 1.38f;
+            const float doorH = 2.18f;
+            const float transomH = 0.42f;
+
+            CreateBox("DoorJamb_L", doorRoot.transform, new Vector3(-doorW * 0.5f - 0.05f, FloorY + (doorH + transomH) * 0.5f, zWall + 0.02f), new Vector3(0.11f, doorH + transomH, 0.11f), trimWoodMat);
+            CreateBox("DoorJamb_R", doorRoot.transform, new Vector3(doorW * 0.5f + 0.05f, FloorY + (doorH + transomH) * 0.5f, zWall + 0.02f), new Vector3(0.11f, doorH + transomH, 0.11f), trimWoodMat);
+            CreateBox("DoorHeader", doorRoot.transform, new Vector3(0f, FloorY + doorH + transomH + 0.05f, zWall + 0.03f), new Vector3(doorW + 0.28f, 0.12f, 0.13f), trimWoodMat);
+            CreateBox("DoorMidTransomBar", doorRoot.transform, new Vector3(0f, FloorY + doorH, zWall + 0.02f), new Vector3(doorW + 0.08f, 0.08f, 0.10f), trimWoodMat);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float leafX = side * (doorW * 0.25f);
+                float leafW = doorW * 0.485f;
+                CreateBox($"DoorLeaf_{side}", doorRoot.transform, new Vector3(leafX, FloorY + doorH * 0.5f, zWall), new Vector3(leafW, doorH - 0.04f, 0.06f), panelWoodMat);
+                CreateBox($"DoorPanelTop_{side}", doorRoot.transform, new Vector3(leafX, FloorY + 1.54f, zWall + 0.028f), new Vector3(leafW - 0.16f, 0.78f, 0.025f), trimWoodMat);
+                CreateBox($"DoorPanelBot_{side}", doorRoot.transform, new Vector3(leafX, FloorY + 0.62f, zWall + 0.028f), new Vector3(leafW - 0.16f, 0.74f, 0.025f), trimWoodMat);
+                CreateBox($"DoorKnobPlate_{side}", doorRoot.transform, new Vector3(side * 0.075f, FloorY + 0.98f, zWall + 0.042f), new Vector3(0.036f, 0.14f, 0.014f), brassMat);
+                CreateBox($"DoorKnob_{side}", doorRoot.transform, new Vector3(side * 0.075f, FloorY + 0.98f, zWall + 0.072f), new Vector3(0.032f, 0.032f, 0.046f), brassMat);
+            }
+
+            float transomY = FloorY + doorH + transomH * 0.5f;
+            CreateBox("DoorTransomGlass", doorRoot.transform, new Vector3(0f, transomY, zWall - 0.005f), new Vector3(doorW - 0.04f, transomH - 0.06f, 0.02f), transomGlassMat);
+            for (int c = -1; c <= 1; c++)
+            {
+                CreateBox($"DoorTransomMullion_{c}", doorRoot.transform, new Vector3(c * 0.34f, transomY, zWall + 0.015f), new Vector3(0.032f, transomH - 0.04f, 0.04f), trimWoodMat);
+            }
+        }
+
+        private static void BuildThemedMoonlightWindow(
+            Transform parent,
+            float maxZ,
+            float winMinX, float winMaxX, float winMinY, float winMaxY,
+            out Transform windowBranchPivot)
+        {
+            GameObject winRoot = new GameObject("MoonlightLatticeWindow");
+            winRoot.transform.SetParent(parent, false);
+
+            float winW = winMaxX - winMinX;
+            float winH = winMaxY - winMinY;
+            float winMidX = (winMinX + winMaxX) * 0.5f;
+            float winMidY = (winMinY + winMaxY) * 0.5f;
+
+            Material frameWoodMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/WindowFrameWood.mat",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_diff_1k.jpg",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_nor_gl_1k.jpg",
+                new Color(0.24f, 0.18f, 0.14f, 1f), 0.30f, 0.04f);
+
+            const float frameT = 0.08f;
+            const float frameD = 0.24f;
+            CreateBox("WindowFrame_Left", winRoot.transform, new Vector3(winMinX + frameT * 0.5f, winMidY, maxZ + 0.08f), new Vector3(frameT, winH, frameD), frameWoodMat);
+            CreateBox("WindowFrame_Right", winRoot.transform, new Vector3(winMaxX - frameT * 0.5f, winMidY, maxZ + 0.08f), new Vector3(frameT, winH, frameD), frameWoodMat);
+            CreateBox("WindowFrame_Top", winRoot.transform, new Vector3(winMidX, winMaxY - frameT * 0.5f, maxZ + 0.08f), new Vector3(winW + 0.14f, frameT + 0.04f, frameD + 0.04f), frameWoodMat);
+            CreateBox("WindowSill", winRoot.transform, new Vector3(winMidX, winMinY + 0.025f, maxZ + 0.03f), new Vector3(winW + 0.20f, 0.07f, 0.34f), frameWoodMat);
+
+            for (int c = 1; c <= 2; c++)
+            {
+                float x = Mathf.Lerp(winMinX + frameT, winMaxX - frameT, c / 3f);
+                CreateBox($"WindowMullion_V{c}", winRoot.transform, new Vector3(x, winMidY, maxZ + 0.10f), new Vector3(0.038f, winH - frameT * 1.4f, 0.055f), frameWoodMat);
+            }
+            for (int r = 1; r <= 3; r++)
+            {
+                float y = Mathf.Lerp(winMinY + frameT, winMaxY - frameT, r / 4f);
+                CreateBox($"WindowMullion_H{r}", winRoot.transform, new Vector3(winMidX, y, maxZ + 0.10f), new Vector3(winW - frameT * 1.4f, 0.038f, 0.055f), frameWoodMat);
+            }
+
+            Material glassMat = CreateTransparentStandardMaterial(RoomMaterialsDir + "/WindowGlass.mat", new Color(0.55f, 0.72f, 0.92f, 0.11f), 0.92f, 0.12f);
+            GameObject glassPane = CreateNoColliderPrimitive(PrimitiveType.Quad, "WindowGlassPane", winRoot.transform);
+            glassPane.transform.position = new Vector3(winMidX, winMidY, maxZ + 0.12f);
+            glassPane.transform.localScale = new Vector3(winW - frameT, winH - frameT, 1f);
+            var glassMr = glassPane.GetComponent<MeshRenderer>();
+            glassMr.sharedMaterial = glassMat;
+            glassMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            Material skyMat = CreateOrLoadMaterial(RoomMaterialsDir + "/NightSkyBackdrop.mat", "Unlit/Color", new Color(0.032f, 0.058f, 0.125f, 1f), 0f, 0f);
+            GameObject skyQuad = CreateNoColliderPrimitive(PrimitiveType.Quad, "ExteriorNightSky", winRoot.transform);
+            skyQuad.transform.position = new Vector3(winMidX + 0.10f, winMidY + 0.10f, maxZ + 1.05f);
+            skyQuad.transform.localScale = new Vector3(5.2f, 4.4f, 1f);
+            var skyMr = skyQuad.GetComponent<MeshRenderer>();
+            skyMr.sharedMaterial = skyMat;
+            skyMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            skyMr.receiveShadows = false;
+
+            Material moonDiscMat = CreateParticleMat(RoomMaterialsDir + "/MoonDiscGlowMat.mat", "Legacy Shaders/Particles/Alpha Blended", TexturesDir + "/RoomFx/moon_disc_glow.png", new Color(0.92f, 0.96f, 1.0f, 0.95f));
+            GameObject moonQuad = CreateNoColliderPrimitive(PrimitiveType.Quad, "ExteriorMoonDisc", winRoot.transform);
+            moonQuad.transform.position = new Vector3(winMidX + 0.20f, winMaxY - 0.54f, maxZ + 0.94f);
+            moonQuad.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
+            var moonMr = moonQuad.GetComponent<MeshRenderer>();
+            moonMr.sharedMaterial = moonDiscMat;
+            moonMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            moonMr.receiveShadows = false;
+
+            GameObject branchPivotGo = new GameObject("WindowBranchPivot");
+            branchPivotGo.transform.SetParent(winRoot.transform, false);
+            branchPivotGo.transform.position = new Vector3(winMaxX + 0.22f, winMaxY - 0.52f, maxZ + 0.56f);
+            windowBranchPivot = branchPivotGo.transform;
+
+            Material branchMat = CreateOrLoadMaterial(RoomMaterialsDir + "/BranchSilhouetteMat.mat", "Unlit/Color", new Color(0.018f, 0.026f, 0.045f, 1f), 0f, 0f);
+            CreateBranchSegment("MainBranch", windowBranchPivot, new Vector3(-0.48f, -0.18f, 0f), new Vector3(0f, 0f, 18f), new Vector3(1.18f, 0.042f, 0.042f), branchMat);
+            CreateBranchSegment("SubBranch_A", windowBranchPivot, new Vector3(-0.56f, -0.02f, 0f), new Vector3(0f, 0f, -24f), new Vector3(0.62f, 0.024f, 0.024f), branchMat);
+            CreateBranchSegment("SubBranch_B", windowBranchPivot, new Vector3(-0.82f, -0.34f, 0f), new Vector3(0f, 0f, 34f), new Vector3(0.56f, 0.020f, 0.020f), branchMat);
+
+            BuildExteriorRainParticles(winRoot.transform, new Vector3(winMidX, winMaxY + 0.15f, maxZ + 0.42f), winW);
+
+            GameObject moonSpotGo = new GameObject("MoonlightWindowSpotLight");
+            moonSpotGo.transform.SetParent(winRoot.transform, false);
+            moonSpotGo.transform.position = new Vector3(winMidX + 0.16f, 2.02f, maxZ + 0.78f);
+            moonSpotGo.transform.LookAt(new Vector3(0.52f, FloorY, maxZ * 0.35f));
+            var moonSpot = moonSpotGo.AddComponent<Light>();
+            moonSpot.type = LightType.Spot;
+            moonSpot.color = new Color(0.54f, 0.76f, 1.0f, 1f);
+            moonSpot.intensity = 3.4f;
+            moonSpot.range = 12.0f;
+            moonSpot.spotAngle = 48f;
+            moonSpot.shadows = LightShadows.None;
+            Texture2D cookieTex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesDir + "/RoomFx/window_mullion_cookie.png");
+            if (cookieTex != null) moonSpot.cookie = cookieTex;
+
+            Material beamMat = CreateParticleMat(RoomMaterialsDir + "/MoonbeamShaftMat.mat", "Legacy Shaders/Particles/Additive", TexturesDir + "/RoomFx/moonbeam_shaft.png", new Color(0.45f, 0.68f, 1.0f, 0.11f));
+            Vector3 beamStart = new Vector3(winMidX, winMidY + 0.12f, maxZ - 0.12f);
+            Vector3 beamTarget = new Vector3(0.32f, FloorY + 0.18f, maxZ * 0.16f);
+            Vector3 beamDir = (beamTarget - beamStart).normalized;
+            Vector3 beamCenter = Vector3.Lerp(beamStart, beamTarget, 0.48f);
+            float[] yawOffsets = { -16f, 0f, 16f };
+            float[] widths = { 1.75f, 2.05f, 1.65f };
+            for (int i = 0; i < yawOffsets.Length; i++)
+            {
+                GameObject shaft = CreateNoColliderPrimitive(PrimitiveType.Quad, $"MoonbeamShaft_{i}", winRoot.transform);
+                shaft.transform.position = beamCenter + new Vector3((i - 1) * 0.14f, 0f, 0f);
+                Quaternion baseRot = Quaternion.LookRotation(-Vector3.Cross(Vector3.right, beamDir), -beamDir);
+                shaft.transform.rotation = baseRot * Quaternion.Euler(0f, yawOffsets[i], 0f);
+                shaft.transform.localScale = new Vector3(widths[i], 3.45f, 1f);
+                var mr = shaft.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = beamMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+        }
+
+        private static void BuildThemedFurnitureAndSeats(
+            Transform parent,
+            SchoolhouseRoomTheme theme,
+            int seatCount,
+            float roomHalf,
+            float ceilingY,
+            float chairRadius,
+            float winMinX, float winMinY,
+            bool holdCardsOnStart,
+            bool includeSeatedStudents,
+            out Light cabinetCandleLight)
+        {
+            GameObject propRoot = new GameObject("RoomFurnitureAndProps");
+            propRoot.transform.SetParent(parent, false);
+
+            // A. N 把极坐标对称复古木椅 + N 名落座 VRM 校园角色（0..N-1）
+            const float chairHeight = 1.06f;
+            const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f;
+            float angleStep = 360f / seatCount;
+            var seatGroup = includeSeatedStudents ? new GameObject("SeatedStudents") : null;
+            if (seatGroup != null) seatGroup.transform.SetParent(propRoot.transform, false);
+
+            for (int seat = 0; seat < seatCount; seat++)
+            {
+                float yaw = seat * angleStep;
+                Vector3 chairWorld = Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0f, -chairRadius);
+                Vector2 chairXZ = new Vector2(chairWorld.x, chairWorld.z);
+
+                PlaceModelByHeight(propRoot.transform, $"Chair_Seat{seat}", "WoodenChair_01",
+                    targetHeight: chairHeight, bottomY: FloorY, centerXZ: chairXZ, yawDeg: yaw,
+                    tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
+
+                if (seatGroup != null)
+                {
+                    string avatarPath = DefaultMultiSeatAvatarPaths[seat % DefaultMultiSeatAvatarPaths.Length];
+                    PlaceSeatedVrmStudent(
+                        seatGroup.transform, seat, $"Student_Seat{seat}", avatarPath,
+                        chairXZ, yaw, 1.92f, chairSeatSurfaceY, seat * 1.4f, holdCardsOnStart, totalSeats: seatCount);
+                }
+            }
+
+            float wallInset = roomHalf - 0.44f;
+            float cabTopY = FloorY + 2.02f;
+
+            // B. 按房间主题摆放差异化室内家具与叙事道具
+            if (theme == SchoolhouseRoomTheme.Infirmary3P)
+            {
+                // 3P 旧校舍保健暗室：药剂陈列柜 + 东西双诊疗边桌 + 多组医疗箱/发光标本瓶 + 病历课桌 + 医学典籍书架
+                var medCab = PlaceModelByHeight(propRoot.transform, "InfirmaryMedicineCabinet_NW", "GothicCabinet_01",
+                    targetHeight: 2.02f, bottomY: FloorY, centerXZ: new Vector2(-1.12f, wallInset), yawDeg: 180f,
+                    tint: new Color(0.70f, 0.72f, 0.68f, 1f), smoothness: 0.28f);
+                if (medCab != null && TryComputeBounds(medCab, out Bounds cb)) cabTopY = cb.max.y;
+
+                var shelfNW = PlaceModelByHeight(propRoot.transform, "MedicalReferenceShelf_NW", "wooden_bookshelf_worn",
+                    targetHeight: 2.10f, bottomY: FloorY, centerXZ: new Vector2(-2.38f, wallInset), yawDeg: 180f,
+                    tint: new Color(0.68f, 0.70f, 0.66f, 1f), smoothness: 0.20f);
+                PopulateBookshelfShelves(propRoot.transform, shelfNW, "MedicalReferenceShelf_NW_Books", yawDeg: 180f, seed: 30011, isBackShelf: true);
+
+                var benchEast = PlaceModelByHeight(propRoot.transform, "ApothecaryBench_East", "side_table_01",
+                    targetHeight: 0.80f, bottomY: FloorY, centerXZ: new Vector2(wallInset, 0.92f), yawDeg: -90f,
+                    tint: new Color(0.72f, 0.74f, 0.70f, 1f), smoothness: 0.26f);
+                float eastTopY = benchEast != null && TryComputeBounds(benchEast, out Bounds eb) ? eb.max.y : FloorY + 0.80f;
+                PlaceModelByMaxExtent(propRoot.transform, "MedicalBox_EastA", "medical_box", 0.36f, eastTopY, new Vector2(wallInset - 0.04f, 0.72f), new Vector3(0f, -104f, 0f), new Color(0.76f, 0.78f, 0.74f, 1f), 0.26f);
+                PlaceModelByHeight(propRoot.transform, "ReagentBottles_East", "wine_bottles_01", 0.28f, eastTopY, new Vector2(wallInset + 0.04f, 1.14f), -72f, new Color(0.40f, 0.68f, 0.56f, 1f), 0.76f);
+                BuildGlowingApothecaryVials(propRoot.transform, "InfirmaryVials_East", new Vector3(wallInset - 0.14f, eastTopY, 0.96f), scale: 1.12f);
+
+                var benchWest = PlaceModelByHeight(propRoot.transform, "ApothecaryBench_West", "side_table_01",
+                    targetHeight: 0.80f, bottomY: FloorY, centerXZ: new Vector2(-wallInset, 0.20f), yawDeg: 90f,
+                    tint: new Color(0.72f, 0.74f, 0.70f, 1f), smoothness: 0.26f);
+                float westTopY = benchWest != null && TryComputeBounds(benchWest, out Bounds wb) ? wb.max.y : FloorY + 0.80f;
+                PlaceModelByMaxExtent(propRoot.transform, "MedicalBox_WestA", "medical_box", 0.34f, westTopY, new Vector2(-wallInset + 0.04f, 0.38f), new Vector3(0f, 78f, 0f), new Color(0.78f, 0.76f, 0.72f, 1f), 0.26f);
+                BuildGlowingApothecaryVials(propRoot.transform, "InfirmaryVials_West", new Vector3(-wallInset + 0.12f, westTopY, 0.02f), scale: 1.08f);
+
+                PlaceModelByHeight(propRoot.transform, "ClinicDesk_SW", "SchoolDesk_01", 0.76f, FloorY, new Vector2(-2.36f, -2.30f), 38f, new Color(0.70f, 0.68f, 0.64f, 1f), 0.24f);
+                PlaceModelByHeight(propRoot.transform, "ClinicChair_SW", "SchoolChair_01", 0.80f, FloorY, new Vector2(-2.06f, -1.96f), 218f, new Color(0.70f, 0.68f, 0.64f, 1f), 0.24f);
+                PlaceModelByMaxExtent(propRoot.transform, "MedicalBox_FloorSE", "medical_box", 0.38f, FloorY, new Vector2(2.30f, -2.18f), new Vector3(0f, -24f, 0f), new Color(0.74f, 0.72f, 0.68f, 1f), 0.24f);
+
+                var shelfSE = PlaceModelByHeight(propRoot.transform, "MedicalArchiveShelf_SE", "wooden_bookshelf_worn",
+                    targetHeight: 2.10f, bottomY: FloorY, centerXZ: new Vector2(2.12f, -wallInset), yawDeg: 0f,
+                    tint: new Color(0.70f, 0.70f, 0.66f, 1f), smoothness: 0.20f);
+                PopulateBookshelfShelves(propRoot.transform, shelfSE, "MedicalArchiveShelf_SE_Books", yawDeg: 0f, seed: 30059, isBackShelf: true);
+
+                BuildGlowingApothecaryVials(propRoot.transform, "CabinetTopVials_Infirmary", new Vector3(-0.88f, cabTopY, wallInset - 0.04f), scale: 1.20f);
+                BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials_Infirmary", new Vector3(winMinX + 0.30f, winMinY + 0.06f, roomHalf + 0.01f), scale: 0.96f);
+                PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_North", "brass_candleholders", 0.28f, cabTopY, new Vector2(-1.32f, wallInset - 0.04f), 170f, new Color(0.92f, 0.80f, 0.58f, 1f), 0.58f, 0.65f);
+
+                // 保健暗室冷青药剂柜氛围点光
+                GameObject jadeLightGo = new GameObject("InfirmaryJadeAccentLight");
+                jadeLightGo.transform.SetParent(propRoot.transform, false);
+                jadeLightGo.transform.position = new Vector3(wallInset - 0.45f, eastTopY + 0.42f, 0.92f);
+                var jadeLight = jadeLightGo.AddComponent<Light>();
+                jadeLight.type = LightType.Point;
+                jadeLight.color = new Color(0.32f, 0.84f, 0.70f, 1f);
+                jadeLight.intensity = 1.15f;
+                jadeLight.range = 4.6f;
+                jadeLight.shadows = LightShadows.None;
+            }
+            else if (theme == SchoolhouseRoomTheme.Library5P)
+            {
+                // 5P 钟楼图书阅览室：6 座满排古籍高书架 + 钟楼复古落地座钟 + 珍本哥特柜 + 多处阅读烛台
+                var shelfNW = PlaceModelByHeight(propRoot.transform, "LibraryShelf_NorthWest", "wooden_bookshelf_worn", 2.26f, FloorY, new Vector2(-2.70f, wallInset), 180f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfNW, "LibraryShelf_NW_Books", 180f, 50011, true);
+
+                var shelfWN = PlaceModelByHeight(propRoot.transform, "LibraryShelf_WestNorth", "wooden_bookshelf_worn", 2.24f, FloorY, new Vector2(-wallInset, 1.55f), 90f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfWN, "LibraryShelf_WN_Books", 90f, 50023, false);
+
+                var shelfWS = PlaceModelByHeight(propRoot.transform, "LibraryShelf_WestSouth", "wooden_bookshelf_worn", 2.24f, FloorY, new Vector2(-wallInset, -1.55f), 90f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfWS, "LibraryShelf_WS_Books", 90f, 50037, false);
+
+                var shelfEN = PlaceModelByHeight(propRoot.transform, "LibraryShelf_EastNorth", "wooden_bookshelf_worn", 2.24f, FloorY, new Vector2(wallInset, 1.55f), -90f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfEN, "LibraryShelf_EN_Books", -90f, 50051, false);
+
+                var shelfES = PlaceModelByHeight(propRoot.transform, "LibraryShelf_EastSouth", "wooden_bookshelf_worn", 2.24f, FloorY, new Vector2(wallInset, -1.55f), -90f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfES, "LibraryShelf_ES_Books", -90f, 50069, false);
+
+                var shelfSE = PlaceModelByHeight(propRoot.transform, "LibraryShelf_SouthEast", "wooden_bookshelf_worn", 2.24f, FloorY, new Vector2(2.58f, -wallInset), 0f, new Color(0.76f, 0.65f, 0.54f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfSE, "LibraryShelf_SE_Books", 0f, 50087, true);
+
+                var cabN = PlaceModelByHeight(propRoot.transform, "RareFolioCabinet_North", "GothicCabinet_01", 2.12f, FloorY, new Vector2(-0.98f, wallInset), 180f, new Color(0.78f, 0.66f, 0.54f, 1f), 0.28f);
+                if (cabN != null && TryComputeBounds(cabN, out Bounds cb)) cabTopY = cb.max.y;
+
+                PlaceModelByHeight(propRoot.transform, "ClocktowerGrandfatherClock", "vintage_grandfather_clock_01", 2.48f, FloorY, new Vector2(2.96f, wallInset - 0.04f), 154f, new Color(0.82f, 0.72f, 0.62f, 1f), 0.34f);
+
+                var cabS = PlaceModelByHeight(propRoot.transform, "RareFolioCabinet_SW", "GothicCabinet_01", 2.10f, FloorY, new Vector2(-2.22f, -wallInset), 0f, new Color(0.78f, 0.66f, 0.54f, 1f), 0.28f);
+                float cabSTopY = cabS != null && TryComputeBounds(cabS, out Bounds csb) ? csb.max.y : FloorY + 2.10f;
+
+                var readDeskE = PlaceModelByHeight(propRoot.transform, "ReadingSideTable_East", "side_table_01", 0.78f, FloorY, new Vector2(wallInset - 0.04f, 0.0f), -90f, new Color(0.78f, 0.66f, 0.56f, 1f), 0.26f);
+                float readTopY = readDeskE != null && TryComputeBounds(readDeskE, out Bounds rb) ? rb.max.y : FloorY + 0.78f;
+                PlaceModelByHeight(propRoot.transform, "ReadingEncyclopedia", "book_encyclopedia_set_01", 0.26f, readTopY, new Vector2(wallInset - 0.02f, 0.16f), -84f, new Color(0.88f, 0.80f, 0.70f, 1f), 0.20f);
+                PlaceModelByHeight(propRoot.transform, "ReadingCandles_East", "brass_candleholders", 0.26f, readTopY, new Vector2(wallInset - 0.04f, -0.18f), -72f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+
+                PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_North", "brass_candleholders", 0.32f, cabTopY, new Vector2(-1.12f, wallInset - 0.04f), 170f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+                PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_South", "brass_candleholders", 0.30f, cabSTopY, new Vector2(-2.08f, -wallInset + 0.04f), 12f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+                BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials_Library", new Vector3(winMinX + 0.32f, winMinY + 0.06f, roomHalf + 0.01f), scale: 0.92f);
+
+                // 南侧暖烛点光，照亮南门与南壁书架
+                GameObject southLightGo = new GameObject("LibrarySouthWarmLight");
+                southLightGo.transform.SetParent(propRoot.transform, false);
+                southLightGo.transform.position = new Vector3(-1.85f, cabSTopY + 0.42f, -wallInset + 0.38f);
+                var southLight = southLightGo.AddComponent<Light>();
+                southLight.type = LightType.Point;
+                southLight.color = new Color(1.0f, 0.68f, 0.34f, 1f);
+                southLight.intensity = 1.45f;
+                southLight.range = 6.2f;
+                southLight.shadows = LightShadows.None;
+            }
+            else
+            {
+                // 6P 学生会档案礼堂：对称双哥特档案柜 + 4 座礼堂高书架 + 四壁肖像画框 + 落地座钟 + 礼堂双案几 + 大型吊灯
+                var cabNW = PlaceModelByHeight(propRoot.transform, "CouncilArchiveCabinet_NW", "GothicCabinet_01", 2.18f, FloorY, new Vector2(-1.16f, wallInset), 180f, new Color(0.74f, 0.66f, 0.58f, 1f), 0.30f);
+                if (cabNW != null && TryComputeBounds(cabNW, out Bounds cb)) cabTopY = cb.max.y;
+
+                var cabSW = PlaceModelByHeight(propRoot.transform, "CouncilArchiveCabinet_SW", "GothicCabinet_01", 2.18f, FloorY, new Vector2(-2.32f, -wallInset), 0f, new Color(0.74f, 0.66f, 0.58f, 1f), 0.30f);
+                float cabSTopY = cabSW != null && TryComputeBounds(cabSW, out Bounds csb) ? csb.max.y : FloorY + 2.18f;
+
+                var shelfNW = PlaceModelByHeight(propRoot.transform, "CouncilShelf_NW", "wooden_bookshelf_worn", 2.30f, FloorY, new Vector2(-3.00f, wallInset), 180f, new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfNW, "CouncilShelf_NW_Books", 180f, 60013, true);
+
+                var shelfW = PlaceModelByHeight(propRoot.transform, "CouncilShelf_West", "wooden_bookshelf_worn", 2.28f, FloorY, new Vector2(-wallInset, 1.72f), 90f, new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfW, "CouncilShelf_W_Books", 90f, 60029, false);
+
+                var shelfE = PlaceModelByHeight(propRoot.transform, "CouncilShelf_East", "wooden_bookshelf_worn", 2.28f, FloorY, new Vector2(wallInset, -1.72f), -90f, new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfE, "CouncilShelf_E_Books", -90f, 60047, false);
+
+                var shelfSE = PlaceModelByHeight(propRoot.transform, "CouncilShelf_SE", "wooden_bookshelf_worn", 2.28f, FloorY, new Vector2(2.86f, -wallInset), 0f, new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f);
+                PopulateBookshelfShelves(propRoot.transform, shelfSE, "CouncilShelf_SE_Books", 0f, 60071, true);
+
+                PlaceModelByHeight(propRoot.transform, "CouncilGrandfatherClock_NE", "vintage_grandfather_clock_01", 2.52f, FloorY, new Vector2(3.32f, wallInset - 0.04f), 154f, new Color(0.80f, 0.72f, 0.64f, 1f), 0.34f);
+
+                var standE = PlaceModelByHeight(propRoot.transform, "DossierStand_East", "side_table_01", 0.80f, FloorY, new Vector2(wallInset - 0.04f, 1.50f), -90f, new Color(0.76f, 0.68f, 0.60f, 1f), 0.28f);
+                float standETopY = standE != null && TryComputeBounds(standE, out Bounds seb) ? seb.max.y : FloorY + 0.80f;
+                PlaceModelByMaxExtent(propRoot.transform, "CouncilBinder_East", "binder_notebook", 0.32f, standETopY, new Vector2(wallInset - 0.04f, 1.32f), new Vector3(0f, -76f, 0f), new Color(0.80f, 0.72f, 0.62f, 1f), 0.24f);
+                BuildGlowingApothecaryVials(propRoot.transform, "CouncilVials_East", new Vector3(wallInset - 0.08f, standETopY, 1.66f), scale: 1.05f);
+
+                var standW = PlaceModelByHeight(propRoot.transform, "DossierStand_West", "side_table_01", 0.80f, FloorY, new Vector2(-wallInset + 0.04f, -1.50f), 90f, new Color(0.76f, 0.68f, 0.60f, 1f), 0.28f);
+                float standWTopY = standW != null && TryComputeBounds(standW, out Bounds swb) ? swb.max.y : FloorY + 0.80f;
+                PlaceModelByMaxExtent(propRoot.transform, "CouncilMedicalBox_West", "medical_box", 0.34f, standWTopY, new Vector2(-wallInset + 0.04f, -1.66f), new Vector3(0f, 82f, 0f), new Color(0.74f, 0.70f, 0.64f, 1f), 0.24f);
+                PlaceModelByHeight(propRoot.transform, "CouncilCandles_West", "brass_candleholders", 0.28f, standWTopY, new Vector2(-wallInset + 0.04f, -1.30f), 78f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+
+                PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_North", "brass_candleholders", 0.32f, cabTopY, new Vector2(-1.32f, wallInset - 0.04f), 170f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+                PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_South", "brass_candleholders", 0.32f, cabSTopY, new Vector2(-2.14f, -wallInset + 0.04f), 14f, new Color(0.94f, 0.82f, 0.58f, 1f), 0.58f, 0.65f);
+                BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials_Council", new Vector3(winMinX + 0.36f, winMinY + 0.06f, roomHalf + 0.01f), scale: 0.96f);
+
+                // 礼堂南北双侧柔和烛光补光
+                GameObject southLightGo = new GameObject("CouncilSouthCandleLight");
+                southLightGo.transform.SetParent(propRoot.transform, false);
+                southLightGo.transform.position = new Vector3(-2.0f, cabSTopY + 0.44f, -wallInset + 0.45f);
+                var southLight = southLightGo.AddComponent<Light>();
+                southLight.type = LightType.Point;
+                southLight.color = new Color(1.0f, 0.68f, 0.36f, 1f);
+                southLight.intensity = 1.55f;
+                southLight.range = 6.8f;
+                southLight.shadows = LightShadows.None;
+
+                // 额外挂上礼堂对称第四幅古典油画框
+                PlaceModelByHeight(propRoot.transform, "WallPictureFrame_NorthWest", "fancy_picture_frame_01", 0.76f, 1.38f, new Vector2(-2.08f, roomHalf - 0.05f), 180f, new Color(0.84f, 0.78f, 0.68f, 1f), 0.32f);
+            }
+
+            // C. 三面墙古典画框、北柜顶主摇曳烛光（绑定给 TableAtmosphereController）与中央复古吊灯
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_East", "fancy_picture_frame_01", 0.74f, 1.18f, new Vector2(roomHalf - 0.05f, 0.0f), -90f, new Color(0.84f, 0.78f, 0.68f, 1f), 0.32f);
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_West", "fancy_picture_frame_01", 0.74f, 1.18f, new Vector2(-roomHalf + 0.05f, 0.0f), 90f, new Color(0.84f, 0.78f, 0.68f, 1f), 0.32f);
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_South", "fancy_picture_frame_01", 0.70f, 1.18f, new Vector2(1.48f, -roomHalf + 0.05f), 0f, new Color(0.84f, 0.78f, 0.68f, 1f), 0.32f);
+
+            float chandelierH = theme == SchoolhouseRoomTheme.CouncilHall6P ? 1.06f : (theme == SchoolhouseRoomTheme.Library5P ? 0.96f : 0.84f);
+            PlaceModelByHeight(propRoot.transform, "HangingLanternChandelier", "lantern_chandelier_01",
+                targetHeight: chandelierH, bottomY: ceilingY - chandelierH, centerXZ: Vector2.zero, yawDeg: 18f,
+                tint: new Color(0.84f, 0.78f, 0.68f, 1f), smoothness: 0.45f, metallic: 0.55f);
+
+            GameObject candleLightGo = new GameObject("CabinetCandlePointLight");
+            candleLightGo.transform.SetParent(propRoot.transform, false);
+            candleLightGo.transform.position = new Vector3(-1.08f, cabTopY + 0.36f, wallInset - 0.30f);
+            cabinetCandleLight = candleLightGo.AddComponent<Light>();
+            cabinetCandleLight.type = LightType.Point;
+            cabinetCandleLight.color = new Color(1.0f, 0.64f, 0.30f, 1f);
+            cabinetCandleLight.intensity = 1.50f;
+            cabinetCandleLight.range = 5.6f;
+            cabinetCandleLight.shadows = LightShadows.None;
         }
 
         #endregion

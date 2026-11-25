@@ -45,7 +45,10 @@ namespace ColdHer.Editor
             string[] scenes =
             {
                 "Assets/Game/Scenes/MainMenuScene.unity",
-                "Assets/Game/Scenes/TabletopScene.unity"
+                "Assets/Game/Scenes/TabletopScene.unity",
+                "Assets/Game/Scenes/TabletopScene_3P.unity",
+                "Assets/Game/Scenes/TabletopScene_5P.unity",
+                "Assets/Game/Scenes/TabletopScene_6P.unity"
             };
             foreach (string s in scenes)
             {

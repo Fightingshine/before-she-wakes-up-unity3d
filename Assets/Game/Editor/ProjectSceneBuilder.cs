@@ -63,11 +63,18 @@ namespace ColdHer.Editor
                 return;
             }
 
-            if (NeedsFourWallSceneUpgrade(mainMenuPath, tabletopPath))
+            if (NeedsFourWallSceneUpgrade(mainMenuPath, tabletopPath) || NeedsMultiPlayerScenes())
             {
-                Debug.Log("[ProjectSceneBuilder] 检测到旧版三席双场景，正在自动升级为 360° 四面实景与四席人物双场景…");
+                Debug.Log("[ProjectSceneBuilder] 检测到场景需要升级或缺少 3/5/6 人场景，正在自动重建全套 5 场景…");
                 RebuildScenesOnlyInternal(reopenActiveScene: true);
             }
+        }
+
+        private static bool NeedsMultiPlayerScenes()
+        {
+            return !File.Exists(ScenesDir + "/TabletopScene_3P.unity")
+                || !File.Exists(ScenesDir + "/TabletopScene_5P.unity")
+                || !File.Exists(ScenesDir + "/TabletopScene_6P.unity");
         }
 
         private static bool NeedsFourWallSceneUpgrade(string mainMenuPath, string tabletopPath)
@@ -197,10 +204,15 @@ namespace ColdHer.Editor
         }
 
         /// <summary>
-        /// 供批处理命令行调用：Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ProjectSceneBuilder.BuildAllFromCli
+        /// 供批处理命令行调用：Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ProjectSceneBuilder.RebuildAllScenesFromCli
         /// </summary>
-        [MenuItem("冰冷的她/1b. 快速重建四面实景双场景", false, 2)]
+        [MenuItem("冰冷的她/1b. 快速重建全套多人数场景 (3/4/5/6人)", false, 2)]
         public static void RebuildScenesOnlyMenu()
+        {
+            RebuildScenesOnlyInternal(reopenActiveScene: false);
+        }
+
+        public static void RebuildAllScenesFromCli()
         {
             RebuildScenesOnlyInternal(reopenActiveScene: false);
         }
@@ -217,6 +229,9 @@ namespace ColdHer.Editor
                 ?? BuildCameraAnimatorController();
             BuildMainMenuScene(chineseFont);
             BuildTabletopScene(chineseFont, camController);
+            BuildTabletopSceneVariant(chineseFont, camController, 3);
+            BuildTabletopSceneVariant(chineseFont, camController, 5);
+            BuildTabletopSceneVariant(chineseFont, camController, 6);
             UpdateBuildSettings();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -225,7 +240,7 @@ namespace ColdHer.Editor
                 ? previousScenePath
                 : ScenesDir + "/TabletopScene.unity";
             EditorSceneManager.OpenScene(sceneToOpen, OpenSceneMode.Single);
-            Debug.Log("[ProjectSceneBuilder] 四面实景双场景（MainMenuScene + TabletopScene）重建完成！");
+            Debug.Log("[ProjectSceneBuilder] 全套 5 场景（MainMenuScene + 3/4/5/6 人牌桌场景）重建完成！");
         }
 
         public static void BuildAllFromCli()
@@ -257,6 +272,9 @@ namespace ColdHer.Editor
 
                 BuildMainMenuScene(chineseFont);
                 BuildTabletopScene(chineseFont, camController);
+                BuildTabletopSceneVariant(chineseFont, camController, 3);
+                BuildTabletopSceneVariant(chineseFont, camController, 5);
+                BuildTabletopSceneVariant(chineseFont, camController, 6);
                 UpdateBuildSettings();
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
@@ -1022,6 +1040,144 @@ namespace ColdHer.Editor
             EditorSceneManager.SaveScene(scene, ScenesDir + "/TabletopScene.unity");
         }
 
+        /// <summary>
+        /// 构建 3 人保健暗室 / 5 人钟楼图书室 / 6 人学生会档案厅专属 3D 牌桌场景，
+        /// 自动配置极坐标槽位参数、环绕相机距离与 FOV 以及 N 席对称怀疑区碰撞标靶。
+        /// </summary>
+        private static void BuildTabletopSceneVariant(TMP_FontAsset chineseFont, AnimatorController camController, int seatCount)
+        {
+            SchoolhouseRoomTheme theme;
+            Vector3 normalPos, normalEuler, endgamePos, endgameEuler, peekPos;
+            float peekPitch, fov;
+            float zoneZ, zoneHalfX, openHandZ, fgHandZ, fgHandY;
+            Color camBg;
+
+            switch (seatCount)
+            {
+                case 3:
+                    theme = SchoolhouseRoomTheme.Infirmary3P;
+                    normalPos = new Vector3(0f, 0.88f, -2.06f);
+                    normalEuler = new Vector3(17.0f, 0f, 0f);
+                    endgamePos = new Vector3(0f, 1.48f, -1.26f);
+                    endgameEuler = new Vector3(46.0f, 0f, 0f);
+                    peekPos = new Vector3(0f, 1.82f, -1.56f);
+                    peekPitch = 48f;
+                    fov = 54f;
+                    zoneZ = 0.62f;
+                    zoneHalfX = 0.28f;
+                    openHandZ = 0.82f;
+                    fgHandZ = -1.18f;
+                    fgHandY = 0.285f;
+                    camBg = new Color(0.022f, 0.045f, 0.055f, 1f);
+                    break;
+
+                case 5:
+                    theme = SchoolhouseRoomTheme.Library5P;
+                    normalPos = new Vector3(0f, 0.96f, -2.34f);
+                    normalEuler = new Vector3(18.0f, 0f, 0f);
+                    endgamePos = new Vector3(0f, 1.72f, -1.52f);
+                    endgameEuler = new Vector3(47.5f, 0f, 0f);
+                    peekPos = new Vector3(0f, 2.12f, -1.84f);
+                    peekPitch = 49f;
+                    fov = 58f;
+                    zoneZ = 0.86f;
+                    zoneHalfX = 0.30f;
+                    openHandZ = 1.02f;
+                    fgHandZ = -1.42f;
+                    fgHandY = 0.335f;
+                    camBg = new Color(0.042f, 0.032f, 0.026f, 1f);
+                    break;
+
+                case 6:
+                    theme = SchoolhouseRoomTheme.CouncilHall6P;
+                    normalPos = new Vector3(0f, 1.04f, -2.62f);
+                    normalEuler = new Vector3(19.0f, 0f, 0f);
+                    endgamePos = new Vector3(0f, 1.88f, -1.68f);
+                    endgameEuler = new Vector3(48.0f, 0f, 0f);
+                    peekPos = new Vector3(0f, 2.34f, -2.02f);
+                    peekPitch = 50f;
+                    fov = 62f;
+                    zoneZ = 0.98f;
+                    zoneHalfX = 0.29f;
+                    openHandZ = 1.18f;
+                    fgHandZ = -1.72f;
+                    fgHandY = 0.380f;
+                    camBg = new Color(0.024f, 0.030f, 0.058f, 1f);
+                    break;
+
+                default:
+                    BuildTabletopScene(chineseFont, camController);
+                    return;
+            }
+
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            GameObject camRig = new GameObject("CameraRig");
+            camRig.transform.SetPositionAndRotation(normalPos, Quaternion.Euler(normalEuler));
+            var camAnim = camRig.AddComponent<Animator>();
+            camAnim.runtimeAnimatorController = camController;
+
+            GameObject camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            camGo.tag = "MainCamera";
+            camGo.transform.SetParent(camRig.transform, false);
+            camGo.transform.localPosition = Vector3.zero;
+            camGo.transform.localRotation = Quaternion.identity;
+            var cam = camGo.GetComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = camBg;
+            cam.fieldOfView = fov;
+
+            var room = SchoolhouseRoomBuilder.BuildRoomForTheme(theme, includePreservationMat: true, holdCardsOnStart: true, includeSeatedStudents: true);
+
+            GameObject systems = new GameObject("TabletopSystems");
+            var slotLayout = systems.AddComponent<TableSlotLayout>();
+            slotLayout.ConfigureTableGeometry(seatCount, zoneZ, zoneHalfX, openHandZ, fgHandZ, fgHandY);
+
+            var raycastCtrl = systems.AddComponent<TableRaycastController>();
+            raycastCtrl.ConfigureMasks(1 << LayerInteractiveCard, 1 << LayerInteractiveZone);
+
+            var atmosphere = systems.AddComponent<TableAtmosphereController>();
+            atmosphere.BindReferences(room.DeskLampLight, room.OilLampLight, camRig.transform, camAnim);
+            atmosphere.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, camGo.transform, allowTabPeek: true);
+            atmosphere.ConfigureCameraGeometry(seatCount, normalPos, normalEuler, endgamePos, endgameEuler, peekPos, peekPitch, fov);
+
+            float angleStep = 360f / seatCount;
+            var doubtTargets = new DoubtZoneTarget[seatCount];
+            for (int seatId = 0; seatId < seatCount; seatId++)
+            {
+                Quaternion rot = Quaternion.Euler(0f, seatId * angleStep, 0f);
+                Vector3 pos = rot * new Vector3(-zoneHalfX, 0.010f, -zoneZ);
+
+                GameObject zoneGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                zoneGo.name = $"DoubtZoneHitbox_Seat{seatId}";
+                zoneGo.layer = LayerInteractiveZone;
+                zoneGo.transform.SetParent(systems.transform, false);
+                zoneGo.transform.SetPositionAndRotation(pos, rot);
+                zoneGo.transform.localScale = new Vector3(0.32f, 0.012f, 0.28f);
+
+                var targetComp = zoneGo.AddComponent<DoubtZoneTarget>();
+                targetComp.Configure(seatId, zoneGo.GetComponent<MeshRenderer>());
+                zoneGo.SetActive(false);
+                doubtTargets[seatId] = targetComp;
+            }
+            slotLayout.SetDoubtTargets(doubtTargets);
+
+            CreateEventSystem();
+            Canvas hudCanvas = CreateScreenCanvas("TabletopHUDCanvas");
+            var hudCtrl = hudCanvas.gameObject.AddComponent<GameHUDController>();
+            var logPanel = hudCanvas.gameObject.AddComponent<ActionLogPanel>();
+            var skillModal = hudCanvas.gameObject.AddComponent<SkillPromptModal>();
+            var endgameOverlay = hudCanvas.gameObject.AddComponent<EndgameOverlayController>();
+
+            var director = systems.AddComponent<TabletopDirector>();
+            director.BindReferences(slotLayout, raycastCtrl, atmosphere, hudCtrl, skillModal, logPanel, endgameOverlay);
+
+            new GameObject("AudioManager").AddComponent<AudioManager>();
+
+            string sceneName = MatchRulePreset.GetSceneName(seatCount);
+            EditorSceneManager.SaveScene(scene, $"{ScenesDir}/{sceneName}.unity");
+        }
+
         private static Material CreateOrLoadMaterial(string path, string shaderName, Color color, float glossiness, float metallic)
         {
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -1093,7 +1249,10 @@ namespace ColdHer.Editor
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene(ScenesDir + "/MainMenuScene.unity", true),
-                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene.unity", true)
+                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene.unity", true),
+                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene_3P.unity", true),
+                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene_5P.unity", true),
+                new EditorBuildSettingsScene(ScenesDir + "/TabletopScene_6P.unity", true)
             };
         }
 
@@ -1107,6 +1266,9 @@ namespace ColdHer.Editor
                 PrefabsDir + "/CardView.prefab",
                 ScenesDir + "/MainMenuScene.unity",
                 ScenesDir + "/TabletopScene.unity",
+                ScenesDir + "/TabletopScene_3P.unity",
+                ScenesDir + "/TabletopScene_5P.unity",
+                ScenesDir + "/TabletopScene_6P.unity",
                 "Assets/Game/Resources/Audio/bgm_suspense.wav"
             };
 
