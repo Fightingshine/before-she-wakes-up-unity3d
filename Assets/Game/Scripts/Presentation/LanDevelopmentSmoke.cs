@@ -13,7 +13,7 @@ using UnityEngine.UI;
 
 namespace ColdHer.Presentation
 {
-    /// <summary>仅用于开发构建的多人冒烟入口，正常运行没有自动操作。</summary>
+    /// <summary>多人联机开发验收冒烟入口。</summary>
     internal sealed partial class LanDevelopmentSmoke : MonoBehaviour
     {
         private const int SmokeScoreTarget = 3;

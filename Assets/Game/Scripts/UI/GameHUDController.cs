@@ -567,7 +567,7 @@ namespace ColdHer.UI
             _studentDossierRect.anchorMin = new Vector2(0.5f, 0.5f);
             _studentDossierRect.anchorMax = new Vector2(0.5f, 0.5f);
             _studentDossierRect.pivot = new Vector2(0.5f, 0.5f);
-            _studentDossierRect.sizeDelta = new Vector2(352f, 224f);
+            _studentDossierRect.sizeDelta = new Vector2(368f, 236f);
 
             _studentDossierGroup = _studentDossierRoot.AddComponent<CanvasGroup>();
             _studentDossierGroup.alpha = 0f;
@@ -592,7 +592,7 @@ namespace ColdHer.UI
             seal.rectTransform.sizeDelta = new Vector2(34f, 34f);
             seal.color = new Color(1f, 1f, 1f, 0.84f);
 
-            // 姓名 + 档案编号与性格流派标签
+            // 姓名 + 档案编号与校内身份标签
             _dossierNameText = UIStyleHelper.CreateText("DossierName", _studentDossierRect, "", 22f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _dossierNameText.enableWordWrapping = false;
             _dossierNameText.rectTransform.anchorMin = new Vector2(0f, 1f);
@@ -618,24 +618,185 @@ namespace ColdHer.UI
             div.rectTransform.offsetMin = new Vector2(24f, -74f);
             div.rectTransform.offsetMax = new Vector2(-18f, -71f);
 
-            // 人物档案正文（性格侧写、牌桌倾向与细微特征——绝不堆砌桌面可见的手牌/怀疑计数）
-            _dossierBodyText = UIStyleHelper.CreateText("DossierBody", _studentDossierRect, "", 13.6f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            _dossierBodyText.lineSpacing = 6f;
+            // 人物档案正文（人物侧写、旧校传闻与细微特征）
+            _dossierBodyText = UIStyleHelper.CreateText("DossierBody", _studentDossierRect, "", 13.4f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            _dossierBodyText.lineSpacing = 4.5f;
             _dossierBodyText.rectTransform.anchorMin = new Vector2(0f, 0f);
             _dossierBodyText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            _dossierBodyText.rectTransform.offsetMin = new Vector2(26f, 40f);
+            _dossierBodyText.rectTransform.offsetMin = new Vector2(26f, 44f);
             _dossierBodyText.rectTransform.offsetMax = new Vector2(-18f, -80f);
 
-            // 底部动态印象/近期话语（纯叙事，不含数字计数）
+            // 底部动态印象/近期话语
             _dossierQuoteText = UIStyleHelper.CreateText("DossierQuote", _studentDossierRect, "", 12.6f, UIStyleHelper.TextMuted, TextAlignmentOptions.BottomLeft, useSerif: true);
             _dossierQuoteText.enableWordWrapping = true;
             _dossierQuoteText.rectTransform.anchorMin = new Vector2(0f, 0f);
             _dossierQuoteText.rectTransform.anchorMax = new Vector2(1f, 0f);
             _dossierQuoteText.rectTransform.pivot = new Vector2(0.5f, 0f);
             _dossierQuoteText.rectTransform.offsetMin = new Vector2(26f, 12f);
-            _dossierQuoteText.rectTransform.offsetMax = new Vector2(-18f, 38f);
+            _dossierQuoteText.rectTransform.offsetMax = new Vector2(-18f, 40f);
 
             _studentDossierRoot.SetActive(false);
+        }
+
+        private readonly struct StudentDossierProfile
+        {
+            public readonly Color Accent;
+            public readonly string DisplayName;
+            public readonly string TagColorHex;
+            public readonly string ArchiveTag;
+            public readonly string SchoolhouseRole;
+            public readonly string Body;
+            public readonly string DefaultWhisper;
+
+            public StudentDossierProfile(
+                Color accent,
+                string displayName,
+                string tagColorHex,
+                string archiveTag,
+                string schoolhouseRole,
+                string body,
+                string defaultWhisper)
+            {
+                Accent = accent;
+                DisplayName = displayName;
+                TagColorHex = tagColorHex;
+                ArchiveTag = archiveTag;
+                SchoolhouseRole = schoolhouseRole;
+                Body = body;
+                DefaultWhisper = defaultWhisper;
+            }
+        }
+
+        private static StudentDossierProfile ResolveStudentDossier(string avatarId, int seatId)
+        {
+            string key = avatarId;
+            if (string.IsNullOrEmpty(key))
+            {
+                key = seatId == 1 ? "lin-qian" : (seatId == 2 ? "su-yan" : "xia-mi");
+            }
+
+            switch (key)
+            {
+                case "lin-qian":
+                    return new StudentDossierProfile(
+                        new Color(0.43f, 0.65f, 0.72f, 1f),
+                        "林浅",
+                        "#88BACB",
+                        "档案 No.01 · 图书室整理员",
+                        "圣莉莉旧校舍 · 旧书库常驻委员",
+                        "<color=#D9C193>人物侧写：</color>沉静克制，擅长在纷乱线索中理出头绪。\n" +
+                        "<color=#D9C193>旧校传闻：</color>熄灯后仍独自核对借阅单，熟知各人去向。\n" +
+                        "<color=#D9C193>细微特征：</color>指尖常抵着书页边角，神色越静越难看透。",
+                        "◆ 正垂眸推演着桌面上的每一条线索…");
+
+                case "su-yan":
+                    return new StudentDossierProfile(
+                        new Color(0.82f, 0.34f, 0.32f, 1f),
+                        "苏砚",
+                        "#E3817B",
+                        "档案 No.02 · 午夜风纪巡查",
+                        "圣莉莉旧校舍 · 纪律委员会骨干",
+                        "<color=#D9C193>人物侧写：</color>锐利果决、压迫感极强，厌恶含糊搪塞。\n" +
+                        "<color=#D9C193>旧校传闻：</color>曾凭半张值日表揭穿旧楼失窃案，威名颇盛。\n" +
+                        "<color=#D9C193>细微特征：</color>习惯在寂静中直视双眼，捕捉每瞬细微动摇。",
+                        "◆ 眼神犀利地扫视着牌桌上的细微破绽…");
+
+                case "xia-mi":
+                    return new StudentDossierProfile(
+                        new Color(0.40f, 0.70f, 0.52f, 1f),
+                        "夏弥",
+                        "#84C99E",
+                        "档案 No.03 · 保健室值日生",
+                        "圣莉莉旧校舍 · 药剂标本管理人",
+                        "<color=#D9C193>人物侧写：</color>笑意温软却难以捉摸，越是紧绷越显从容。\n" +
+                        "<color=#D9C193>旧校传闻：</color>熟记保健室每瓶药剂配方，深夜常点灯理架。\n" +
+                        "<color=#D9C193>细微特征：</color>袖口带着淡淡药草气味，思索时总爱偏头轻笑。",
+                        "◆ 唇角噙着若有若无的笑意，不知在盘算什么…");
+
+                case "alicia":
+                    return new StudentDossierProfile(
+                        new Color(0.86f, 0.72f, 0.38f, 1f),
+                        "艾莉西亚",
+                        "#F0D48C",
+                        "档案 No.04 · 礼堂声乐生",
+                        "圣莉莉旧校舍 · 交换生特待席",
+                        "<color=#D9C193>人物侧写：</color>言谈明快大方，举止带着舞台般的优雅从容。\n" +
+                        "<color=#D9C193>旧校传闻：</color>自称来旧礼堂试音被雨困住，善用笑语破冰。\n" +
+                        "<color=#D9C193>细微特征：</color>暗夜烛火下依然维持一丝不苟的礼仪与微笑。",
+                        "◆ 轻轻眨了眨眼，像在欣赏一出精彩的舞台剧…");
+
+                case "xing-yao":
+                    return new StudentDossierProfile(
+                        new Color(0.64f, 0.48f, 0.84f, 1f),
+                        "星遥",
+                        "#B99BE6",
+                        "档案 No.05 · 校报摄影员",
+                        "圣莉莉旧校舍 · 新闻社暗房常客",
+                        "<color=#D9C193>人物侧写：</color>敏锐俏皮、好奇心极重，热衷追查旧校秘闻。\n" +
+                        "<color=#D9C193>旧校传闻：</color>暗房挂满旧楼底片，镜头不知拍下多少秘密。\n" +
+                        "<color=#D9C193>细微特征：</color>发间星形发夹微闪，总能第一时间捕捉异动。",
+                        "◆ 金色瞳孔微微一亮，似乎盯上了什么有趣的事…");
+
+                case "gu-yan":
+                    return new StudentDossierProfile(
+                        new Color(0.76f, 0.30f, 0.34f, 1f),
+                        "顾言",
+                        "#DE8288",
+                        "档案 No.06 · 档案室夜班",
+                        "圣莉莉旧校舍 · 沉默的旁观者",
+                        "<color=#D9C193>人物侧写：</color>寡言冷峻、不露声色，习惯隐在暗处静观全局。\n" +
+                        "<color=#D9C193>旧校传闻：</color>据说熟知每条封锁走廊的钥匙去向，却从不多言。\n" +
+                        "<color=#D9C193>细微特征：</color>赤色瞳仁在夜色中格外沉静，出手前极少犹豫。",
+                        "◆ 静静倚在椅背阴影里，没有移开视线…");
+
+                case "shen-wen":
+                    return new StudentDossierProfile(
+                        new Color(0.42f, 0.56f, 0.84f, 1f),
+                        "沈文",
+                        "#95B3EA",
+                        "档案 No.07 · 学生会书记",
+                        "圣莉莉旧校舍 · 旧案笔录执笔人",
+                        "<color=#D9C193>人物侧写：</color>温和斯文、条理分明，措辞总留恰到好处余地。\n" +
+                        "<color=#D9C193>旧校传闻：</color>历届校舍封存档案皆由他誊抄，记忆远超常人。\n" +
+                        "<color=#D9C193>细微特征：</color>聆听他人发言时微微颔首，目光始终清醒克制。",
+                        "◆ 神色温和地注视着牌面，在心中默默记下顺序…");
+
+                case "wei-qi":
+                    return new StudentDossierProfile(
+                        new Color(0.84f, 0.58f, 0.68f, 1f),
+                        "维琪",
+                        "#EDB3C8",
+                        "档案 No.08 · 温室园艺生",
+                        "圣莉莉旧校舍 · 标本花房看守",
+                        "<color=#D9C193>人物侧写：</color>举止优雅柔和，看似随和天真，实则心思缜密。\n" +
+                        "<color=#D9C193>旧校传闻：</color>照料后院花房里的夜开植物，熟稔草本与香料。\n" +
+                        "<color=#D9C193>细微特征：</color>发间绿缎带随俯身轻晃，清澈目光深处藏着锋芒。",
+                        "◆ 轻拢指尖静观牌局，神情温柔却难以琢磨…");
+
+                case "bai-qi":
+                    return new StudentDossierProfile(
+                        new Color(0.38f, 0.78f, 0.78f, 1f),
+                        "白栖",
+                        "#87DEDE",
+                        "档案 No.09 · 天文部访客",
+                        "圣莉莉旧校舍 · 钟楼观测室常客",
+                        "<color=#D9C193>人物侧写：</color>来历成谜、语气轻灵跳脱，似以旁观视角俯瞰牌局。\n" +
+                        "<color=#D9C193>旧校传闻：</color>无人见过她的入学登记页，只在雨夜钟楼偶遇过她。\n" +
+                        "<color=#D9C193>细微特征：</color>青蓝异色双瞳在月光下泛着微光，笑意耐人寻味。",
+                        "◆ 异色双瞳微微流转，像在饶有兴致地等待下一幕…");
+
+                default:
+                    var fallback = MatchAvatarCatalog.Find(key);
+                    string fallbackName = fallback != null ? fallback.DisplayName : $"同桌 {seatId}";
+                    return new StudentDossierProfile(
+                        new Color(0.63f, 0.53f, 0.36f, 1f),
+                        fallbackName,
+                        "#D9C193",
+                        "圣莉莉档案",
+                        "圣莉莉旧校舍 · 深夜牌局同席",
+                        "<color=#D9C193>人物侧写：</color>雨夜步入旧校舍的神秘来客，神情在烛火下明灭难辨。",
+                        "◆ 正注视着牌桌上的动静…");
+            }
         }
 
         public void ShowStudentDossier(int seatId, string lastSpokenLine, bool isActiveTurn,
@@ -650,59 +811,20 @@ namespace ColdHer.UI
             _hoveredDossierSeat = seatId;
             _displayedDossierSeat = seatId;
 
-            Color accent;
-            string nameLine;
-            string subLine;
-            string body;
-            string defaultWhisper;
+            string resolvedAvatarId = avatarId ?? _director?.Engine?.State?.Players[seatId].AvatarId;
+            var profile = ResolveStudentDossier(resolvedAvatarId, seatId);
 
-            var avatar = MatchAvatarCatalog.Find(avatarId ?? _director?.Engine?.State?.Players[seatId].AvatarId);
-            if (avatar != null)
+            Color accent = profile.Accent;
+            string nameLine = $"{profile.DisplayName}   <size=13><color={profile.TagColorHex}>{profile.ArchiveTag}</color></size>";
+            string subLine = profile.SchoolhouseRole;
+            if (!string.IsNullOrEmpty(participantName))
             {
-                accent = new Color(0.63f, 0.53f, 0.36f, 1f);
-                nameLine = avatar.DisplayName + "   <size=13><color=#D9C193>参赛者档案</color></size>";
-                subLine = "圣莉莉旧校舍 · 本局同桌";
-                body = "人物外观与底牌无关。请根据公开行动和查验线索推断身份。";
-                defaultWhisper = "◆ 正观察桌上的变化…";
-                if (participantName != null)
-                {
-                    subLine = isAiControlled ? $"{participantName} · AI 操作" : $"{participantName} · 真人";
-                    body = "圣莉莉旧校舍 · 本局同桌";
-                }
+                subLine = isAiControlled
+                    ? $"{profile.SchoolhouseRole} · {participantName} (AI)"
+                    : $"{profile.SchoolhouseRole} · 玩家：{participantName}";
             }
-            else if (seatId == 1)
-            {
-                accent = new Color(0.43f, 0.65f, 0.72f, 1f);
-                nameLine = "林浅   <size=13><color=#88BACB>档案 No.01 · 稳健调和派</color></size>";
-                subLine = "圣莉莉旧校舍 · 图书室常驻整理员";
-                body =
-                    "<color=#D9C193>性格侧写：</color>沉静克制，习惯逐条比对桌面公开线索。\n" +
-                    "<color=#D9C193>牌桌倾向：</color>优先稳固中央调和区，极少无凭据盲目怀疑。\n" +
-                    "<color=#D9C193>细微特征：</color>指尖常按在调查夹板边缘，神色越静越难看透。";
-                defaultWhisper = "◆ 正垂眸推演着桌面上的每一条线索…";
-            }
-            else if (seatId == 2)
-            {
-                accent = new Color(0.82f, 0.34f, 0.32f, 1f);
-                nameLine = "苏砚   <size=13><color=#E3817B>档案 No.02 · 激进怀疑派</color></size>";
-                subLine = "圣莉莉旧校舍 · 午夜巡查风纪骨干";
-                body =
-                    "<color=#D9C193>性格侧写：</color>锐利果决、压迫感极强，厌恶模棱两可的拖延。\n" +
-                    "<color=#D9C193>牌桌倾向：</color>热衷正面翻牌查验底细，果断向可疑之人施加怀疑。\n" +
-                    "<color=#D9C193>细微特征：</color>怀表与放大镜从不离身，目光总锁住神情犹疑者。";
-                defaultWhisper = "◆ 眼神犀利地扫视着牌桌上的细微破绽…";
-            }
-            else
-            {
-                accent = new Color(0.40f, 0.70f, 0.52f, 1f);
-                nameLine = "夏弥   <size=13><color=#84C99E>档案 No.03 · 狡猾搅局派</color></size>";
-                subLine = "圣莉莉旧校舍 · 保健室药剂值日生";
-                body =
-                    "<color=#D9C193>性格侧写：</color>笑意温软却难以捉摸，越是僵持混战越游刃有余。\n" +
-                    "<color=#D9C193>牌桌倾向：</color>频繁换牌搅乱全场记忆，极擅长伪装外星人反向设局。\n" +
-                    "<color=#D9C193>细微特征：</color>袖口带着淡淡药剂气味，出牌前总爱微偏过头轻笑。";
-                defaultWhisper = "◆ 唇角噙着若有若无的笑意，不知在盘算什么…";
-            }
+            string body = profile.Body;
+            string defaultWhisper = profile.DefaultWhisper;
 
             if (_dossierAccentBar != null) _dossierAccentBar.color = accent;
             if (_dossierNameText != null) _dossierNameText.text = nameLine;

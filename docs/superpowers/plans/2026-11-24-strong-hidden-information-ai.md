@@ -1,6 +1,6 @@
 # 《冰冷的她醒来之前》强对抗 AI 实施计划
 
-> **归档说明：**这是原 16 张牌版本的实施计划，用于回溯观察隔离和终局推演的设计。它不是当前 24 张牌官方四人局的实现依据；证据门槛和阵营收益见[证据优先的人机策略](../specs/2026-11-24-evidence-first-ai-design.md)。
+> **归档说明：**这是原 16 张牌版本的实施计划，记录观察隔离和终局推演的设计；当前 24 张牌官方四人局的证据门槛与阵营收益见[证据优先的人机策略](../specs/2026-11-24-evidence-first-ai-design.md)。
 
 > **执行约束：**实施时逐任务推进，并在每项修改前先写会失败的测试、确认失败原因，再实现最小改动。建议使用 `subagent-driven-development` 逐任务复核；也可使用 `executing-plans` 分批执行。不得把 `MemoryAIPlayerAgent` 的兼容外壳误当成 AI 策略边界，策略只允许接收观察 DTO。
 
@@ -28,7 +28,7 @@
 | `Assets/Game/Scripts/Core/PlayerKnowledgeTracker.cs` | 保持按真实内部实例追踪已知类型；只在牌身份确实变为不确定时失效，不因仍可追踪的原牌移动而清空整手知识。 |
 | `Assets/Game/Scripts/Core/MatchSnapshot.cs` / `Assets/Game/Scripts/Data/SaveDataModels.cs` / `Assets/Game/Scripts/Data/SaveManager.cs` | 按原格式持久化内部实例 ID以兼容续局，新增公开历史及独立于发牌随机数的 AI 策略 seed/决策序号；AI DTO 不暴露内部 ID；兼容旧存档默认值。 |
 | `Tools/CoreTestRunner/Program.cs` | 加入边界反射测试、受约束采样测试、规则模拟对照、固定策略局面和全局压力测试；继续使用现有 csproj 通配链接 Core 源码。 |
-| `Tools/CoreTestRunner/AIBenchmark.cs`（新建） | 运行可重复的新旧策略对照，轮换座位，输出胜者名单命中率、实际 outcome 分布与搜索耗时分位数，不将单个胜率门槛冒充正确性证明。 |
+| `Tools/CoreTestRunner/AIBenchmark.cs`（新建） | 运行可重复的新旧策略对照，轮换座位，输出胜者名单命中率、实际 outcome 分布与搜索耗时分位数。 |
 
 不修改 `Assets/Game/Scripts/UI/HumanPlayerAgent.cs` 或 `SkillPromptModal.cs` 的人类操作契约。`TabletopDirector` 当前直接保存 `MemoryAIPlayerAgent[]` 且读取 `LastReasoningHint`；适配层必须保留这些兼容成员，若实现时改变成员名，需在同一任务同步改导演并跑 Unity C# 编译检查。
 
