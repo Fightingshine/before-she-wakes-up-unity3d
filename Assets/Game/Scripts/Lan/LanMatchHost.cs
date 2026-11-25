@@ -18,6 +18,7 @@ namespace ColdHer.Lan
         private readonly Func<long> _nowMillis;
         private readonly Action<LanPublicEvent, Action> _prepare;
         private readonly bool _bonusStudentWins;
+        private readonly int _hostSeat;
         private readonly bool[] _dropped = new bool[GameState.PlayerCount];
         private readonly long[] _nextDecision = new long[GameState.PlayerCount];
         private readonly int[] _nextOption = new int[GameState.PlayerCount];
@@ -67,21 +68,24 @@ namespace ColdHer.Lan
         /// <param name="nowMillis">单调递增的主机毫秒时钟。</param>
         /// <param name="prepare">公开视图发出后可暂缓规则推进。准备完毕时在主机线程调用续行。</param>
         /// <param name="bonusStudentWins">是否增加 AI 推演中的学生胜收益，与房间计分无关。</param>
+        /// <param name="hostSeat">房主本局所在的逻辑席位（0 至 3，默认 0）。</param>
         public LanMatchHost(Guid roundId, IReadOnlyList<MatchSeatIdentity> identities,
-            Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null, bool bonusStudentWins = false)
+            Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null, bool bonusStudentWins = false, int hostSeat = 0)
         {
             if (roundId == Guid.Empty) throw new ArgumentException("牌局编号不能为空。", nameof(roundId));
             if (identities == null) throw new ArgumentNullException(nameof(identities));
             _identities = identities.ToArray();
             if (_identities.Length != GameState.PlayerCount || _identities.Any(identity => identity == null)
-                || !_identities[0].IsHuman || _identities.Count(identity => identity.IsHuman) < 2)
-                throw new ArgumentException("牌局须包含四个逻辑席，0 号为房主且至少有两名真人。", nameof(identities));
+                || hostSeat < 0 || hostSeat >= _identities.Length || !_identities[hostSeat].IsHuman
+                || _identities.Count(identity => identity.IsHuman) < 2)
+                throw new ArgumentException("牌局须包含四个逻辑席，房主席为真人且至少有两名真人。", nameof(identities));
 
             RoundId = roundId;
             _wireRoundId = roundId.ToString("D");
             _nowMillis = nowMillis ?? throw new ArgumentNullException(nameof(nowMillis));
             _prepare = prepare;
             _bonusStudentWins = bonusStudentWins;
+            _hostSeat = hostSeat;
             _engine.EnableReplayRecording(true);
             _engine.OnGameEventGate += OnGameEvent;
             _engine.DispatchHandChoiceBatch = CollectBatch;
@@ -120,7 +124,7 @@ namespace ColdHer.Lan
         /// <summary>远端真人从此由 AI 接管。房主席退出时中止本局。</summary>
         public void Drop(int seat)
         {
-            if (seat == 0)
+            if (seat == _hostSeat)
             {
                 Cancel();
                 return;
@@ -236,7 +240,7 @@ namespace ColdHer.Lan
                 Completed?.Invoke(EndgameResult);
                 if (!_cancelled)
                 {
-                    var replay = _engine.BuildReplayRecord(isLanMatch: true, roomName: "", localViewerSeat: 0);
+                    var replay = _engine.BuildReplayRecord(isLanMatch: true, roomName: "", localViewerSeat: _hostSeat);
                     if (replay != null) ReplayReady?.Invoke(replay);
                 }
                 return;

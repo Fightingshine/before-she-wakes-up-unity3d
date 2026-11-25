@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -97,7 +98,57 @@ namespace ColdHer.Lan
                     return false;
 
                 RemoveExpiredRooms();
-                return Send(Probe, probeTarget);
+                bool sent = Send(Probe, probeTarget);
+                if (probeTarget.Address.Equals(IPAddress.Broadcast))
+                {
+                    foreach (IPAddress subnetBroadcast in CollectSubnetBroadcastAddresses())
+                    {
+                        if (Send(Probe, new IPEndPoint(subnetBroadcast, probeTarget.Port)))
+                            sent = true;
+                    }
+                }
+                return sent;
+            }
+        }
+
+        private static IEnumerable<IPAddress> CollectSubnetBroadcastAddresses()
+        {
+            var seen = new HashSet<IPAddress>();
+            NetworkInterface[] interfaces;
+            try
+            {
+                interfaces = NetworkInterface.GetAllNetworkInterfaces();
+            }
+            catch (NetworkInformationException)
+            {
+                yield break;
+            }
+
+            foreach (NetworkInterface nic in interfaces)
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up
+                    || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    continue;
+
+                IPInterfaceProperties props;
+                try { props = nic.GetIPProperties(); }
+                catch (NetworkInformationException) { continue; }
+
+                foreach (UnicastIPAddressInformation unicast in props.UnicastAddresses)
+                {
+                    if (unicast.Address.AddressFamily != AddressFamily.InterNetwork || unicast.IPv4Mask == null)
+                        continue;
+
+                    byte[] ip = unicast.Address.GetAddressBytes();
+                    byte[] mask = unicast.IPv4Mask.GetAddressBytes();
+                    if (ip.Length != 4 || mask.Length != 4) continue;
+
+                    var bcast = new byte[4];
+                    for (int i = 0; i < 4; i++) bcast[i] = (byte)(ip[i] | ~mask[i]);
+                    var addr = new IPAddress(bcast);
+                    if (!addr.Equals(IPAddress.Broadcast) && seen.Add(addr))
+                        yield return addr;
+                }
             }
         }
 

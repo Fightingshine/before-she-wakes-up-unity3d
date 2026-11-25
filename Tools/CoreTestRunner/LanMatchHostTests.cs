@@ -24,6 +24,8 @@ namespace CoreTestRunner
             yield return (nameof(LanMatch_PrepareDoesNotStartClockAndCancelDisarmsIt), LanMatch_PrepareDoesNotStartClockAndCancelDisarmsIt);
             yield return (nameof(LanMatch_EndToEndTwoHumansTwoAi), LanMatch_EndToEndTwoHumansTwoAi);
             yield return (nameof(LanMatch_EndToEndThreeAndFourHumans), LanMatch_EndToEndThreeAndFourHumans);
+            yield return (nameof(LanMatch_RandomizedHostSeatSupportsAiAtSeatZeroAndClientDropAtSeatZero),
+                LanMatch_RandomizedHostSeatSupportsAiAtSeatZeroAndClientDropAtSeatZero);
         }
 
         private static void LanMatch_RejectsCrossSeatAndRepeatedAction()
@@ -366,6 +368,64 @@ namespace CoreTestRunner
                 "IntPayload", "GameState", "PrivatePeek", "ResponderPlayerIds" })
                 Require(!json.Contains(forbidden, StringComparison.Ordinal), $"出站 JSON 含内部字段 {forbidden}。");
             Require(JsonSerializer.Deserialize<T>(json, WireJson) != null, "出站 DTO 应能按字段往返。");
+        }
+
+        private static void LanMatch_RandomizedHostSeatSupportsAiAtSeatZeroAndClientDropAtSeatZero()
+        {
+            // 场景 A：2 真人 + 2 AI，AI 随机落到 0 号位，房主落到 2 号位、客机落到 1 号位
+            var identitiesA = new[]
+            {
+                new MatchSeatIdentity(false, "AI-0", MatchAvatarCatalog.All[0].Id),
+                new MatchSeatIdentity(true, "客机-1", MatchAvatarCatalog.All[1].Id),
+                new MatchSeatIdentity(true, "房主-2", MatchAvatarCatalog.All[2].Id),
+                new MatchSeatIdentity(false, "AI-3", MatchAvatarCatalog.All[3].Id)
+            };
+            long now = 1_000;
+            int completions = 0;
+            MatchReplayRecord replayA = null;
+            var hostA = new LanMatchHost(Guid.NewGuid(), identitiesA, () => now, hostSeat: 2);
+            hostA.DecisionSent += (seat, decision) =>
+            {
+                Require(seat == 1 || seat == 2, "仅真人席位（1、2 号）应收到决策窗口。");
+                Require(hostA.Submit(seat, Guid.Parse(decision.RoundId), decision.DecisionId, DefaultOption(decision).OptionId),
+                    "随机席位下真人提交选择应成功。");
+            };
+            hostA.Completed += _ => completions++;
+            hostA.ReplayReady += r => replayA = r;
+            hostA.Start(42);
+            Require(completions == 1 && replayA != null && replayA.LocalViewerSeat == 2,
+                "AI 位于 0 号位且房主位于 2 号位时应正常打完并生成复盘。");
+
+            // 场景 B：客机随机落到 0 号位、房主落到 2 号位；客机掉线应由 AI 接管而非中止整局
+            var identitiesB = new[]
+            {
+                new MatchSeatIdentity(true, "客机-0", MatchAvatarCatalog.All[0].Id),
+                new MatchSeatIdentity(false, "AI-1", MatchAvatarCatalog.All[1].Id),
+                new MatchSeatIdentity(true, "房主-2", MatchAvatarCatalog.All[2].Id),
+                new MatchSeatIdentity(false, "AI-3", MatchAvatarCatalog.All[3].Id)
+            };
+            int completionsB = 0;
+            var pending = new Queue<(int Seat, LanDecision Decision)>();
+            var hostB = new LanMatchHost(Guid.NewGuid(), identitiesB, () => now, hostSeat: 2);
+            hostB.DecisionSent += (seat, decision) => pending.Enqueue((seat, decision));
+            hostB.Completed += _ => completionsB++;
+            hostB.Start(42);
+            Require(pending.Count > 0, "开局后应向真人发出决策窗口。");
+            hostB.Drop(0); // 0 号位是客机，不应中止对局
+            while (pending.Count > 0 && completionsB == 0)
+            {
+                var (seat, decision) = pending.Dequeue();
+                if (seat == 2) hostB.Submit(seat, Guid.Parse(decision.RoundId), decision.DecisionId, DefaultOption(decision).OptionId);
+            }
+            Require(completionsB == 1, "位于 0 号位的客机掉线后应由 AI 接管并完成整局。");
+
+            // 场景 C：房主（2 号位）掉线必须立即中止整局
+            int completionsC = 0;
+            var hostC = new LanMatchHost(Guid.NewGuid(), identitiesB, () => now, hostSeat: 2);
+            hostC.Completed += _ => completionsC++;
+            hostC.Start(42);
+            hostC.Drop(2);
+            Require(completionsC == 0 && hostC.EndgameResult == null, "房主席（2 号位）掉线应中止整局且不结算。");
         }
 
         private static int FindSeed(CardType skill, Func<GameState, bool> extra = null)
