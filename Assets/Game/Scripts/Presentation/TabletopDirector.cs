@@ -38,6 +38,10 @@ namespace ColdHer.Presentation
         private List<int> _pendingPlayerTargetCandidates;
         private readonly string[] _lastSpokenLines = new string[4];
         private int _hoveredStudentSeat = -1;
+        private MatchReplayRecord _lastCompletedReplay;
+        private EndgameResult _lastEndgameResult;
+        private TabletopReplayController _inPlaceReplay;
+        private bool _raycastSubscribed;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
 
@@ -63,6 +67,26 @@ namespace ColdHer.Presentation
         {
             Config = ResourceLoader.LoadGameConfig();
             AudioManager.EnsureInstance().PlayBgm();
+            if (ReplayLaunchContext.HasPendingReplay)
+            {
+                var pendingRecord = ReplayLaunchContext.ConsumePending(out _);
+                if (endgameOverlay != null) endgameOverlay.Hide();
+                var replay = gameObject.AddComponent<TabletopReplayController>();
+                replay.BeginReplay(
+                    pendingRecord,
+                    Config,
+                    slotLayout,
+                    raycastController,
+                    hudController,
+                    actionLogPanel,
+                    onExit: () =>
+                    {
+                        AudioManager.EnsureInstance().PlayUiClick();
+                        SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("MainMenuScene");
+                    });
+                enabled = false;
+                return;
+            }
             if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
             {
                 gameObject.AddComponent<LanTabletopSession>().Bind(lan, this, Config, slotLayout, raycastController,
@@ -74,15 +98,7 @@ namespace ColdHer.Presentation
             var profile = SaveManager.LoadProfile(Config);
             FastSpeedMode = profile.FastDemoSpeed;
 
-            if (raycastController != null)
-            {
-                raycastController.OnCardHovered += HandleCardHovered;
-                raycastController.OnCardClicked += HandleCardClicked;
-                raycastController.OnStudentHovered += HandleStudentHovered;
-                raycastController.OnDoubtZoneClicked += HandleDoubtZoneClicked;
-                raycastController.OnPlayerTargetClicked += HandlePlayerTargetClicked;
-                raycastController.OnCancelRequested += HandleCancelSelection;
-            }
+            SubscribeRaycast();
 
             if (hudController != null)
             {
@@ -99,9 +115,35 @@ namespace ColdHer.Presentation
             StartCoroutine(BootMatchRoutine());
         }
 
+        private void SubscribeRaycast()
+        {
+            if (raycastController == null || _raycastSubscribed) return;
+            _raycastSubscribed = true;
+            raycastController.OnCardHovered += HandleCardHovered;
+            raycastController.OnCardClicked += HandleCardClicked;
+            raycastController.OnStudentHovered += HandleStudentHovered;
+            raycastController.OnDoubtZoneClicked += HandleDoubtZoneClicked;
+            raycastController.OnPlayerTargetClicked += HandlePlayerTargetClicked;
+            raycastController.OnCancelRequested += HandleCancelSelection;
+        }
+
+        private void UnsubscribeRaycast()
+        {
+            if (raycastController == null || !_raycastSubscribed) return;
+            _raycastSubscribed = false;
+            raycastController.OnCardHovered -= HandleCardHovered;
+            raycastController.OnCardClicked -= HandleCardClicked;
+            raycastController.OnStudentHovered -= HandleStudentHovered;
+            raycastController.OnDoubtZoneClicked -= HandleDoubtZoneClicked;
+            raycastController.OnPlayerTargetClicked -= HandlePlayerTargetClicked;
+            raycastController.OnCancelRequested -= HandleCancelSelection;
+        }
+
         private void Update()
         {
-            // F2 一键切换答辩演示透视视角
+            if (_inPlaceReplay != null && _inPlaceReplay.IsActive) return;
+
+            // F2 一键切换透视视角
             if (Input.GetKeyDown(KeyCode.F2))
             {
                 ToggleDemoXrayMode();
@@ -111,15 +153,7 @@ namespace ColdHer.Presentation
         private void OnDestroy()
         {
             if (Engine != null) Engine.Cancel();
-            if (raycastController != null)
-            {
-                raycastController.OnCardHovered -= HandleCardHovered;
-                raycastController.OnCardClicked -= HandleCardClicked;
-                raycastController.OnStudentHovered -= HandleStudentHovered;
-                raycastController.OnDoubtZoneClicked -= HandleDoubtZoneClicked;
-                raycastController.OnPlayerTargetClicked -= HandlePlayerTargetClicked;
-                raycastController.OnCancelRequested -= HandleCancelSelection;
-            }
+            UnsubscribeRaycast();
         }
 
         private IEnumerator BootMatchRoutine()
@@ -138,6 +172,7 @@ namespace ColdHer.Presentation
             IPlayerAgent[] agents = { _humanAgent, _aiAgents[0], _aiAgents[1], _aiAgents[2] };
 
             Engine = new GameRulesEngine();
+            Engine.EnableReplayRecording(true);
             Engine.OnGameEventGate += HandleEngineEventWithGate;
 
             bool shouldContinue = SaveManager.LoadSavedMatchOnEnterTabletop && SaveManager.HasActiveMatchSnapshot();
@@ -610,9 +645,15 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.MatchEnded:
-                    // 终局后清除断点续局存档并记录战绩
+                    // 终局后清除断点续局存档、记录战绩并保存本局复盘档案
                     SaveManager.ClearMatchSnapshot();
                     SaveManager.RecordMatchResult(evt.EndgameResult, 0, Config);
+                    _lastEndgameResult = evt.EndgameResult;
+                    _lastCompletedReplay = Engine.BuildReplayRecord(isLanMatch: false, roomName: string.Empty, localViewerSeat: 0);
+                    if (_lastCompletedReplay != null)
+                    {
+                        ReplayStorage.Save(_lastCompletedReplay);
+                    }
                     if (atmosphereController != null) atmosphereController.SetEndgameFocus(true);
                     yield return PlayEndgameRevealRoutine(evt.EndgameResult);
                     break;
@@ -890,7 +931,37 @@ namespace ColdHer.Presentation
 
             if (endgameOverlay != null)
             {
-                endgameOverlay.Show(Engine.State, result, this);
+                Action reviewAction = _lastCompletedReplay != null ? (Action)OpenInPlaceReplay : null;
+                endgameOverlay.Show(Engine.State, result, this, onReviewClicked: reviewAction);
+            }
+        }
+
+        private void OpenInPlaceReplay()
+        {
+            if (_lastCompletedReplay == null) return;
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (endgameOverlay != null) endgameOverlay.Hide();
+            UnsubscribeRaycast();
+            if (_inPlaceReplay == null) _inPlaceReplay = GetComponent<TabletopReplayController>() ?? gameObject.AddComponent<TabletopReplayController>();
+            _inPlaceReplay.BeginReplay(
+                _lastCompletedReplay,
+                Config,
+                slotLayout,
+                raycastController,
+                hudController,
+                actionLogPanel,
+                onExit: CloseInPlaceReplay);
+        }
+
+        private void CloseInPlaceReplay()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            SubscribeRaycast();
+            if (raycastController != null) raycastController.InputEnabled = false;
+            if (endgameOverlay != null && Engine != null && _lastEndgameResult != null)
+            {
+                Action reviewAction = _lastCompletedReplay != null ? (Action)OpenInPlaceReplay : null;
+                endgameOverlay.Show(Engine.State, _lastEndgameResult, this, onReviewClicked: reviewAction);
             }
         }
 

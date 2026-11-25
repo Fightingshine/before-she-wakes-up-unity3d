@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using ColdHer.Core;
 using ColdHer.Presentation;
@@ -23,7 +24,8 @@ namespace ColdHer.UI
         private TMP_Text _priorityBreakdownText;
         private Transform _identitiesRow;
         private TabletopDirector _director;
-        private Button _replayButton, _menuButton;
+        private Button _reviewButton, _replayButton, _menuButton;
+        private Action _onReviewClicked;
 
         private void Awake()
         {
@@ -117,23 +119,28 @@ namespace ColdHer.UI
             UIStyleHelper.StretchFull(_priorityBreakdownText.rectTransform, 18f, 8f);
 
             var btnRow = UIStyleHelper.CreateRect("ButtonsRow", win);
-            btnRow.anchorMin = new Vector2(0.18f, 0.032f);
-            btnRow.anchorMax = new Vector2(0.82f, 0.120f);
+            btnRow.anchorMin = new Vector2(0.10f, 0.032f);
+            btnRow.anchorMax = new Vector2(0.90f, 0.120f);
             btnRow.offsetMin = Vector2.zero;
             btnRow.offsetMax = Vector2.zero;
             var bhlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            bhlg.spacing = 32f;
+            bhlg.spacing = 24f;
             bhlg.childAlignment = TextAnchor.MiddleCenter;
             bhlg.childControlWidth = false;
             bhlg.childControlHeight = false;
 
+            var reviewBtn = UIStyleHelper.CreateButton("ReviewBtn", btnRow, "复盘本局", 19.5f, new Color(0.52f, 0.37f, 0.16f, 0.98f), () => _onReviewClicked?.Invoke());
+            _reviewButton = reviewBtn;
+            reviewBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
+            reviewBtn.gameObject.SetActive(false);
+
             var replayBtn = UIStyleHelper.CreateButton("ReplayBtn", btnRow, "再开一局", 19.5f, new Color(0.18f, 0.39f, 0.32f, 0.98f), () => _director?.RestartNewMatch());
             _replayButton = replayBtn;
-            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
+            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
 
             var menuBtn = UIStyleHelper.CreateButton("BackMenuBtn", btnRow, "返回主菜单", 19.5f, new Color(0.32f, 0.25f, 0.19f, 0.98f), () => _director?.ReturnToMainMenu());
             _menuButton = menuBtn;
-            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
+            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
         }
 
         private string _baseConclusion;
@@ -144,9 +151,19 @@ namespace ColdHer.UI
                 _priorityBreakdownText.text = _baseConclusion + (string.IsNullOrEmpty(standings) ? "" : "\n" + standings);
         }
 
-        public void Show(GameState state, EndgameResult result, TabletopDirector director, int viewerSeat = 0, bool isLan = false)
+        public void SetReviewAction(Action onReviewClicked)
+        {
+            _onReviewClicked = onReviewClicked;
+            if (_reviewButton != null)
+            {
+                _reviewButton.gameObject.SetActive(onReviewClicked != null);
+            }
+        }
+
+        public void Show(GameState state, EndgameResult result, TabletopDirector director, int viewerSeat = 0, bool isLan = false, Action onReviewClicked = null)
         {
             _director = director;
+            SetReviewAction(onReviewClicked);
             _replayButton.GetComponentInChildren<TMP_Text>().text = isLan ? "返回房间" : "再开一局";
             _menuButton.gameObject.SetActive(!isLan);
             bool humanWon = result.IsWinner(viewerSeat);

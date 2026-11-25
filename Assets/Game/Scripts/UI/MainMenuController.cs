@@ -1,3 +1,4 @@
+using System;
 using ColdHer.Core;
 using ColdHer.Data;
 using ColdHer.Presentation;
@@ -21,6 +22,7 @@ namespace ColdHer.UI
         private GameConfigSO _config;
         private Button _continueButton;
         private TMP_Text _continueBadgeText;
+        private TMP_Text _replayBadgeText;
         private GameObject _noticeBar;
         private TMP_Text _noticeText;
 
@@ -28,6 +30,11 @@ namespace ColdHer.UI
         private UIMotionJuice _encyclopediaJuice;
         private GameObject _settingsModal;
         private UIMotionJuice _settingsJuice;
+        private GameObject _replayArchiveModal;
+        private UIMotionJuice _replayArchiveJuice;
+        private RectTransform _replayListContent;
+        private TMP_Text _replayEmptyText;
+        private TMP_Text _replayCountText;
         private TMP_Text _statsText;
 
         private Slider _masterSlider;
@@ -119,23 +126,33 @@ namespace ColdHer.UI
             div.rectTransform.offsetMin = Vector2.zero;
             div.rectTransform.offsetMax = Vector2.zero;
 
-            // 4. 五枚微错落「手撕熏黑牛皮纸档案签」按钮（独立锚点以支持自由右滑 + 微妙自然纸张倾角）
+            // 4. 七枚微错落「手撕熏黑牛皮纸档案签」按钮（独立锚点以支持自由右滑 + 微妙自然纸张倾角）
+            float stepY = Mathf.Min(tagStepY, 61f);
             var tagRoot = UIStyleHelper.CreateRect("ArchiveTagList", transform);
-            tagRoot.anchorMin = new Vector2(0.048f, 0.605f);
-            tagRoot.anchorMax = new Vector2(0.048f, 0.605f);
+            tagRoot.anchorMin = new Vector2(0.048f, 0.625f);
+            tagRoot.anchorMax = new Vector2(0.048f, 0.625f);
             tagRoot.pivot = new Vector2(0f, 1f);
             tagRoot.anchoredPosition = Vector2.zero;
-            tagRoot.sizeDelta = new Vector2(440f, 420f);
+            tagRoot.sizeDelta = new Vector2(440f, 470f);
 
             var startBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnNewMatch", tagRoot, "开始新的牌局", OnClickStartNew,
                 out _, initialBadge: null, withWaxSeal: true, restTiltDeg: 0.6f);
-            PlaceTag(startBtn.GetComponent<RectTransform>(), 0f, 0f, 404f, 68f);
+            PlaceTag(startBtn.GetComponent<RectTransform>(), 0f, 0f, 404f, 62f);
 
             _continueButton = UIStyleHelper.CreatePaperTagButton(
                 "BtnContinue", tagRoot, "继续上次牌局", OnClickContinue,
                 out _continueBadgeText, initialBadge: "可继续", withWaxSeal: false, restTiltDeg: -0.5f);
-            PlaceTag(_continueButton.GetComponent<RectTransform>(), 8f, -tagStepY - 6f, 386f, 58f);
+            PlaceTag(_continueButton.GetComponent<RectTransform>(), 8f, -68f, 386f, 54f);
+
+            var lanBtn = UIStyleHelper.CreatePaperTagButton("BtnLanRooms", tagRoot, "局域网联机", OpenLanRooms,
+                out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.25f);
+            PlaceTag(lanBtn.GetComponent<RectTransform>(), 4f, -68f - stepY, 382f, 54f);
+
+            var replayBtn = UIStyleHelper.CreatePaperTagButton(
+                "BtnReplayArchive", tagRoot, "对局复盘档案", OpenReplayArchive,
+                out _replayBadgeText, initialBadge: "0 局", withWaxSeal: false, restTiltDeg: -0.35f);
+            PlaceTag(replayBtn.GetComponent<RectTransform>(), 8f, -68f - stepY * 2f, 382f, 54f);
 
             var encycBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnEncyclopedia", tagRoot, "规则速览与角色图鉴", () =>
@@ -145,10 +162,7 @@ namespace ColdHer.UI
                     _encyclopediaJuice?.PlayPopIn(0.92f);
                 },
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.45f);
-            var lanBtn = UIStyleHelper.CreatePaperTagButton("BtnLanRooms", tagRoot, "局域网联机", OpenLanRooms,
-                out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.25f);
-            PlaceTag(lanBtn.GetComponent<RectTransform>(), 4f, -(tagStepY * 2f) - 4f, 382f, 58f);
-            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -(tagStepY * 3f) - 4f, 382f, 58f);
+            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -68f - stepY * 3f, 382f, 54f);
 
             var setBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnSettings", tagRoot, "战绩统计与音频设置", () =>
@@ -159,12 +173,12 @@ namespace ColdHer.UI
                     _settingsJuice?.PlayPopIn(0.92f);
                 },
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: -0.4f);
-            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -(tagStepY * 4f) - 2f, 378f, 58f);
+            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -68f - stepY * 4f, 378f, 54f);
 
             var quitBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnQuit", tagRoot, "离开旧校舍", OnClickQuit,
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.3f);
-            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -(tagStepY * 5f) - 14f, 344f, 54f);
+            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -68f - stepY * 5f - 8f, 344f, 50f);
 
             // 5. 右上异常/存档提示胶囊
             var notice = UIStyleHelper.CreateBrassPill("NoticeBar", transform, 0.96f);
@@ -190,6 +204,7 @@ namespace ColdHer.UI
 
             BuildEncyclopediaModal();
             BuildSettingsModal();
+            BuildReplayArchiveModal();
         }
 
         private void OpenLanRooms()
@@ -197,6 +212,15 @@ namespace ColdHer.UI
             AudioManager.EnsureInstance().PlayUiClick();
             if (_lanRoomPanel == null) _lanRoomPanel = LanRoomPanel.Create(transform);
             _lanRoomPanel.Open();
+        }
+
+        private void OpenReplayArchive()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            RefreshReplayArchiveModal();
+            _replayArchiveModal.SetActive(true);
+            _replayArchiveModal.transform.SetAsLastSibling();
+            _replayArchiveJuice?.PlayPopIn(0.92f);
         }
 
         private static void PlaceTag(RectTransform rt, float x, float y, float w, float h)
@@ -416,6 +440,209 @@ namespace ColdHer.UI
             _settingsModal.SetActive(false);
         }
 
+        /// <summary>
+        /// 黑曜胡桃木与复古黄铜牌桌风：最近 20 局单人/联机复盘档案库。
+        /// </summary>
+        private void BuildReplayArchiveModal()
+        {
+            var bg = UIStyleHelper.CreatePanel("ReplayArchiveBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.84f), addOutline: false);
+            UIStyleHelper.StretchFull(bg.rectTransform);
+            _replayArchiveModal = bg.gameObject;
+
+            var win = UIStyleHelper.CreateObsidianModal("ReplayArchiveWindow", bg.transform, 0.99f).rectTransform;
+            win.anchorMin = new Vector2(0.5f, 0.5f);
+            win.anchorMax = new Vector2(0.5f, 0.5f);
+            win.pivot = new Vector2(0.5f, 0.5f);
+            win.sizeDelta = new Vector2(1060f, 700f);
+            _replayArchiveJuice = win.gameObject.AddComponent<UIMotionJuice>();
+            _replayArchiveJuice.HoverScale = 1f;
+
+            var seal = UIStyleHelper.CreateIcon("ReplaySeal", win, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-24f, -20f);
+            seal.rectTransform.sizeDelta = new Vector2(54f, 54f);
+            seal.color = new Color(1f, 1f, 1f, 0.84f);
+
+            var title = UIStyleHelper.CreateText("Title", win, "圣莉莉旧校舍 · 对局复盘档案", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            title.rectTransform.anchorMin = new Vector2(0.08f, 0.885f);
+            title.rectTransform.anchorMax = new Vector2(0.92f, 0.955f);
+            title.rectTransform.offsetMin = Vector2.zero;
+            title.rectTransform.offsetMax = Vector2.zero;
+
+            _replayCountText = UIStyleHelper.CreateText("SubCount", win, "", 14.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            _replayCountText.rectTransform.anchorMin = new Vector2(0.08f, 0.842f);
+            _replayCountText.rectTransform.anchorMax = new Vector2(0.92f, 0.884f);
+            _replayCountText.rectTransform.offsetMin = Vector2.zero;
+            _replayCountText.rectTransform.offsetMax = Vector2.zero;
+
+            var ruleLine = UIStyleHelper.CreateGoldDivider("ReplayRule", win, 0.58f);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.12f, 0.832f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.88f, 0.836f);
+            ruleLine.rectTransform.offsetMin = Vector2.zero;
+            ruleLine.rectTransform.offsetMax = Vector2.zero;
+
+            var tray = UIStyleHelper.CreateVelvetTray("ReplayListTray", win, 0.96f);
+            tray.rectTransform.anchorMin = new Vector2(0.04f, 0.135f);
+            tray.rectTransform.anchorMax = new Vector2(0.96f, 0.818f);
+            tray.rectTransform.offsetMin = Vector2.zero;
+            tray.rectTransform.offsetMax = Vector2.zero;
+
+            var scrollGo = new GameObject("ReplayScroll", typeof(RectTransform), typeof(ScrollRect));
+            scrollGo.transform.SetParent(tray.transform, false);
+            var scrollRt = scrollGo.GetComponent<RectTransform>();
+            UIStyleHelper.StretchFull(scrollRt, 10f, 10f);
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+            viewport.transform.SetParent(scrollRt, false);
+            var vpRt = viewport.GetComponent<RectTransform>();
+            UIStyleHelper.StretchFull(vpRt);
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(vpRt, false);
+            _replayListContent = contentGo.GetComponent<RectTransform>();
+            _replayListContent.anchorMin = new Vector2(0f, 1f);
+            _replayListContent.anchorMax = new Vector2(1f, 1f);
+            _replayListContent.pivot = new Vector2(0.5f, 1f);
+            _replayListContent.anchoredPosition = Vector2.zero;
+            _replayListContent.sizeDelta = Vector2.zero;
+
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 10f;
+            vlg.padding = new RectOffset(8, 8, 6, 8);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var scroll = scrollGo.GetComponent<ScrollRect>();
+            scroll.viewport = vpRt;
+            scroll.content = _replayListContent;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 36f;
+
+            _replayEmptyText = UIStyleHelper.CreateText(
+                "EmptyHint",
+                tray.transform,
+                "暂无已保存的对局复盘档案\n完成任意一局单人或联机对局后将自动归档（保留最近 20 局）",
+                18f,
+                UIStyleHelper.TextMuted,
+                TextAlignmentOptions.Center,
+                useSerif: true);
+            UIStyleHelper.StretchFull(_replayEmptyText.rectTransform, 40f, 40f);
+
+            var closeBtn = UIStyleHelper.CreateButton("CloseReplayBtn", win, "合上复盘档案", 18.5f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _replayArchiveModal.SetActive(false);
+            });
+            var crt = closeBtn.GetComponent<RectTransform>();
+            crt.anchorMin = new Vector2(0.5f, 0.032f);
+            crt.anchorMax = new Vector2(0.5f, 0.032f);
+            crt.pivot = new Vector2(0.5f, 0f);
+            crt.sizeDelta = new Vector2(246f, 48f);
+
+            _replayArchiveModal.SetActive(false);
+        }
+
+        private void RefreshReplayArchiveModal()
+        {
+            var list = ReplayStorage.LoadIndex();
+            UpdateReplayMenuBadge(list.Count);
+            if (_replayCountText != null)
+            {
+                _replayCountText.text = $"已归档 {list.Count} / {ReplayDiskStore.DefaultMaxRecords} 局 · 支持单人/联机上帝视角与四席回溯";
+            }
+
+            if (_replayListContent == null) return;
+            UIStyleHelper.ClearChildren(_replayListContent);
+
+            bool empty = list.Count == 0;
+            if (_replayEmptyText != null) _replayEmptyText.gameObject.SetActive(empty);
+            if (empty) return;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var item = list[i];
+                Color tint = item.LocalPlayerWon
+                    ? new Color(0.24f, 0.27f, 0.21f, 0.96f)
+                    : new Color(0.26f, 0.19f, 0.19f, 0.96f);
+                var row = UIStyleHelper.CreateSuspectPlate($"ReplayRow_{i}", _replayListContent, tint);
+                row.raycastTarget = false;
+                var le = row.gameObject.AddComponent<LayoutElement>();
+                le.preferredHeight = 82f;
+                le.minHeight = 82f;
+
+                string timeStr = DateTimeOffset.TryParse(item.RecordedAtUtc, out var parsedUtc)
+                    ? parsedUtc.ToLocalTime().ToString("MM-dd HH:mm")
+                    : "--";
+                string seatSummary = item.SeatNames != null && item.SeatNames.Length > 0
+                    ? string.Join(" / ", item.SeatNames)
+                    : string.Empty;
+                string modeTag = item.IsLanMatch
+                    ? $"<color=#8CC8E4>[联机{(string.IsNullOrEmpty(item.RoomName) ? string.Empty : " · " + item.RoomName)}]</color>"
+                    : "<color=#E6CFA0>[单人]</color>";
+                string resTag = item.LocalPlayerWon
+                    ? "<color=#7EE09B><b>[胜]</b></color>"
+                    : "<color=#F0867E><b>[败]</b></color>";
+                string info = $"{modeTag} {resTag} <color=#FAF0DC><b>{item.Headline}</b></color>   <size=13.5><color=#B8AB98>{timeStr}</color></size>\n"
+                    + $"<size=14><color=#D2C6B2>{seatSummary}</color>   <color=#A69A88>·   {item.TotalTurns} 回合 / {item.FrameCount} 步</color></size>";
+
+                var txt = UIStyleHelper.CreateText("Info", row.transform, info, 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, useSerif: true);
+                txt.rectTransform.anchorMin = new Vector2(0.025f, 0.08f);
+                txt.rectTransform.anchorMax = new Vector2(0.71f, 0.92f);
+                txt.rectTransform.offsetMin = Vector2.zero;
+                txt.rectTransform.offsetMax = Vector2.zero;
+                txt.enableWordWrapping = true;
+
+                string replayId = item.ReplayId;
+                var watchBtn = UIStyleHelper.CreateButton("WatchBtn", row.transform, "进入复盘", 16f, new Color(0.52f, 0.37f, 0.16f, 0.98f), () =>
+                {
+                    AudioManager.EnsureInstance().PlayUiClick();
+                    var record = ReplayStorage.LoadById(replayId);
+                    if (record == null || record.Frames == null || record.Frames.Count == 0)
+                    {
+                        RefreshReplayArchiveModal();
+                        return;
+                    }
+                    ReplayLaunchContext.SetPending(record, ReplayReturnTarget.MainMenu);
+                    SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+                }, useSerif: true);
+                var wrt = watchBtn.GetComponent<RectTransform>();
+                wrt.anchorMin = new Vector2(0.725f, 0.19f);
+                wrt.anchorMax = new Vector2(0.875f, 0.81f);
+                wrt.offsetMin = Vector2.zero;
+                wrt.offsetMax = Vector2.zero;
+
+                var delBtn = UIStyleHelper.CreateButton("DelBtn", row.transform, "删除", 15.5f, UIStyleHelper.ButtonAccentWine, () =>
+                {
+                    AudioManager.EnsureInstance().PlayUiClick();
+                    ReplayStorage.Delete(replayId);
+                    RefreshReplayArchiveModal();
+                }, useSerif: true);
+                var drt = delBtn.GetComponent<RectTransform>();
+                drt.anchorMin = new Vector2(0.89f, 0.19f);
+                drt.anchorMax = new Vector2(0.975f, 0.81f);
+                drt.offsetMin = Vector2.zero;
+                drt.offsetMax = Vector2.zero;
+            }
+        }
+
+        private void UpdateReplayMenuBadge(int count)
+        {
+            if (_replayBadgeText == null) return;
+            _replayBadgeText.text = count > 0 ? $"{count} 局" : "暂无";
+            _replayBadgeText.color = count > 0 ? UIStyleHelper.AccentGold : UIStyleHelper.TextMuted;
+        }
+
         private Slider CreateVolumeSlider(Transform parent, string label, float anchorY, UnityEngine.Events.UnityAction<float> onChanged)
         {
             var txt = UIStyleHelper.CreateText($"Lbl_{label}", parent, label, 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
@@ -463,6 +690,8 @@ namespace ColdHer.UI
                 _continueBadgeText.text = hasSave ? "可继续" : "无存档";
                 _continueBadgeText.color = hasSave ? UIStyleHelper.AccentEmerald : UIStyleHelper.TextMuted;
             }
+
+            UpdateReplayMenuBadge(ReplayStorage.LoadIndex().Count);
 
             if (!string.IsNullOrEmpty(SaveManager.LastNoticeMessage))
             {

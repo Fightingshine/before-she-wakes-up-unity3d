@@ -42,6 +42,8 @@ namespace ColdHer.Presentation
         private int _hoveredSeat = -1;
         private string _lastStatus;
         private GameState _names;
+        private TabletopReplayController _replay;
+        private bool _raycastSubscribed;
 
         public void Bind(LanRoomConnection session, TabletopDirector director, GameConfigSO config,
             TableSlotLayout layout, TableRaycastController raycast, GameHUDController hud, SkillPromptModal modal,
@@ -60,19 +62,36 @@ namespace ColdHer.Presentation
             _cardPrefab = ResourceLoader.LoadCardViewPrefab();
             Transform canvas = hud != null ? hud.transform : FindObjectOfType<Canvas>().transform;
             BuildHud(canvas);
-            if (_raycast != null)
-            {
-                _raycast.OnCardClicked += SelectCard;
-                _raycast.OnCardHovered += HoverCard;
-                _raycast.OnStudentHovered += HoverStudent;
-                _raycast.OnCancelRequested += ClearSelection;
-                _raycast.OnDoubtZoneClicked += SelectDisplayTarget;
-                _raycast.OnPlayerTargetClicked += SelectDisplayTarget;
-            }
+            SubscribeRaycast();
             _session.TableChanged += Refresh;
             _session.Changed += Refresh;
+            _session.ReplayAvailable += RefreshEndgameReplayButton;
             _session.NotifyTableReady();
             Refresh();
+        }
+
+        private void SubscribeRaycast()
+        {
+            if (_raycast == null || _raycastSubscribed) return;
+            _raycastSubscribed = true;
+            _raycast.OnCardClicked += SelectCard;
+            _raycast.OnCardHovered += HoverCard;
+            _raycast.OnStudentHovered += HoverStudent;
+            _raycast.OnCancelRequested += ClearSelection;
+            _raycast.OnDoubtZoneClicked += SelectDisplayTarget;
+            _raycast.OnPlayerTargetClicked += SelectDisplayTarget;
+        }
+
+        private void UnsubscribeRaycast()
+        {
+            if (_raycast == null || !_raycastSubscribed) return;
+            _raycastSubscribed = false;
+            _raycast.OnCardClicked -= SelectCard;
+            _raycast.OnCardHovered -= HoverCard;
+            _raycast.OnStudentHovered -= HoverStudent;
+            _raycast.OnCancelRequested -= ClearSelection;
+            _raycast.OnDoubtZoneClicked -= SelectDisplayTarget;
+            _raycast.OnPlayerTargetClicked -= SelectDisplayTarget;
         }
 
         private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
@@ -109,6 +128,11 @@ namespace ColdHer.Presentation
             var view = _session.CurrentView;
             if (view != null && view != _lastView)
             {
+                if (!view.HasEndgame && _replay != null && _replay.IsActive)
+                {
+                    _replay.ExitReplay(invokeCallback: false);
+                    SubscribeRaycast();
+                }
                 _lastView = view;
                 _names = GameState.CreateEmpty(view.PreservationThreshold);
                 foreach (var seat in view.Seats)
@@ -154,11 +178,12 @@ namespace ColdHer.Presentation
                     if (current.Kind != LanDecisionKind.TurnAction) PresentChoice(current);
                 }
             }
-            if (_raycast != null) _raycast.InputEnabled = current?.Kind == LanDecisionKind.TurnAction || _targetDecision != null;
+            bool inReplay = _replay != null && _replay.IsActive;
+            if (_raycast != null && !inReplay) _raycast.InputEnabled = current?.Kind == LanDecisionKind.TurnAction || _targetDecision != null;
             if (_lastView?.HasEndgame == true && _session.Lobby?.People != null)
                 _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
                     .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
-            UpdateButtons();
+            if (!inReplay) UpdateButtons();
             UpdateClock();
         }
 
@@ -411,6 +436,7 @@ namespace ColdHer.Presentation
 
         private void ShowEnding(LanEndgameView result)
         {
+            Action reviewAction = _session.CurrentRoundReplay != null ? (Action)OpenLanReplay : null;
             _ending?.Show(_names, new EndgameResult
             {
                 PreservationSum = result.PreservationSum, PreservationThreshold = result.PreservationThreshold,
@@ -419,21 +445,60 @@ namespace ColdHer.Presentation
                 FinalIdentities = result.FinalIdentities.Select(x => (CardType)x).ToArray(),
                 WinningPriority = result.WinningPriority, Outcome = result.Outcome, WinnerPlayerIds = result.WinnerSeats.ToList(),
                 Headline = result.Headline, DetailReason = result.DetailReason
-            }, _director, _session.LocalSeat, isLan: true);
+            }, _director, _session.LocalSeat, isLan: true, onReviewClicked: reviewAction);
+        }
+
+        private void RefreshEndgameReplayButton()
+        {
+            if (_lastView?.HasEndgame == true && (_replay == null || !_replay.IsActive))
+            {
+                _ending?.SetReviewAction(_session.CurrentRoundReplay != null ? (Action)OpenLanReplay : null);
+            }
+        }
+
+        private void OpenLanReplay()
+        {
+            if (_session.CurrentRoundReplay == null) return;
+            AudioManager.EnsureInstance().PlayUiClick();
+            _ending?.Hide();
+            if (_hud != null) _hud.gameObject.SetActive(false);
+            if (_targetActions != null) _targetActions.gameObject.SetActive(false);
+            if (_journal != null) _journal.gameObject.SetActive(false);
+            UnsubscribeRaycast();
+            if (_replay == null) _replay = GetComponent<TabletopReplayController>() ?? gameObject.AddComponent<TabletopReplayController>();
+            _replay.BeginReplay(
+                _session.CurrentRoundReplay,
+                _config,
+                _layout,
+                _raycast,
+                _gameHud,
+                _logs,
+                onExit: CloseLanReplay);
+        }
+
+        private void CloseLanReplay()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            SubscribeRaycast();
+            if (_lastView?.HasEndgame == true && _lastView.Endgame != null)
+            {
+                ShowEnding(_lastView.Endgame);
+                if (_session.Lobby?.People != null)
+                    _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
+                        .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
+            }
+            Refresh();
         }
 
         private void OnDestroy()
         {
-            if (_session != null) { _session.TableChanged -= Refresh; _session.Changed -= Refresh; }
-            if (_raycast != null)
+            if (_session != null)
             {
-                _raycast.OnCardClicked -= SelectCard;
-                _raycast.OnCardHovered -= HoverCard;
-                _raycast.OnStudentHovered -= HoverStudent;
-                _raycast.OnCancelRequested -= ClearSelection;
-                _raycast.OnDoubtZoneClicked -= SelectDisplayTarget;
-                _raycast.OnPlayerTargetClicked -= SelectDisplayTarget;
+                _session.TableChanged -= Refresh;
+                _session.Changed -= Refresh;
+                _session.ReplayAvailable -= RefreshEndgameReplayButton;
             }
+            UnsubscribeRaycast();
         }
 
         private static Button Button(string label, Transform parent, float x1, float y1, float x2, float y2,
