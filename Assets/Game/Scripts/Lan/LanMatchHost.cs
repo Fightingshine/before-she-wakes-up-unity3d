@@ -34,6 +34,8 @@ namespace ColdHer.Lan
         public event Action<int, LanPrivateInfo> PrivateInfoSent;
         // 主机端用于计分。发给客户端的是 LanSeatView.Endgame。
         public event Action<EndgameResult> Completed;
+        // 仅在终局结算后产出完整全知录像，供房主统一下发。
+        public event Action<MatchReplayRecord> ReplayReady;
 
         public EndgameResult EndgameResult
         {
@@ -77,6 +79,7 @@ namespace ColdHer.Lan
             _wireRoundId = roundId.ToString("D");
             _nowMillis = nowMillis ?? throw new ArgumentNullException(nameof(nowMillis));
             _prepare = prepare;
+            _engine.EnableReplayRecording(true);
             _engine.OnGameEventGate += OnGameEvent;
             _engine.DispatchHandChoiceBatch = CollectBatch;
         }
@@ -227,6 +230,11 @@ namespace ColdHer.Lan
             if (_finished)
             {
                 Completed?.Invoke(EndgameResult);
+                if (!_cancelled)
+                {
+                    var replay = _engine.BuildReplayRecord(isLanMatch: true, roomName: "", localViewerSeat: 0);
+                    if (replay != null) ReplayReady?.Invoke(replay);
+                }
                 return;
             }
 

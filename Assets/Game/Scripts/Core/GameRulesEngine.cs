@@ -11,6 +11,21 @@ namespace ColdHer.Core
         public EndgameResult LastEndgameResult { get; private set; }
 
         public bool AutoAdvanceTurns { get; set; } = true;
+        public bool IsReplayRecordingEnabled { get; private set; }
+        public MatchReplayRecorder ReplayRecorder { get; private set; }
+
+        public void EnableReplayRecording(bool enabled = true)
+        {
+            IsReplayRecordingEnabled = enabled;
+            if (enabled && ReplayRecorder == null) ReplayRecorder = new MatchReplayRecorder();
+            else if (!enabled) ReplayRecorder = null;
+        }
+
+        public MatchReplayRecord BuildReplayRecord(bool isLanMatch = false, string roomName = "", int localViewerSeat = 0)
+        {
+            if (ReplayRecorder == null || State == null) return null;
+            return ReplayRecorder.BuildRecord(State, LastEndgameResult, isLanMatch, roomName, localViewerSeat);
+        }
 
         /// <summary>
         /// 轻量事件通知（只读订阅，不阻塞规则步进）。
@@ -68,6 +83,11 @@ namespace ColdHer.Core
             AutoAdvanceTurns = autoRunFirstTurn;
             _pendingHandChoiceBatch = null;
             LastEndgameResult = null;
+            if (IsReplayRecordingEnabled)
+            {
+                if (ReplayRecorder == null) ReplayRecorder = new MatchReplayRecorder();
+                else ReplayRecorder.Reset();
+            }
 
             int actualSeed = seed >= 0 ? seed : Environment.TickCount ^ Guid.NewGuid().GetHashCode();
             _rng = new Random(actualSeed);
@@ -149,13 +169,19 @@ namespace ColdHer.Core
 
         public MatchSnapshot CreateSnapshot()
         {
-            return MatchSnapshot.Capture(State, Knowledge, _agents);
+            return MatchSnapshot.Capture(State, Knowledge, _agents, ReplayRecorder?.ExportFrames());
         }
 
         public void RestoreFromSnapshot(MatchSnapshot snapshot, IPlayerAgent[] agents, bool autoRun = true)
         {
             if (snapshot == null || snapshot.State == null)
                 throw new ArgumentException("无效的牌局快照。");
+
+            if (IsReplayRecordingEnabled)
+            {
+                if (ReplayRecorder == null) ReplayRecorder = new MatchReplayRecorder();
+                ReplayRecorder.ImportFrames(snapshot.ReplayFrames);
+            }
 
             var clonedState = MatchSnapshot.CloneState(snapshot.State);
             var knowledge = new PlayerKnowledgeTracker();
@@ -397,6 +423,10 @@ namespace ColdHer.Core
         private void EmitEvent(GameEvent evt, Action onContinue)
         {
             if (_isCancelled) return;
+            if (IsReplayRecordingEnabled && ReplayRecorder != null)
+            {
+                ReplayRecorder.Record(evt, State, Knowledge);
+            }
             OnGameEvent?.Invoke(evt);
 
             if (OnGameEventGate != null)

@@ -25,12 +25,14 @@ namespace ColdHer.Presentation
         private float _localDeadline;
         public LanSeatView CurrentView { get; private set; }
         public LanDecision CurrentDecision { get; private set; }
+        public MatchReplayRecord CurrentRoundReplay { get; private set; }
         public IReadOnlyList<LanPrivateInfo> PrivateJournal => _privateJournal;
         public bool InLanTable => _expectTable && _roundId != Guid.Empty;
         public bool ShowLobbyOnMain { get; private set; }
         public int SecondsRemaining => CurrentDecision == null ? 0
             : Mathf.Max(0, Mathf.CeilToInt(_localDeadline - Time.realtimeSinceStartup));
         public event Action TableChanged;
+        public event Action ReplayAvailable;
 
         [Serializable]
         private sealed class ChoiceReply
@@ -61,6 +63,23 @@ namespace ColdHer.Presentation
                 Status = _room.Phase == LanRoomPhase.Finished ? "积分赛已达标，冠军已结算。" : "本局已结算，可以回到房间。";
                 PublishLobby();
                 TableChanged?.Invoke();
+            };
+            _hostMatch.ReplayReady += replay =>
+            {
+                replay.RoomName = Lobby != null ? Lobby.Name : string.Empty;
+                replay.LocalViewerSeat = 0;
+                CurrentRoundReplay = replay;
+                ReplayStorage.Save(replay);
+                string payload = MatchReplayCodec.EncodeBase64(replay);
+                if (_room != null)
+                {
+                    for (int seat = 1; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (_room.TryGetRoundConnection(_roundId, seat, out long peer))
+                            Send(peer, new LanAppMessage { Kind = "replay", Payload = payload });
+                    }
+                }
+                ReplayAvailable?.Invoke();
             };
             _waitForTableUntil = _roundClock.ElapsedMilliseconds + 8000;
             PublishLobby();
@@ -187,6 +206,17 @@ namespace ColdHer.Presentation
                 var info = ParsePayload<LanPrivateInfo>(message.Payload);
                 if (info != null && SameRound(info.RoundId) && info.ViewerSeat == LocalSeat) AddPrivate(info);
             }
+            else if (_roundId != Guid.Empty && message.Kind == "replay")
+            {
+                var replay = MatchReplayCodec.DecodeBase64(message.Payload);
+                if (replay != null && replay.Frames != null && replay.Frames.Count >= 2)
+                {
+                    replay.LocalViewerSeat = LocalSeat;
+                    CurrentRoundReplay = replay;
+                    ReplayStorage.Save(replay);
+                    ReplayAvailable?.Invoke();
+                }
+            }
         }
 
         private bool SameRound(string id) => Guid.TryParse(id, out var round) && round == _roundId;
@@ -236,7 +266,7 @@ namespace ColdHer.Presentation
             _tableBound = _tableReadySent = false;
             _nextScene = null;
             _readySeats.Clear(); _privateJournal.Clear();
-            CurrentView = null; CurrentDecision = null;
+            CurrentView = null; CurrentDecision = null; CurrentRoundReplay = null;
             _resumeGame = null;
         }
 

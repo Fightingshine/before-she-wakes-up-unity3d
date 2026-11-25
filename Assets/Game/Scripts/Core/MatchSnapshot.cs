@@ -30,14 +30,26 @@ namespace ColdHer.Core
         public KnowledgeTrackerDto Knowledge;
         public int RngSeed;
         public AIPlannerState[] AIPlannerStates = Array.Empty<AIPlannerState>();
+        public List<MatchReplayFrame> ReplayFrames = new List<MatchReplayFrame>();
 
-        public static MatchSnapshot Capture(GameState state, PlayerKnowledgeTracker knowledge, IPlayerAgent[] agents = null)
+        public static MatchSnapshot Capture(
+            GameState state,
+            PlayerKnowledgeTracker knowledge,
+            IPlayerAgent[] agents = null,
+            List<MatchReplayFrame> replayFrames = null)
         {
             var plannerStates = new List<AIPlannerState>();
             if (agents != null)
                 foreach (var agent in agents)
                     if (agent is MemoryAIPlayerAgent memoryAgent)
                         plannerStates.Add(memoryAgent.CapturePlannerState());
+
+            var clonedFrames = new List<MatchReplayFrame>();
+            if (replayFrames != null)
+            {
+                for (int i = 0; i < replayFrames.Count; i++)
+                    if (replayFrames[i] != null) clonedFrames.Add(replayFrames[i].Clone());
+            }
 
             return new MatchSnapshot
             {
@@ -46,7 +58,8 @@ namespace ColdHer.Core
                 State = CloneState(state),
                 Knowledge = knowledge != null ? knowledge.ExportDto() : new KnowledgeTrackerDto(),
                 RngSeed = state != null ? (state.MatchSeed ^ (state.TurnCount * 397 + 17)) : 1,
-                AIPlannerStates = plannerStates.ToArray()
+                AIPlannerStates = plannerStates.ToArray(),
+                ReplayFrames = clonedFrames
             };
         }
 
