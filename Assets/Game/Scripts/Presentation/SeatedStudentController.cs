@@ -48,6 +48,11 @@ namespace ColdHer.Presentation
         private Vector3 _hipsRestLocalPos;
         private bool _hasHips;
         private bool _seatHeightAdjusted;
+        private bool _visualsInitialized;
+        private GameObject _appliedPrefab;
+        private string _matchDisplayName;
+        private bool _suppressAdditiveReflection;
+        private float _matchNightTintScale = 1f;
 
         // 裙摆骨骼缓存（按层级深度与父骨骼归属精准整理，避免腿穿出裙面或裙摆顶穿桌沿）
         private struct SkirtBoneEntry
@@ -108,6 +113,72 @@ namespace ColdHer.Presentation
                     ActiveStudents[i]._currentActiveSeat = activeSeatId;
                 }
             }
+        }
+
+        public static bool TryApplyMatchAvatar(int displaySeat, GameObject prefab, string displayName,
+            bool suppressAdditiveReflection = false, float nightTintScale = 1f)
+        {
+            var seat = ActiveStudents.Find(student => student != null && student.seatId == displaySeat);
+            return seat != null && seat.ReplaceAvatar(prefab, displayName, suppressAdditiveReflection, nightTintScale);
+        }
+
+        private bool ReplaceAvatar(GameObject prefab, string displayName, bool suppressAdditiveReflection, float nightTintScale)
+        {
+            if (prefab == null) return false;
+            if (prefab == _appliedPrefab)
+            {
+                _matchDisplayName = displayName;
+                _selectTarget?.SetDisplayName(displayName);
+                return true;
+            }
+
+            var previous = GetComponentInChildren<Animator>();
+            Transform oldRoot = previous != null ? previous.transform : null;
+            while (oldRoot != null && oldRoot != transform && oldRoot.parent != transform) oldRoot = oldRoot.parent;
+            var avatar = Instantiate(prefab, transform, false);
+            avatar.name = prefab.name;
+            var animator = avatar.GetComponentInChildren<Animator>();
+            var renderers = avatar.GetComponentsInChildren<Renderer>();
+            if (animator == null || !animator.isHuman || animator.GetBoneTransform(HumanBodyBones.Hips) == null
+                || animator.GetBoneTransform(HumanBodyBones.LeftHand) == null || renderers.Length == 0)
+            {
+                avatar.SetActive(false);
+                Destroy(avatar);
+                return false;
+            }
+
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            if (bounds.size.y < 0.01f)
+            {
+                avatar.SetActive(false);
+                Destroy(avatar);
+                return false;
+            }
+            float standingHeight = seatId == 2 ? 1.96f : seatId == 3 ? 1.88f : 1.92f;
+            Vector3 position = avatar.transform.position;
+            float scale = standingHeight / bounds.size.y;
+            avatar.transform.localScale *= scale;
+            Vector3 centerOffset = (bounds.center - position) * scale;
+            avatar.transform.position -= new Vector3(centerOffset.x, 0f, centerOffset.z);
+            foreach (var collider in avatar.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            if (oldRoot != null && oldRoot != transform)
+            {
+                oldRoot.gameObject.SetActive(false);
+                oldRoot.SetParent(null, false);
+                Destroy(oldRoot.gameObject);
+            }
+            _appliedPrefab = prefab;
+            _matchDisplayName = displayName;
+            _suppressAdditiveReflection = suppressAdditiveReflection;
+            _matchNightTintScale = nightTintScale;
+            if (_visualsInitialized)
+            {
+                RefreshAvatarRig();
+                _selectTarget?.SetDisplayName(displayName);
+                LateUpdate();
+            }
+            return true;
         }
 
         public static void BroadcastDoubtEvent(int actorSeatId, int targetSeatId)
@@ -265,16 +336,8 @@ namespace ColdHer.Presentation
             _isHoldingHandCards = startHoldingCards;
             _holdHandBlend = startHoldingCards ? 1f : 0f;
 
-            DisableConflictingVrmLookAt();
-            DisableSkirtSpringBones();
-            CacheHumanoidBones();
-            CacheSkirtBones();
-            CacheBlinkBlendShapes();
-
-            if (applyNocturnalShading)
-            {
-                HarmonizeMToonForNocturnalRoom();
-            }
+            RefreshAvatarRig();
+            _visualsInitialized = true;
 
             // 仅在对局场景中挂载 3D 点选标靶，保持封面场景零冗余碰撞
             if (startHoldingCards || FindObjectOfType<TabletopDirector>() != null)
@@ -282,11 +345,28 @@ namespace ColdHer.Presentation
                 _selectTarget = GetComponent<StudentSelectTarget>();
                 if (_selectTarget == null) _selectTarget = gameObject.AddComponent<StudentSelectTarget>();
                 _selectTarget.Initialize(seatId, this);
+                if (!string.IsNullOrEmpty(_matchDisplayName)) _selectTarget.SetDisplayName(_matchDisplayName);
             }
 
             _nextBlinkTime = Time.time + UnityEngine.Random.Range(1.2f, 4.2f);
             // 首帧立即落座，彻底消除进入场景第 1 帧出现短暂 T-Pose 闪烁
             LateUpdate();
+        }
+
+        private void RefreshAvatarRig()
+        {
+            _bones.Clear();
+            _restLocalRot.Clear();
+            _hasHips = false;
+            _seatHeightAdjusted = false;
+            foreach (var material in _mtoonMaterials) if (material != null) Destroy(material);
+            _mtoonMaterials.Clear();
+            DisableConflictingVrmLookAt();
+            DisableSkirtSpringBones();
+            CacheHumanoidBones();
+            CacheSkirtBones();
+            CacheBlinkBlendShapes();
+            if (applyNocturnalShading) HarmonizeMToonForNocturnalRoom();
         }
 
         private void DisableConflictingVrmLookAt()
@@ -408,12 +488,14 @@ namespace ColdHer.Presentation
                     if (mat.HasProperty("_Color"))
                     {
                         Color c = mat.GetColor("_Color");
-                        mat.SetColor("_Color", new Color(c.r * litMoodTint.r, c.g * litMoodTint.g, c.b * litMoodTint.b, c.a));
+                        mat.SetColor("_Color", new Color(c.r * litMoodTint.r * _matchNightTintScale,
+                            c.g * litMoodTint.g * _matchNightTintScale, c.b * litMoodTint.b * _matchNightTintScale, c.a));
                     }
                     if (mat.HasProperty("_ShadeColor"))
                     {
                         Color sc = mat.GetColor("_ShadeColor");
-                        mat.SetColor("_ShadeColor", new Color(sc.r * shadeMoodTint.r, sc.g * shadeMoodTint.g, sc.b * shadeMoodTint.b, sc.a));
+                        mat.SetColor("_ShadeColor", new Color(sc.r * shadeMoodTint.r * _matchNightTintScale,
+                            sc.g * shadeMoodTint.g * _matchNightTintScale, sc.b * shadeMoodTint.b * _matchNightTintScale, sc.a));
                     }
                     if (mat.HasProperty("_ShadeToony"))
                     {
@@ -436,6 +518,9 @@ namespace ColdHer.Presentation
                         Color em = mat.GetColor("_EmissionColor");
                         mat.SetColor("_EmissionColor", new Color(em.r * 0.2f, em.g * 0.2f, em.b * 0.2f, em.a));
                     }
+                    // MToon 直接叠加 MatCap，不受室内灯光和上方暗夜色调控制。
+                    if (_suppressAdditiveReflection && mat.HasProperty("_SphereAdd"))
+                        mat.SetTexture("_SphereAdd", Texture2D.blackTexture);
                     _mtoonMaterials.Add(mat);
                 }
             }

@@ -56,3 +56,12 @@
    - Seat1_LinQian.vrm：源自 VRoid Studio 官方示例模型 AvatarSample_A（© pixiv Inc.，遵循 VRoid 官方示例模型使用条款，允许商用及非商用项目免费使用与改変，非 CC0）
    - Seat2_SuYan.vrm：源自 VRoid Studio 官方示例模型 Sendagaya Shibu（CC0 1.0 Public Domain）
    - Seat3_XiaMi.vrm：源自 VRoid Studio 官方示例模型 Vivi（CC0 1.0 Public Domain）
+   - Pool_Alicia.vrm（艾莉西亚）：Alicia Solid，© DWANGO Co., Ltd.；UniVRM 样本缓存，依用户确认的项目使用许可纳入；原始许可地址 https://3d.nicovideo.jp/alicia/rule.html ，非 CC0。
+   - Pool_XingYao.vrm（星遥）：AvatarSample_B，© pixiv Inc.，VRoidPreset_A–Z 使用条款（非 CC0）。
+   - Pool_GuYan.vrm（顾言）：AvatarSample_C，© pixiv Inc.，VRoidPreset_A–Z 使用条款（非 CC0）。
+     条款：https://vroid.pixiv.help/hc/en-us/articles/4402394424089
+   - Pool_ShenWen.vrm（沈文）：Sakurada Fumiriya，VRoid Studio 旧版示例，源文件标注 CC0。
+   - Pool_WeiQi.vrm（维琪）：Victoria Rubin，VRoid Studio 旧版示例，源文件标注 CC0。
+   - Pool_BaiQi.vrm（白栖）：Vita，VRoid Studio 旧版示例，源文件标注 CC0。
+     旧版示例许可索引：https://vroid.pixiv.help/hc/en-us/articles/4402614652569
+   - 上述游戏内名称是展示名，原始 VRM 的素材名、作者和许可信息未修改。

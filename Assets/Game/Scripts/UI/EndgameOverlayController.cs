@@ -23,6 +23,7 @@ namespace ColdHer.UI
         private TMP_Text _priorityBreakdownText;
         private Transform _identitiesRow;
         private TabletopDirector _director;
+        private Button _replayButton, _menuButton;
 
         private void Awake()
         {
@@ -127,16 +128,28 @@ namespace ColdHer.UI
             bhlg.childControlHeight = false;
 
             var replayBtn = UIStyleHelper.CreateButton("ReplayBtn", btnRow, "再开一局", 19.5f, new Color(0.18f, 0.39f, 0.32f, 0.98f), () => _director?.RestartNewMatch());
+            _replayButton = replayBtn;
             replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
 
             var menuBtn = UIStyleHelper.CreateButton("BackMenuBtn", btnRow, "返回主菜单", 19.5f, new Color(0.32f, 0.25f, 0.19f, 0.98f), () => _director?.ReturnToMainMenu());
+            _menuButton = menuBtn;
             menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(240f, 52f);
         }
 
-        public void Show(GameState state, EndgameResult result, TabletopDirector director)
+        private string _baseConclusion;
+
+        public void SetRoomStandings(string standings)
+        {
+            if (_priorityBreakdownText != null && _baseConclusion != null)
+                _priorityBreakdownText.text = _baseConclusion + (string.IsNullOrEmpty(standings) ? "" : "\n" + standings);
+        }
+
+        public void Show(GameState state, EndgameResult result, TabletopDirector director, int viewerSeat = 0, bool isLan = false)
         {
             _director = director;
-            bool humanWon = result.IsWinner(0);
+            _replayButton.GetComponentInChildren<TMP_Text>().text = isLan ? "返回房间" : "再开一局";
+            _menuButton.gameObject.SetActive(!isLan);
+            bool humanWon = result.IsWinner(viewerSeat);
 
             if (_artTitleImg != null)
             {
@@ -227,7 +240,8 @@ namespace ColdHer.UI
                     sb.Append($"<color=#9C9182>{labels[i]}</color>   ");
                 if (i == 2) sb.Append('\n');
             }
-            _priorityBreakdownText.text = sb.ToString();
+            _baseConclusion = sb.ToString();
+            _priorityBreakdownText.text = _baseConclusion;
 
             _root.SetActive(true);
             _root.transform.SetAsLastSibling();

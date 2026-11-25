@@ -188,10 +188,17 @@ namespace CoreTestRunner
                 ("Sampler_DoesNotUseOtherPlayersPrivateMemoryValues", Sampler_DoesNotUseOtherPlayersPrivateMemoryValues),
                 ("Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd", Snapshot_RoundTripMidMatchPreservesExactStateAndContinuesToEnd),
                 ("Snapshot_CloneSupportsLegacyNullPublicHistory", Snapshot_CloneSupportsLegacyNullPublicHistory),
+                ("AvatarRoster_DrawsDistinctAndCoversPool", AvatarRoster_DrawsDistinctAndCoversPool),
+                ("AvatarRoster_PreservesDealAndRestore", AvatarRoster_PreservesDealAndRestore),
+                ("AvatarRoster_RejectsUnknownOrDuplicateIds", AvatarRoster_RejectsUnknownOrDuplicateIds),
+                ("Rules_ParallelHandsSubmitInAnyOrder", Rules_ParallelHandsSubmitInAnyOrder),
                 ("Snapshot_AIPlannerStateRoundTrips", Snapshot_AIPlannerStateRoundTrips),
                 ("StressTest_1000FullAIMatches_ZeroExceptionsZeroDeadlocks", StressTest_1000FullAIMatches_ZeroExceptionsZeroDeadlocks),
             };
 
+            tests.AddRange(LanRoomTests.Cases());
+            tests.AddRange(LanTransportTests.Cases());
+            tests.AddRange(LanMatchHostTests.Cases());
             if (args != null && args.Length > 0)
             {
                 var requested = new HashSet<string>(args, StringComparer.OrdinalIgnoreCase);

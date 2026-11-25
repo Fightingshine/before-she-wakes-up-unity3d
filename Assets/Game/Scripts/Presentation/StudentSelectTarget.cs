@@ -18,6 +18,8 @@ namespace ColdHer.Presentation
         private SeatedStudentController _student;
         private CapsuleCollider _hitCollider;
         private GameObject _labelRoot;
+        private RectTransform _labelRect;
+        private readonly Vector3[] _labelCorners = new Vector3[4];
         private Image _labelBg;
         private TextMeshProUGUI _labelText;
 
@@ -36,6 +38,14 @@ namespace ColdHer.Presentation
 
         public int SeatId => seatId;
         public bool IsSelectable => _isSelectable;
+
+        public void SetDisplayName(string displayName)
+        {
+            if (string.IsNullOrWhiteSpace(displayName)) return;
+            seatDisplayName = displayName;
+            if (_labelText != null)
+                _labelText.text = _isDoubtStyle ? $"怀疑 · {seatDisplayName}" : $"选择 · {seatDisplayName}";
+        }
 
         public void Initialize(int seatIndex, SeatedStudentController controller)
         {
@@ -132,8 +142,8 @@ namespace ColdHer.Presentation
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingOrder = 25;
 
-            var rt = _labelRoot.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(210f, 52f);
+            _labelRect = _labelRoot.GetComponent<RectTransform>();
+            _labelRect.sizeDelta = new Vector2(210f, 52f);
 
             var bgGo = new GameObject("Bg", typeof(RectTransform), typeof(Image));
             bgGo.transform.SetParent(_labelRoot.transform, false);
@@ -164,6 +174,11 @@ namespace ColdHer.Presentation
             var font = ResourceLoader.LoadChineseSerifFont() ?? ResourceLoader.LoadChineseFont();
             if (font != null) _labelText.font = font;
             _labelText.fontSize = 25f;
+            _labelText.enableWordWrapping = false;
+            _labelText.enableAutoSizing = true;
+            _labelText.fontSizeMin = 16f;
+            _labelText.fontSizeMax = 25f;
+            _labelText.overflowMode = TextOverflowModes.Ellipsis;
             _labelText.fontStyle = FontStyles.Bold;
             _labelText.alignment = TextAlignmentOptions.Center;
             _labelText.color = new Color(0.98f, 0.94f, 0.86f, 1f);
@@ -199,7 +214,8 @@ namespace ColdHer.Presentation
             SyncHitboxToHead();
             if (!_isSelectable) return;
 
-            if (_labelRoot != null && Camera.main != null)
+            Camera camera = Camera.main;
+            if (_labelRect != null && camera != null)
             {
                 float pulse = _isHovered ? 0f : Mathf.Sin(Time.time * 4.5f) * 0.015f;
                 if (_student != null && _student.TryGetHeadWorldPosition(out Vector3 headWorld))
@@ -207,8 +223,29 @@ namespace ColdHer.Presentation
                     _labelRoot.transform.position = headWorld + new Vector3(0f, 0.27f + pulse, 0f);
                 }
                 // 浮标始终正对镜头，平视视角下清晰易读
-                _labelRoot.transform.rotation = Camera.main.transform.rotation;
+                _labelRect.rotation = camera.transform.rotation;
+                KeepLabelInsideViewport(camera);
             }
+        }
+
+        private void KeepLabelInsideViewport(Camera camera)
+        {
+            var center = camera.WorldToScreenPoint(_labelRect.position);
+            if (center.z <= camera.nearClipPlane) return;
+
+            // 名牌朝向相机，四角在同一深度；只平移名牌，不移动角色碰撞体。
+            _labelRect.GetWorldCorners(_labelCorners);
+            var first = camera.WorldToScreenPoint(_labelCorners[0]);
+            var opposite = camera.WorldToScreenPoint(_labelCorners[2]);
+            var viewport = camera.pixelRect;
+            const float padding = 6f;
+            float halfWidth = (opposite.x - first.x) * .5f + padding;
+            float halfHeight = (opposite.y - first.y) * .5f + padding;
+            center.x = halfWidth * 2f >= viewport.width ? viewport.center.x
+                : Mathf.Clamp(center.x, viewport.xMin + halfWidth, viewport.xMax - halfWidth);
+            center.y = halfHeight * 2f >= viewport.height ? viewport.center.y
+                : Mathf.Clamp(center.y, viewport.yMin + halfHeight, viewport.yMax - halfHeight);
+            _labelRect.position = camera.ScreenToWorldPoint(center);
         }
     }
 }

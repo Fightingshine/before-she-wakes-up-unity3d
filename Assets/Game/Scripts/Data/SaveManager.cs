@@ -9,6 +9,7 @@ namespace ColdHer.Data
     {
         private const string ProfileFileName = "cold_her_profile.json";
         private const string SnapshotFileName = "cold_her_match_snapshot.json";
+        private const int LegacyFourPlayerDeckSize = 16;
 
         public static string LastNoticeMessage { get; private set; }
         public static bool LoadSavedMatchOnEnterTabletop { get; set; }
@@ -135,7 +136,9 @@ namespace ColdHer.Data
                     HandleCorruptedFile(SnapshotPath, "检测到上次局内存档损坏，已清理并可开启新局。");
                     return null;
                 }
-                if (snap.State.TotalCardCount() != 16 || snap.State.Phase != GamePhase.InProgress)
+                int cardCount = snap.State.TotalCardCount();
+                bool supportedDeckSize = cardCount == CardSpec.OfficialFourPlayerDeckSize || cardCount == LegacyFourPlayerDeckSize;
+                if (!supportedDeckSize || snap.State.Phase != GamePhase.InProgress)
                 {
                     ClearMatchSnapshot();
                     return null;

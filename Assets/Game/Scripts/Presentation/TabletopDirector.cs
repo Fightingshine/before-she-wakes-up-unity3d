@@ -63,6 +63,13 @@ namespace ColdHer.Presentation
         {
             Config = ResourceLoader.LoadGameConfig();
             AudioManager.EnsureInstance().PlayBgm();
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            {
+                gameObject.AddComponent<LanTabletopSession>().Bind(lan, this, Config, slotLayout, raycastController,
+                    hudController, skillModal, endgameOverlay, actionLogPanel);
+                enabled = false; // 联机只使用收到的视图，不启动本机单人规则或存档。
+                return;
+            }
 
             var profile = SaveManager.LoadProfile(Config);
             FastSpeedMode = profile.FastDemoSpeed;
@@ -151,7 +158,8 @@ namespace ColdHer.Presentation
                 seed: Config.FixedSeedOverride,
                 preservationThreshold: Config.PreservationThreshold,
                 maxTurnLimit: Config.MaxTurnLimit,
-                autoRunFirstTurn: true);
+                autoRunFirstTurn: true,
+                identities: MatchAvatarPresenter.CreateSoloIdentities());
         }
 
         public void ToggleFastSpeedMode()
@@ -180,6 +188,8 @@ namespace ColdHer.Presentation
 
         public void RestartNewMatch()
         {
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            { lan.ReturnToLobby(); return; }
             AudioManager.EnsureInstance().PlayUiClick();
             SaveManager.ClearMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
@@ -188,6 +198,8 @@ namespace ColdHer.Presentation
 
         public void ReturnToMainMenu()
         {
+            if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
+            { lan.ReturnToLobby(); return; }
             AudioManager.EnsureInstance().PlayUiClick();
             if (Engine != null) Engine.Cancel();
             SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("MainMenuScene");
@@ -466,6 +478,7 @@ namespace ColdHer.Presentation
             switch (evt.EventType)
             {
                 case GameEventType.MatchStarted:
+                    ApplyMatchAvatars();
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: false);
                     SyncAllHUD();
@@ -474,6 +487,7 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.MatchRestored:
+                    ApplyMatchAvatars();
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: true);
                     SyncAllHUD();
@@ -611,6 +625,15 @@ namespace ColdHer.Presentation
             }
 
             onContinue?.Invoke();
+        }
+
+        private void ApplyMatchAvatars()
+        {
+            foreach (var seat in Engine.State.Players)
+                MatchAvatarPresenter.ApplySeat(seat.PlayerId, seat.AvatarId, seat.SeatName);
+            foreach (var target in FindObjectsOfType<DoubtZoneTarget>(true))
+                if (target.TargetPlayerId >= 0 && target.TargetPlayerId < Engine.State.Players.Length)
+                    target.SetOwnerDisplayName(Engine.State.Players[target.TargetPlayerId].SeatName);
         }
 
         private IEnumerator SpawnAndDealCardsRoutine(bool instant)
@@ -926,7 +949,7 @@ namespace ColdHer.Presentation
             {
                 if (_aiAgents[i] != null)
                 {
-                    lines.Add($"{_aiAgents[i].Profile.DisplayName}（{_aiAgents[i].Profile.RoleTag}）：{_aiAgents[i].LastReasoningHint}");
+                    lines.Add($"{Engine.State.Players[i + 1].SeatName}：{_aiAgents[i].LastReasoningHint}");
                 }
             }
             actionLogPanel.ShowDemoReasoning(string.Join("\n", lines));

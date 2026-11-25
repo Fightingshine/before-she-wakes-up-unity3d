@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 329dca3bf78fcdd42b2df941673db76f, type: 3}
+  m_Name: BlendShape
+  m_EditorClassIdentifier: 
+  Clips:
+  - {fileID: 11400000, guid: a76682513d269e34cbb0417d284e04bd, type: 2}
+  - {fileID: 11400000, guid: 14d5b217eb4d5544ba990db8dc3606a4, type: 2}
+  - {fileID: 11400000, guid: db9a37c3ba897a74c9ef39803a173235, type: 2}
+  - {fileID: 11400000, guid: 6ad806d5dd5b7c040a293cd7114dcc35, type: 2}
+  - {fileID: 11400000, guid: bf9146d958178ea4cb43c83fef292d9d, type: 2}
+  - {fileID: 11400000, guid: 8be7a7c600148ba49b96ea77771d5fd8, type: 2}
+  - {fileID: 11400000, guid: e17053caee8fec4409cc6a1d2d4543fb, type: 2}
+  - {fileID: 11400000, guid: aadb5e4e659e0144a85a4781041e88fe, type: 2}
+  - {fileID: 11400000, guid: d2e3bccbca9d7004187a38fa65099f26, type: 2}
+  - {fileID: 11400000, guid: e0ac26589930a3d46b3ff0e159092132, type: 2}
+  - {fileID: 11400000, guid: b04361f3c73d85349b6a7f152b3b378c, type: 2}
+  - {fileID: 11400000, guid: 1db767af3a99bf64ab39d514a261f630, type: 2}
+  - {fileID: 11400000, guid: 7f2d9538d9c0f664aa6f4a778ebeed5a, type: 2}
+  - {fileID: 11400000, guid: d52f6b3a092294f468c4d54e0f8197cd, type: 2}
+  - {fileID: 11400000, guid: d2d9882987e569e4dac434f146f468f4, type: 2}
+  - {fileID: 11400000, guid: 3f31eb509f114004cb32982590e7b86f, type: 2}
+  - {fileID: 11400000, guid: 0e15c0cbdecd6284daed4497ca23ce58, type: 2}
+  - {fileID: 11400000, guid: 76ef62bdba1f5f14784ad9b99d463e0f, type: 2}
