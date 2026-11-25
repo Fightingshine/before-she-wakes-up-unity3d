@@ -43,6 +43,8 @@ namespace ColdHer.Presentation
         private int _targetChecks;
         private LanSeatView _lastObservedView;
         private bool _bufferViews;
+        private bool _probeHostLoss;
+        private string _hostLossRound;
 
         private bool Finished => _scoreMode ? _scoreFinished : _rounds >= 2;
         private bool IsReplacement => _replacementRun && _nickname == ReplacementPlayer;
@@ -76,6 +78,7 @@ namespace ColdHer.Presentation
             t._waitForTimeout = Array.IndexOf(args, "--coldher-lan-smoke-timeout") >= 0 && t._role == "guest";
             t._checkPermissions = Array.IndexOf(args, "--coldher-lan-smoke-permissions") >= 0;
             t._bufferViews = Array.IndexOf(args, "--coldher-lan-smoke-buffer-views") >= 0;
+            t._probeHostLoss = Array.IndexOf(args, "--coldher-lan-smoke-host-loss") >= 0 && t._role == "guest";
             t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
                 : t._role == "host" ? "验收房主" : "验收客机";
             if (t.IsReplacement) t._rounds = 1;
@@ -119,6 +122,11 @@ namespace ColdHer.Presentation
             if (_checkPermissions)
             {
                 UpdatePermissions();
+                return;
+            }
+            if (_hostLossRound != null)
+            {
+                VerifyHostLossReturn(scene);
                 return;
             }
             if (!_session.HasRoom)
@@ -173,6 +181,16 @@ namespace ColdHer.Presentation
             }
             if (scene != "TabletopScene" || _session.CurrentDecision == null) return;
             var decision = _session.CurrentDecision;
+            if (_probeHostLoss && decision.Kind == LanDecisionKind.TurnAction)
+            {
+                var view = _session.CurrentView;
+                if (view == null || view.RoundId != decision.RoundId || view.HasEndgame || phase != LanRoomPhase.Playing
+                    || decision.SeatId != _session.LocalSeat || _session.Lobby.People.Any(player => player.Points != 0))
+                { Finish(false, "未在尚未结算的首局取得真人出牌窗口"); return; }
+                _hostLossRound = decision.RoundId;
+                Debug.Log($"LAN_SMOKE_HOST_LOSS_READY round={_hostLossRound}");
+                return; // 保持窗口打开，由外部验收脚本终止房主进程。
+            }
             if (HoldFirstTurnForTimeout(decision)) return;
             if (_replacementRun && _nickname == DepartingPlayer)
             {
@@ -212,6 +230,29 @@ namespace ColdHer.Presentation
                 button.name == "加入" && button.interactable && button.transform.parent.GetComponentsInChildren<TMP_Text>()
                     .Any(label => label.name == "Label" && label.text.StartsWith(roomName + " · ", StringComparison.Ordinal)));
             join?.onClick.Invoke();
+        }
+
+        private void VerifyHostLossReturn(string scene)
+        {
+            if (_session.HasRoom)
+            {
+                if (_session.Lobby.People.Any(player => player.Points != 0))
+                    Finish(false, "中止前房间积分发生变化");
+                return;
+            }
+            if (scene != "MainMenuScene") return;
+            var panel = FindObjectOfType<LanRoomPanel>();
+            if (panel == null || !panel.isActiveAndEnabled) return;
+            const string offline = "房主已离线或关闭房间。";
+            if (_session.InLanTable || _session.LocalSeat != -1 || _session.CurrentView != null
+                || _session.CurrentDecision != null || _session.PrivateJournal.Count != 0
+                || _session.Status != offline
+                || !panel.GetComponentsInChildren<TMP_Text>().Any(label => label.name == "Status" && label.text == offline)
+                || !panel.GetComponentsInChildren<Button>().Any(button => button.name == "刷新列表" && button.interactable))
+            { Finish(false, "未清理对局状态，或房间列表未显示房主离线提示"); return; }
+            if (_session.Rooms.Any(room => room.Announcement.RoomName == _tag)) return;
+            Debug.Log($"LAN_SMOKE_HOST_LOSS_RETURN round={_hostLossRound}");
+            Finish(true, "未收到结算，已返回房间列表并显示离线提示");
         }
 
         private bool HoldFirstTurnForTimeout(LanDecision decision)
@@ -318,6 +359,8 @@ namespace ColdHer.Presentation
             // 提交、人机代打和私有消息都可能通知，但只有新视图携带新的公开事件。
             if (view == null || ReferenceEquals(view, _lastObservedView)) return;
             _lastObservedView = view;
+            if (_probeHostLoss && view.HasEndgame)
+            { Finish(false, "房主掉线场景收到结算视图"); return; }
 
             var played = view.PublicEvent;
             if (!view.HasPublicEvent || played?.Kind != LanPublicEventKind.CardPlayed || played.ActorSeat != _session.LocalSeat) return;
