@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using ColdHer.Core;
 using UnityEngine;
 
 namespace ColdHer.Presentation
@@ -18,8 +19,9 @@ namespace ColdHer.Presentation
         private static readonly List<SeatedStudentController> ActiveStudents = new List<SeatedStudentController>();
         private static int _activeCameraSeat = -1;
 
-        [Header("席位配置（1=林浅左 / 2=苏砚顶 / 3=夏弥右）")]
+        [Header("席位配置（按 360°/N 顺时针排列）")]
         [SerializeField] private int seatId = 1;
+        [SerializeField] private int totalSeats = 4;
         [SerializeField] private float personalityPhaseOffset = 0f;
         [SerializeField] private float chairSeatSurfaceY = -0.311f;
         [SerializeField] private float hipsToSeatPadding = 0.068f;
@@ -96,9 +98,10 @@ namespace ColdHer.Presentation
         private float _playGestureDuration = 0.92f;
         private Vector3 _playTargetWorldPos;
 
-        public void ConfigureSeat(int seatIndex, float seatSurfaceY, float phaseOffset, bool holdCardsOnStart = false)
+        public void ConfigureSeat(int seatIndex, float seatSurfaceY, float phaseOffset, bool holdCardsOnStart = false, int seatCount = 4)
         {
             seatId = seatIndex;
+            totalSeats = MatchRulePreset.ClampPlayerCount(seatCount);
             chairSeatSurfaceY = seatSurfaceY;
             personalityPhaseOffset = phaseOffset;
             startHoldingCards = holdCardsOnStart;
@@ -145,7 +148,7 @@ namespace ColdHer.Presentation
             bool suppressAdditiveReflection = false, float nightTintScale = 1f)
         {
             var seat = ActiveStudents.Find(student => student != null && student.seatId == displaySeat);
-            if (seat == null && displaySeat >= 0 && displaySeat < 4)
+            if (seat == null && displaySeat >= 0 && displaySeat < GameState.MaxPlayerCount)
             {
                 seat = SpawnRuntimeSeatFallback(displaySeat);
             }
@@ -155,18 +158,27 @@ namespace ColdHer.Presentation
         private static SeatedStudentController SpawnRuntimeSeatFallback(int seatIndex)
         {
             Transform parent = null;
+            int resolvedSeatCount = GameState.DefaultPlayerCount;
+            var layout = FindObjectOfType<TableSlotLayout>();
+            if (layout != null && MatchRulePreset.IsSupported(layout.SeatCount))
+            {
+                resolvedSeatCount = layout.SeatCount;
+            }
             for (int i = 0; i < ActiveStudents.Count; i++)
             {
-                if (ActiveStudents[i] != null && ActiveStudents[i].transform.parent != null)
+                if (ActiveStudents[i] != null)
                 {
-                    parent = ActiveStudents[i].transform.parent;
-                    break;
+                    if (parent == null && ActiveStudents[i].transform.parent != null)
+                        parent = ActiveStudents[i].transform.parent;
+                    if (layout == null && MatchRulePreset.IsSupported(ActiveStudents[i].totalSeats))
+                        resolvedSeatCount = ActiveStudents[i].totalSeats;
                 }
             }
 
-            float yaw = seatIndex * 90f;
+            float radius = resolvedSeatCount == 3 ? 1.44f : (resolvedSeatCount == 5 ? 1.62f : (resolvedSeatCount == 6 ? 1.80f : 1.48f));
+            float yaw = seatIndex * (360f / resolvedSeatCount);
             Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
-            Vector3 pos = rot * new Vector3(0f, -0.78f, -1.46f);
+            Vector3 pos = rot * new Vector3(0f, -0.78f, -radius);
             var go = new GameObject($"Student_Seat{seatIndex}_Runtime");
             if (parent != null) go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(pos, rot);
@@ -182,7 +194,7 @@ namespace ColdHer.Presentation
             }
 
             var ctrl = go.AddComponent<SeatedStudentController>();
-            ctrl.ConfigureSeat(seatIndex, seatSurfaceY, seatIndex * 1.3f, holdCardsOnStart: true);
+            ctrl.ConfigureSeat(seatIndex, seatSurfaceY, seatIndex * 1.3f, holdCardsOnStart: true, seatCount: resolvedSeatCount);
             if (!ActiveStudents.Contains(ctrl)) ActiveStudents.Add(ctrl);
             return ctrl;
         }
@@ -1134,7 +1146,8 @@ namespace ColdHer.Presentation
 
         private Vector3 GetFocusWorldPosition(int activeSeat)
         {
-            if (activeSeat == seatId || activeSeat < 0 || activeSeat > 3)
+            int n = MatchRulePreset.IsSupported(totalSeats) ? totalSeats : GameState.DefaultPlayerCount;
+            if (activeSeat == seatId || activeSeat < 0 || activeSeat >= n)
             {
                 return new Vector3(0f, 0.08f, 0f);
             }
@@ -1144,7 +1157,7 @@ namespace ColdHer.Presentation
                 return headWorld;
             }
 
-            return Quaternion.Euler(0f, activeSeat * 90f, 0f) * new Vector3(0f, 0.54f, -1.48f);
+            return Quaternion.Euler(0f, activeSeat * (360f / n), 0f) * new Vector3(0f, 0.54f, -1.48f);
         }
 
         private void UpdateBlink(float dt)

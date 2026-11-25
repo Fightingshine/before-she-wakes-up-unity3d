@@ -32,6 +32,8 @@ namespace ColdHer.UI
         private UIMotionJuice _settingsJuice;
         private GameObject _replayArchiveModal;
         private UIMotionJuice _replayArchiveJuice;
+        private GameObject _playerCountModal;
+        private UIMotionJuice _playerCountJuice;
         private RectTransform _replayListContent;
         private TMP_Text _replayEmptyText;
         private TMP_Text _replayCountText;
@@ -205,6 +207,7 @@ namespace ColdHer.UI
             BuildEncyclopediaModal();
             BuildSettingsModal();
             BuildReplayArchiveModal();
+            BuildPlayerCountModal();
         }
 
         private void OpenLanRooms()
@@ -266,7 +269,7 @@ namespace ColdHer.UI
             seal.rectTransform.sizeDelta = new Vector2(58f, 58f);
             seal.color = new Color(1f, 1f, 1f, 0.86f);
 
-            var subTitle = UIStyleHelper.CreateText("SubTitle", win, "圣莉莉旧校舍 · 13 角色 / 24 张牌 · 官方 4 人局 · 调和目标 ≥ 8 点", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
+            var subTitle = UIStyleHelper.CreateText("SubTitle", win, "圣莉莉旧校舍 · 全盒 25 张 / 13 角色 · 3人(18张/调和6) · 4人(24张/调和8) · 5人(25张/调和8) · 6人(24张/调和7)", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
             subTitle.rectTransform.anchorMin = new Vector2(0.08f, 0.875f);
             subTitle.rectTransform.anchorMax = new Vector2(0.92f, 0.918f);
             subTitle.rectTransform.offsetMin = Vector2.zero;
@@ -311,7 +314,12 @@ namespace ColdHer.UI
                 thumb.sprite = ResourceLoader.LoadCardSprite(spec.Type);
                 thumb.raycastTarget = false;
 
-                string desc = $"<b><color=#F8E8C8>{spec.DisplayName}</color></b> <color=#E87A72>×{spec.CopiesInFourPlayer}</color>\n"
+                string countNote = spec.Type == CardType.Book
+                    ? "×2<size=11.5><color=#C8B89A>(5人×3)</color></size>"
+                    : (spec.Type == CardType.Accomplice
+                        ? "×1<size=11.5><color=#C8B89A>(3人移出)</color></size>"
+                        : $"×{spec.CopiesInFourPlayer}");
+                string desc = $"<b><color=#F8E8C8>{spec.DisplayName}</color></b> <color=#E87A72>{countNote}</color>\n"
                             + $"<size=13.5><color=#8CC8E4>手掌 {spec.Value} · 优先 {spec.VictoryPriority}</color></size>\n"
                             + $"<size=13><color=#EFE6D5>{spec.ShortAbility}</color></size>\n"
                             + $"<size=12><color=#B8AB98>{spec.VictoryRule}</color></size>";
@@ -559,7 +567,7 @@ namespace ColdHer.UI
             UpdateReplayMenuBadge(list.Count);
             if (_replayCountText != null)
             {
-                _replayCountText.text = $"已归档 {list.Count} / {ReplayDiskStore.DefaultMaxRecords} 局 · 支持单人/联机上帝视角与四席回溯";
+                _replayCountText.text = $"已归档 {list.Count} / {ReplayDiskStore.DefaultMaxRecords} 局 · 支持 3～6 人单人/联机上帝视角与全席回溯";
             }
 
             if (_replayListContent == null) return;
@@ -587,13 +595,15 @@ namespace ColdHer.UI
                 string seatSummary = item.SeatNames != null && item.SeatNames.Length > 0
                     ? string.Join(" / ", item.SeatNames)
                     : string.Empty;
+                int playerCount = MatchRulePreset.IsSupported(item.PlayerCount) ? item.PlayerCount : GameState.DefaultPlayerCount;
+                string seatsTag = $"<color=#C9B382>[{playerCount}人局]</color>";
                 string modeTag = item.IsLanMatch
                     ? $"<color=#8CC8E4>[联机{(string.IsNullOrEmpty(item.RoomName) ? string.Empty : " · " + item.RoomName)}]</color>"
                     : "<color=#E6CFA0>[单人]</color>";
                 string resTag = item.LocalPlayerWon
                     ? "<color=#7EE09B><b>[胜]</b></color>"
                     : "<color=#F0867E><b>[败]</b></color>";
-                string info = $"{modeTag} {resTag} <color=#FAF0DC><b>{item.Headline}</b></color>   <size=13.5><color=#B8AB98>{timeStr}</color></size>\n"
+                string info = $"{modeTag} {seatsTag} {resTag} <color=#FAF0DC><b>{item.Headline}</b></color>   <size=13.5><color=#B8AB98>{timeStr}</color></size>\n"
                     + $"<size=14><color=#D2C6B2>{seatSummary}</color>   <color=#A69A88>·   {item.TotalTurns} 回合 / {item.FrameCount} 步</color></size>";
 
                 var txt = UIStyleHelper.CreateText("Info", row.transform, info, 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, useSerif: true);
@@ -614,7 +624,7 @@ namespace ColdHer.UI
                         return;
                     }
                     ReplayLaunchContext.SetPending(record, ReplayReturnTarget.MainMenu);
-                    SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+                    SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(record.EffectivePlayerCount));
                 }, useSerif: true);
                 var wrt = watchBtn.GetComponent<RectTransform>();
                 wrt.anchorMin = new Vector2(0.725f, 0.19f);
@@ -681,14 +691,133 @@ namespace ColdHer.UI
             return slider;
         }
 
+        private void BuildPlayerCountModal()
+        {
+            var bg = UIStyleHelper.CreatePanel("PlayerCountBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.84f), addOutline: false);
+            UIStyleHelper.StretchFull(bg.rectTransform);
+            _playerCountModal = bg.gameObject;
+
+            var win = UIStyleHelper.CreateObsidianModal("PlayerCountWindow", bg.transform, 0.99f).rectTransform;
+            win.anchorMin = new Vector2(0.5f, 0.5f);
+            win.anchorMax = new Vector2(0.5f, 0.5f);
+            win.pivot = new Vector2(0.5f, 0.5f);
+            win.sizeDelta = new Vector2(1260f, 520f);
+            _playerCountJuice = win.gameObject.AddComponent<UIMotionJuice>();
+            _playerCountJuice.HoverScale = 1f;
+
+            var seal = UIStyleHelper.CreateIcon("ModeSeal", win, "ui_wax_seal");
+            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
+            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seal.rectTransform.pivot = new Vector2(1f, 1f);
+            seal.rectTransform.anchoredPosition = new Vector2(-24f, -20f);
+            seal.rectTransform.sizeDelta = new Vector2(54f, 54f);
+            seal.color = new Color(1f, 1f, 1f, 0.84f);
+
+            var title = UIStyleHelper.CreateText("Title", win, "选择牌局人数与圣莉莉旧校舍场景", 28f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            title.rectTransform.anchorMin = new Vector2(0.08f, 0.845f);
+            title.rectTransform.anchorMax = new Vector2(0.92f, 0.945f);
+            title.rectTransform.offsetMin = Vector2.zero;
+            title.rectTransform.offsetMax = Vector2.zero;
+
+            var sub = UIStyleHelper.CreateText("Sub", win, "每种人数均配独立 360° 实景房间、定制对称牌桌与对应官方牌库规则", 15f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            sub.rectTransform.anchorMin = new Vector2(0.08f, 0.785f);
+            sub.rectTransform.anchorMax = new Vector2(0.92f, 0.842f);
+            sub.rectTransform.offsetMin = Vector2.zero;
+            sub.rectTransform.offsetMax = Vector2.zero;
+
+            var ruleLine = UIStyleHelper.CreateGoldDivider("ModeRule", win, 0.58f);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.10f, 0.770f);
+            ruleLine.rectTransform.anchorMax = new Vector2(0.90f, 0.776f);
+            ruleLine.rectTransform.offsetMin = Vector2.zero;
+            ruleLine.rectTransform.offsetMax = Vector2.zero;
+
+            var tray = UIStyleHelper.CreateVelvetTray("ModeCardsTray", win, 0.96f);
+            tray.rectTransform.anchorMin = new Vector2(0.035f, 0.180f);
+            tray.rectTransform.anchorMax = new Vector2(0.965f, 0.748f);
+            tray.rectTransform.offsetMin = Vector2.zero;
+            tray.rectTransform.offsetMax = Vector2.zero;
+
+            var row = UIStyleHelper.CreateRect("CardsRow", tray.transform);
+            UIStyleHelper.StretchFull(row, 16f, 14f);
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 16f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            (int seats, string tableNote, string ruleNote, Color tint)[] cards =
+            {
+                (3, "正圆药剂胡桃木桌", "移出共犯等7张 · 紧节奏三人推理", new Color(0.16f, 0.27f, 0.26f, 0.98f)),
+                (4, "经典维多利亚方桌", "标准 24 张官方局 · 平衡博弈体验", new Color(0.28f, 0.22f, 0.17f, 0.98f)),
+                (5, "正五边形图书长桌", "全盒 25 张齐上阵 · 3 张图书委员", new Color(0.32f, 0.17f, 0.19f, 0.98f)),
+                (6, "正六边形议事圆桌", "24 张各 4 张底牌 · 6 席高密暗战", new Color(0.19f, 0.21f, 0.29f, 0.98f))
+            };
+
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var c = cards[i];
+                var preset = MatchRulePreset.ForPlayerCount(c.seats);
+                int capturedSeats = c.seats;
+                string label =
+                    $"<size=28><b><color=#F8E2B0>{preset.PlayerCount} 人局</color></b></size>\n" +
+                    $"<size=19><b><color=#FAF0DC>{preset.RoomTitle}</color></b></size>\n\n" +
+                    $"<size=14.5><color=#9BD6DE>{c.tableNote}</color></size>\n" +
+                    $"<size=14><color=#E8DCC6>{preset.DeckSize} 张牌 · 每人 {preset.InitialHandSize} 张</color></size>\n" +
+                    $"<size=14><color=#F0CA7E>调和目标 ≥ {preset.DefaultPreservationThreshold} 点</color></size>\n\n" +
+                    $"<size=13><color=#BFB29E>{c.ruleNote}</color></size>";
+
+                var btn = UIStyleHelper.CreateButton($"BtnStart_{c.seats}P", row, label, 16f, c.tint, () =>
+                {
+                    StartNewMatchWithPlayerCount(capturedSeats);
+                }, useSerif: true);
+                var juice = btn.gameObject.GetComponent<UIMotionJuice>();
+                if (juice != null) juice.HoverScale = 1.04f;
+            }
+
+            var closeBtn = UIStyleHelper.CreateButton("CloseModeBtn", win, "返回主菜单", 18f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _playerCountModal.SetActive(false);
+            }, useSerif: true);
+            var crt = closeBtn.GetComponent<RectTransform>();
+            crt.anchorMin = new Vector2(0.5f, 0.038f);
+            crt.anchorMax = new Vector2(0.5f, 0.038f);
+            crt.pivot = new Vector2(0.5f, 0f);
+            crt.sizeDelta = new Vector2(236f, 48f);
+
+            _playerCountModal.SetActive(false);
+        }
+
+        private void StartNewMatchWithPlayerCount(int playerCount)
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            int resolved = MatchRulePreset.ClampPlayerCount(playerCount);
+            if (_playerCountModal != null) _playerCountModal.SetActive(false);
+            SaveManager.ClearMatchSnapshot();
+            SaveManager.LoadSavedMatchOnEnterTabletop = false;
+            SaveManager.SelectedPlayerCountForNewMatch = resolved;
+            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(resolved));
+        }
+
         private void RefreshMenuState()
         {
             bool hasSave = SaveManager.HasActiveMatchSnapshot();
             if (_continueButton != null) _continueButton.interactable = hasSave;
             if (_continueBadgeText != null)
             {
-                _continueBadgeText.text = hasSave ? "可继续" : "无存档";
-                _continueBadgeText.color = hasSave ? UIStyleHelper.AccentEmerald : UIStyleHelper.TextMuted;
+                if (hasSave)
+                {
+                    int savedSeats = SaveManager.PeekSnapshotPlayerCount();
+                    _continueBadgeText.text = $"{savedSeats}人局";
+                    _continueBadgeText.color = UIStyleHelper.AccentEmerald;
+                }
+                else
+                {
+                    _continueBadgeText.text = "无存档";
+                    _continueBadgeText.color = UIStyleHelper.TextMuted;
+                }
             }
 
             UpdateReplayMenuBadge(ReplayStorage.LoadIndex().Count);
@@ -738,16 +867,23 @@ namespace ColdHer.UI
         private void OnClickStartNew()
         {
             AudioManager.EnsureInstance().PlayUiClick();
-            SaveManager.ClearMatchSnapshot();
-            SaveManager.LoadSavedMatchOnEnterTabletop = false;
-            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+            if (_playerCountModal != null)
+            {
+                _playerCountModal.SetActive(true);
+                _playerCountModal.transform.SetAsLastSibling();
+                _playerCountJuice?.PlayPopIn(0.92f);
+                return;
+            }
+            StartNewMatchWithPlayerCount(GameState.DefaultPlayerCount);
         }
 
         private void OnClickContinue()
         {
             AudioManager.EnsureInstance().PlayUiClick();
+            int savedSeats = SaveManager.PeekSnapshotPlayerCount();
+            SaveManager.SelectedPlayerCountForNewMatch = savedSeats;
             SaveManager.LoadSavedMatchOnEnterTabletop = true;
-            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(savedSeats));
         }
 
         private void OnClickQuit()

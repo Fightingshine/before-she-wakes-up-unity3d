@@ -488,13 +488,14 @@ namespace ColdHer.UI
             leftTray.rectTransform.offsetMax = Vector2.zero;
 
             string leftText =
-                "<b><color=#EBC986>◆ 官方 4 人局核心流程</color></b>\n" +
-                "<size=15.5><color=#EAE0CE>· 全 25 张牌移出 1 张【图书委员】共 <b>24 张</b>，开局每人 <b>6 张手牌</b>，持<b>【学生会长】</b>者先手；<b>最终留下的 1 张底牌</b>决定你的真实身份。\n" +
-                "· 每回合选 1 张非【犯人】手牌执行：<b>正面技能</b> / <b>扣入调和区</b> / <b>扣入他人怀疑区</b>。\n" +
-                "· <b>手牌锁定</b>：仅剩 1 张底牌者暂时离场（不再行动，免疫【班长】【大小姐】【新闻部】移牌，但仍受怀疑与【风纪委员】查验；2 张手牌时打【感染者】不触发回收）。全员剩 1 张即结案。</color></size>\n\n" +
-                "<b><color=#7CC4D4>◆ 终局双指标（公式：目标 = 12 - 人数）</color></b>\n" +
-                "<size=15.5><color=#EAE0CE>· <b>调和成功</b>：中央调和区手掌点数之和 <b>≥ 8</b>（否则失败）。\n" +
-                "· <b>被监禁</b>：怀疑点数低于 0 按 0 计；最高者被监禁，<b>局部平票一并监禁</b>，仅当 <b>4 人全部同分</b> 无人监禁（监禁者仍参与胜负判定）。</color></size>";
+                "<b><color=#EBC986>◆ 3 ~ 6 人官方牌库与核心流程</color></b>\n" +
+                "<size=15><color=#EAE0CE>· <b>3人</b>：移出共犯等7张共<b>18张</b>(各6张)，调和≥<b>6</b> · <b>4人</b>：移出1图书共<b>24张</b>(各6张)，调和≥<b>8</b>\n" +
+                "· <b>5人</b>：启用全盒<b>25张</b>(各5张)，调和≥<b>8</b> · <b>6人</b>：移出1图书共<b>24张</b>(各4张)，调和≥<b>7</b>\n" +
+                "· 持<b>【学生会长】</b>者先手；每回合选 1 张非【犯人】手牌执行：<b>正面技能</b> / <b>扣入调和区</b> / <b>扣入他人怀疑区</b>。\n" +
+                "· <b>手牌锁定</b>：仅剩 1 张底牌者暂时离场（免疫【班长】【大小姐】【新闻部】移牌，仍受怀疑与【风纪委员】查验）。全员剩 1 张即结案。</color></size>\n\n" +
+                "<b><color=#7CC4D4>◆ 终局双指标</color></b>\n" +
+                "<size=15><color=#EAE0CE>· <b>调和成功</b>：中央调和区手掌点数之和达到本局目标阈值（否则失败）。\n" +
+                "· <b>被监禁</b>：怀疑点数低于 0 按 0 计；最高者被监禁，<b>局部平票一并监禁</b>，仅当 <b>全员同分</b> 无人监禁。</color></size>";
 
             var leftBody = UIStyleHelper.CreateText("LeftBody", leftTray.transform, leftText, 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
             leftBody.lineSpacing = 4.5f;
@@ -528,9 +529,9 @@ namespace ColdHer.UI
             (string titleStr, string descStr, Color tint)[] tiers =
             {
                 ("优先 1 · 外星人 (-1)", "自己被监禁即可独自获胜", new Color(0.34f, 0.22f, 0.44f, 0.96f)),
-                ("优先 2 · 感染者 (0)", "中央调和失败（< 8 点）即独胜", new Color(0.18f, 0.36f, 0.28f, 0.96f)),
+                ("优先 2 · 感染者 (0)", "中央调和失败（未达本局目标）即独胜", new Color(0.18f, 0.36f, 0.28f, 0.96f)),
                 ("优先 3 · 犯人 & 共犯 (0)", "犯人未被监禁则犯人与共犯获胜", new Color(0.46f, 0.17f, 0.18f, 0.96f)),
-                ("优先 4 · 学生阵营 (1~3)", "调和成功（≥ 8 点）全体学生同胜", new Color(0.19f, 0.30f, 0.44f, 0.96f)),
+                ("优先 4 · 学生阵营 (1~3)", "调和成功（达到本局目标）全体学生同胜", new Color(0.19f, 0.30f, 0.44f, 0.96f)),
                 ("优先 5 · 归宅部 (0)", "上述 1~4 均无人获胜则归宅部同胜", new Color(0.40f, 0.32f, 0.18f, 0.96f))
             };
 
@@ -819,7 +820,7 @@ namespace ColdHer.UI
         public void ShowStudentDossier(int screenSlot, string lastSpokenLine, bool isActiveTurn,
             string avatarId = null, string participantName = null, bool isAiControlled = false, int worldSeatId = -1)
         {
-            if (_studentDossierRoot == null || screenSlot < 1 || screenSlot > 3)
+            if (_studentDossierRoot == null || screenSlot < 1 || screenSlot >= GameState.MaxPlayerCount)
             {
                 HideStudentDossier();
                 return;
@@ -832,7 +833,7 @@ namespace ColdHer.UI
 
             string resolvedAvatarId = avatarId;
             if (string.IsNullOrEmpty(resolvedAvatarId) && _director != null && _director.Engine != null && _director.Engine.State != null
-                && headSeat >= 0 && headSeat < GameState.PlayerCount)
+                && headSeat >= 0 && headSeat < _director.Engine.State.SeatCount)
             {
                 resolvedAvatarId = _director.Engine.State.Players[headSeat].AvatarId;
             }
@@ -882,7 +883,7 @@ namespace ColdHer.UI
 
         private void UpdateStudentDossierPosition(int seatId, float alpha)
         {
-            if (_studentDossierRect == null || seatId < 1 || seatId > 3) return;
+            if (_studentDossierRect == null || seatId < 1 || seatId >= GameState.MaxPlayerCount) return;
             Camera cam = Camera.main;
             var parentRect = transform as RectTransform;
             if (cam == null || parentRect == null) return;
@@ -896,12 +897,10 @@ namespace ColdHer.UI
             Camera uiCam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) ? canvas.worldCamera : null;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt)) return;
 
-            // 锚定在人物内侧偏上（避开人物面容本身与顶部针筒）
-            Vector2 offset = seatId == 1
-                ? new Vector2(236f, 22f)   // 林浅右侧
-                : (seatId == 2
-                    ? new Vector2(244f, -18f) // 苏砚右侧
-                    : new Vector2(-236f, 22f)); // 夏弥左侧
+            // 按 3D 人物头部在屏幕的左右方位自动向内侧错开（兼容 3~6 人所有座位方位，绝不遮挡人物面部与顶部针筒）
+            Vector2 offset = localPt.x > 60f
+                ? new Vector2(-236f, 22f)
+                : new Vector2(236f, localPt.y > 160f ? -18f : 22f);
 
             float slideY = (1f - alpha) * -10f;
             Vector2 targetPos = localPt + offset + new Vector2(0f, slideY);
@@ -920,6 +919,7 @@ namespace ColdHer.UI
         public void RefreshState(GameState state, int viewerSeat = 0)
         {
             if (state == null) return;
+            int seatCount = state.SeatCount;
             var currentSeat = state.Players[state.CurrentTurnPlayerId];
             bool isHumanTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == viewerSeat;
             _activeTurnSeat = state.Phase == GamePhase.InProgress ? state.CurrentTurnPlayerId : -1;
@@ -932,14 +932,14 @@ namespace ColdHer.UI
                 _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
             }
 
-            // 按全员剩余可打手牌数驱动「距她醒来」牌局进度条（官方 4 人局 24 张→终局 4 张底牌，共 20 步）
+            // 按全员剩余可打手牌数动态驱动「距她醒来」牌局进度条（兼容 3/4/5/6 人官方牌数）
             int totalHandCards = 0;
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < seatCount; i++)
             {
                 totalHandCards += state.Players[i].Hand.Count;
             }
-            int maxSteps = Mathf.Max(1, state.TotalCardCount() - GameState.PlayerCount);
-            int remainingSteps = Mathf.Max(0, totalHandCards - GameState.PlayerCount);
+            int maxSteps = Mathf.Max(1, state.TotalCardCount() - seatCount);
+            int remainingSteps = Mathf.Max(0, totalHandCards - seatCount);
             int presCount = state.PreservationZone.Count;
 
             if (state.Phase == GamePhase.Endgame)
@@ -1071,7 +1071,7 @@ namespace ColdHer.UI
         /// </summary>
         public void SetDoubtTargetSelectionMode(bool active)
         {
-            SetPlayerTargetSelectionMode(active, active ? new[] { 1, 2, 3 } : null, isDoubtStyle: true);
+            SetPlayerTargetSelectionMode(active, null, isDoubtStyle: true);
         }
 
         /// <summary>

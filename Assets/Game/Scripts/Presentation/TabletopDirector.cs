@@ -5,6 +5,7 @@ using ColdHer.Core;
 using ColdHer.Data;
 using ColdHer.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace ColdHer.Presentation
 {
@@ -25,22 +26,23 @@ namespace ColdHer.Presentation
 
         public GameRulesEngine Engine { get; private set; }
         public GameConfigSO Config { get; private set; }
+        public int SeatCount { get; private set; } = GameState.DefaultPlayerCount;
         public int HumanSeat { get; private set; }
         public bool DemoXrayMode { get; private set; }
         public bool FastSpeedMode { get; private set; }
         public bool IsAnimating { get; private set; }
 
-        public int ToDisplaySeat(int logicalSeat) => logicalSeat < 0 ? -1 : (logicalSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount;
-        public int ToLogicalSeat(int displaySeat) => (displaySeat + HumanSeat) % GameState.PlayerCount;
+        public int ToDisplaySeat(int logicalSeat) => logicalSeat < 0 ? -1 : (logicalSeat - HumanSeat + SeatCount) % SeatCount;
+        public int ToLogicalSeat(int displaySeat) => (displaySeat + HumanSeat) % SeatCount;
 
         private readonly Dictionary<int, CardView> _cardViews = new Dictionary<int, CardView>();
         private HumanPlayerAgent _humanAgent;
-        private readonly MemoryAIPlayerAgent[] _aiAgentsBySeat = new MemoryAIPlayerAgent[GameState.PlayerCount];
+        private readonly MemoryAIPlayerAgent[] _aiAgentsBySeat = new MemoryAIPlayerAgent[GameState.MaxPlayerCount];
         private CardView _selectedHandCard;
         private bool _skipEndgameAnimRequested;
         private Action<int> _pendingPlayerTargetCallback;
         private List<int> _pendingPlayerTargetCandidates;
-        private readonly string[] _lastSpokenLines = new string[4];
+        private readonly string[] _lastSpokenLines = new string[GameState.MaxPlayerCount];
         private int _hoveredStudentSeat = -1;
         private MatchReplayRecord _lastCompletedReplay;
         private EndgameResult _lastEndgameResult;
@@ -175,10 +177,11 @@ namespace ColdHer.Presentation
             if (shouldContinue)
             {
                 var snap = SaveManager.LoadMatchSnapshot();
-                if (snap != null && snap.State != null && snap.State.Players != null)
+                if (snap != null && snap.State != null && snap.State.Players != null && MatchRulePreset.IsSupported(snap.State.SeatCount))
                 {
+                    SeatCount = snap.State.SeatCount;
                     int restoredHuman = 0;
-                    for (int s = 0; s < GameState.PlayerCount; s++)
+                    for (int s = 0; s < SeatCount; s++)
                     {
                         if (snap.State.Players[s] != null && snap.State.Players[s].IsHuman)
                         {
@@ -194,25 +197,31 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 进入新牌局时随机分配玩家逻辑座次（1~4 号位），同步打乱三位 AI 性格落座
-            HumanSeat = Config.FixedSeedOverride >= 0
-                ? new System.Random(Config.FixedSeedOverride).Next(GameState.PlayerCount)
-                : UnityEngine.Random.Range(0, GameState.PlayerCount);
+            // 按当前场景几何配置（或场景名）确定本局人数（3 / 4 / 5 / 6 人）
+            if (slotLayout != null && MatchRulePreset.IsSupported(slotLayout.SeatCount))
+                SeatCount = slotLayout.SeatCount;
+            else
+                SeatCount = MatchRulePreset.ResolvePlayerCountFromSceneName(SceneManager.GetActiveScene().name);
 
-            var profilesBySeat = new AIPersonalityProfile[GameState.PlayerCount];
+            // 进入新牌局时随机分配玩家逻辑座次（1~N 号位），同步打乱 AI 性格落座
+            HumanSeat = Config.FixedSeedOverride >= 0
+                ? new System.Random(Config.FixedSeedOverride).Next(SeatCount)
+                : UnityEngine.Random.Range(0, SeatCount);
+
+            var profilesBySeat = new AIPersonalityProfile[SeatCount];
             var agents = BuildAgentsForSeats(HumanSeat, null, profilesBySeat);
 
             Engine.StartNewMatch(
                 agents,
                 seed: Config.FixedSeedOverride,
-                preservationThreshold: Config.PreservationThreshold,
-                maxTurnLimit: Config.MaxTurnLimit,
+                preservationThreshold: Config.GetPreservationThreshold(SeatCount),
+                maxTurnLimit: Config.GetMaxTurnLimit(SeatCount),
                 autoRunFirstTurn: true,
-                identities: MatchAvatarPresenter.CreateSoloIdentities(HumanSeat));
+                identities: MatchAvatarPresenter.CreateSoloIdentities(HumanSeat, SeatCount));
 
             if (Engine.State != null)
             {
-                for (int s = 0; s < GameState.PlayerCount; s++)
+                for (int s = 0; s < SeatCount; s++)
                 {
                     if (s != HumanSeat && profilesBySeat[s] != null)
                         Engine.State.Players[s].Personality = profilesBySeat[s].Personality;
@@ -234,7 +243,7 @@ namespace ColdHer.Presentation
 
             if (restoredState == null)
             {
-                // 新局随机洗牌三位 AI 性格（冷静/激进/谨慎不再固定在同一方向）
+                // 新局随机洗牌 AI 性格池
                 for (int i = pool.Count - 1; i > 0; i--)
                 {
                     int j = Config.FixedSeedOverride >= 0
@@ -246,9 +255,9 @@ namespace ColdHer.Presentation
                 }
             }
 
-            var agents = new IPlayerAgent[GameState.PlayerCount];
+            var agents = new IPlayerAgent[SeatCount];
             int poolCursor = 0;
-            for (int s = 0; s < GameState.PlayerCount; s++)
+            for (int s = 0; s < SeatCount; s++)
             {
                 if (s == humanSeat)
                 {
@@ -257,7 +266,7 @@ namespace ColdHer.Presentation
                 }
 
                 AIPersonalityProfile profile = null;
-                if (restoredState != null && restoredState.Players[s] != null)
+                if (restoredState != null && s < restoredState.Players.Length && restoredState.Players[s] != null)
                 {
                     var wanted = restoredState.Players[s].Personality;
                     for (int k = 0; k < pool.Count; k++)
@@ -274,7 +283,7 @@ namespace ColdHer.Presentation
 
                 var ai = new MemoryAIPlayerAgent(s, profile, bonusStudentWins: Config.AiBonusStudentWins);
                 _aiAgentsBySeat[s] = ai;
-                if (assignedProfiles != null) assignedProfiles[s] = profile;
+                if (assignedProfiles != null && s < assignedProfiles.Length) assignedProfiles[s] = profile;
                 agents[s] = ai;
             }
             return agents;
@@ -311,7 +320,8 @@ namespace ColdHer.Presentation
             AudioManager.EnsureInstance().PlayUiClick();
             SaveManager.ClearMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
-            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync("TabletopScene");
+            SaveManager.SelectedPlayerCountForNewMatch = SeatCount;
+            SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(SeatCount));
         }
 
         public void ReturnToMainMenu()
@@ -364,8 +374,8 @@ namespace ColdHer.Presentation
 
         private List<int> GetOpponentLogicalSeats()
         {
-            var list = new List<int>(3);
-            for (int s = 0; s < GameState.PlayerCount; s++)
+            var list = new List<int>(SeatCount - 1);
+            for (int s = 0; s < SeatCount; s++)
                 if (s != HumanSeat) list.Add(s);
             return list;
         }
@@ -481,7 +491,7 @@ namespace ColdHer.Presentation
         {
             _hoveredStudentSeat = logicalSeat;
             if (hudController == null) return;
-            if (logicalSeat < 0 || logicalSeat >= GameState.PlayerCount || logicalSeat == HumanSeat)
+            if (logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == HumanSeat)
             {
                 hudController.HideStudentDossier();
                 return;
@@ -554,7 +564,7 @@ namespace ColdHer.Presentation
         private void HandleDoubtZoneClicked(int logicalTarget)
         {
             if (_selectedHandCard == null || _humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
-            if (logicalTarget < 0 || logicalTarget >= GameState.PlayerCount || logicalTarget == HumanSeat) return;
+            if (logicalTarget < 0 || logicalTarget >= SeatCount || logicalTarget == HumanSeat) return;
             int cardId = _selectedHandCard.InstanceId;
             ClearCardSelection();
             _humanAgent.SubmitTurnAction(new TurnActionChoice
@@ -622,8 +632,19 @@ namespace ColdHer.Presentation
                     SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null)
                     {
-                        actionLogPanel.AppendLog(
-                            $"随机落座：你位于 {HumanSeat + 1} 号位（左：{Engine.State.Players[ToLogicalSeat(1)].SeatName} / 对面：{Engine.State.Players[ToLogicalSeat(2)].SeatName} / 右：{Engine.State.Players[ToLogicalSeat(3)].SeatName}）");
+                        if (SeatCount == 4)
+                        {
+                            actionLogPanel.AppendLog(
+                                $"随机落座：你位于 {HumanSeat + 1} 号位（左：{Engine.State.Players[ToLogicalSeat(1)].SeatName} / 对面：{Engine.State.Players[ToLogicalSeat(2)].SeatName} / 右：{Engine.State.Players[ToLogicalSeat(3)].SeatName}）");
+                        }
+                        else
+                        {
+                            var peers = new List<string>(SeatCount - 1);
+                            for (int off = 1; off < SeatCount; off++)
+                                peers.Add(Engine.State.Players[ToLogicalSeat(off)].SeatName);
+                            actionLogPanel.AppendLog(
+                                $"随机落座（{SeatCount}人局）：你位于 {HumanSeat + 1} 号位（顺时针：{string.Join(" → ", peers)}）");
+                        }
                         actionLogPanel.AppendLog(evt.Message);
                     }
                     break;
@@ -662,7 +683,7 @@ namespace ColdHer.Presentation
                 case GameEventType.DialogueBubble:
                 {
                     int bubbleScreenSlot = ToDisplaySeat(evt.ActorPlayerId);
-                    if (evt.ActorPlayerId >= 0 && evt.ActorPlayerId < GameState.PlayerCount && evt.ActorPlayerId != HumanSeat)
+                    if (evt.ActorPlayerId >= 0 && evt.ActorPlayerId < SeatCount && evt.ActorPlayerId != HumanSeat)
                     {
                         _lastSpokenLines[evt.ActorPlayerId] = evt.Message;
                         if (_hoveredStudentSeat == evt.ActorPlayerId && hudController != null)
@@ -671,9 +692,9 @@ namespace ColdHer.Presentation
                             hudController.ShowStudentDossier(bubbleScreenSlot, evt.Message, isTurn, Engine.State.Players[evt.ActorPlayerId].AvatarId, worldSeatId: evt.ActorPlayerId);
                         }
                     }
-                    if (actionLogPanel != null && bubbleScreenSlot >= 1 && bubbleScreenSlot <= 3)
+                    if (actionLogPanel != null && bubbleScreenSlot >= 1 && bubbleScreenSlot < SeatCount)
                     {
-                        actionLogPanel.ShowBubble(bubbleScreenSlot, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message);
+                        actionLogPanel.ShowBubble(bubbleScreenSlot, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message, evt.ActorPlayerId);
                     }
                     RefreshDemoReasoningOverlay();
                     yield return new WaitForSeconds(0.28f / SpeedDivisor);
@@ -826,16 +847,17 @@ namespace ColdHer.Presentation
                 yield break;
             }
 
-            // 逐张发牌弧线动画（按实际最大开局手牌数动态发牌，官方 4 人局为每人 6 张共 24 张）
+            // 逐张发牌弧线动画（按实际人数与手牌张数动态发牌）
+            int seatCount = Engine.State.SeatCount;
             int maxHandCount = 0;
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < seatCount; p++)
             {
                 maxHandCount = Mathf.Max(maxHandCount, Engine.State.Players[p].Hand.Count);
             }
             float dealDur = Config.CardDealDuration / SpeedDivisor;
             for (int round = 0; round < maxHandCount; round++)
             {
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                for (int p = 0; p < seatCount; p++)
                 {
                     var hand = Engine.State.Players[p].Hand;
                     if (round >= hand.Count) continue;
@@ -872,16 +894,17 @@ namespace ColdHer.Presentation
                 return pos;
             }
 
+            int n = Engine.State.SeatCount;
             if (evt.ActionType == PlayActionType.Doubt)
             {
-                int targetSeat = evt.TargetPlayerId >= 0 && evt.TargetPlayerId < GameState.PlayerCount ? evt.TargetPlayerId : HumanSeat;
+                int targetSeat = evt.TargetPlayerId >= 0 && evt.TargetPlayerId < n ? evt.TargetPlayerId : HumanSeat;
                 var list = Engine.State.Players[targetSeat].DoubtCards;
                 int idx = Mathf.Max(0, list.FindIndex(c => c.InstanceId == evt.CardInstanceId));
                 slotLayout.GetCardTransform(CardZone.Doubt, targetSeat, idx, Mathf.Max(1, list.Count), false, out var pos, out _);
                 return pos;
             }
 
-            int actorSeat = evt.ActorPlayerId >= 0 && evt.ActorPlayerId < GameState.PlayerCount ? evt.ActorPlayerId : HumanSeat;
+            int actorSeat = evt.ActorPlayerId >= 0 && evt.ActorPlayerId < n ? evt.ActorPlayerId : HumanSeat;
             var faceList = Engine.State.Players[actorSeat].FaceUpCards;
             int faceIdx = Mathf.Max(0, faceList.FindIndex(c => c.InstanceId == evt.CardInstanceId));
             slotLayout.GetCardTransform(CardZone.FaceUp, actorSeat, faceIdx, Mathf.Max(1, faceList.Count), true, out var facePos, out _);
@@ -893,7 +916,7 @@ namespace ColdHer.Presentation
             float dur = Config.CardMoveDuration / SpeedDivisor;
             bool anyMoved = false;
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 var seat = Engine.State.Players[p];
                 anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, p, faceUpOverride: p == HumanSeat, dur);
@@ -936,7 +959,7 @@ namespace ColdHer.Presentation
 
         private void SnapAllCardsToStatePositions()
         {
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 var seat = Engine.State.Players[p];
                 SnapCardList(seat.Hand, CardZone.Hand, p, p == HumanSeat);
@@ -993,7 +1016,7 @@ namespace ColdHer.Presentation
             }
 
             // 2. 翻开全部怀疑区
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 var doubts = Engine.State.Players[p].DoubtCards;
                 for (int i = 0; i < doubts.Count; i++)
@@ -1013,8 +1036,8 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 3. 按顺时针（左→对面→右）翻开 3 位 AI 最终底牌
-            for (int offset = 1; offset < GameState.PlayerCount; offset++)
+            // 3. 按顺时针翻开其余所有 AI 最终底牌
+            for (int offset = 1; offset < Engine.State.SeatCount; offset++)
             {
                 int logicalSeat = ToLogicalSeat(offset);
                 var hand = Engine.State.Players[logicalSeat].Hand;
@@ -1137,8 +1160,8 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            var lines = new List<string>(3);
-            for (int dSeat = 1; dSeat < GameState.PlayerCount; dSeat++)
+            var lines = new List<string>(SeatCount - 1);
+            for (int dSeat = 1; dSeat < SeatCount; dSeat++)
             {
                 int logicalSeat = ToLogicalSeat(dSeat);
                 if (_aiAgentsBySeat[logicalSeat] != null)
@@ -1151,8 +1174,8 @@ namespace ColdHer.Presentation
 
         private List<CardInstance> CollectAllCardsFromState()
         {
-            var list = new List<CardInstance>(16);
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            var list = new List<CardInstance>(25);
+            for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 list.AddRange(Engine.State.Players[p].Hand);
                 list.AddRange(Engine.State.Players[p].FaceUpCards);

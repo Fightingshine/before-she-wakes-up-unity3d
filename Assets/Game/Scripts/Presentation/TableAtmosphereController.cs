@@ -1,3 +1,4 @@
+using ColdHer.Core;
 using ColdHer.Data;
 using UnityEngine;
 
@@ -18,7 +19,9 @@ namespace ColdHer.Presentation
         [SerializeField] private Animator cameraAnimator;
         [SerializeField] private Transform peekCameraTransform;
 
-        [Header("视角参数（Inspector 可调，基于南席本地基准自动旋转至四席）")]
+        [Header("视角参数（Inspector 可调，基于南席本地基准自动旋转至 N 席）")]
+        [SerializeField] private int seatCount = GameState.DefaultPlayerCount;
+        [SerializeField] private float cameraFov = 54f;
         [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.90f, -2.14f);
         [SerializeField] private Vector3 normalCamEuler = new Vector3(17.5f, 0f, 0f);
         [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.54f, -1.32f);
@@ -52,6 +55,27 @@ namespace ColdHer.Presentation
         public bool IsPeekingRoom => _peekBlend > 0.05f;
         public bool IsEndgameFocus => _isEndgameFocus;
         public int ActiveViewSeat => _activeViewSeat;
+        public int SeatCount => MatchRulePreset.IsSupported(seatCount) ? seatCount : GameState.DefaultPlayerCount;
+
+        public void ConfigureCameraGeometry(
+            int seats,
+            Vector3 normalPos,
+            Vector3 normalEuler,
+            Vector3 endgamePos,
+            Vector3 endgameEuler,
+            Vector3 peekPos,
+            float peekPitchDeg,
+            float fov)
+        {
+            seatCount = MatchRulePreset.ClampPlayerCount(seats);
+            normalCamPos = normalPos;
+            normalCamEuler = normalEuler;
+            endgameCamPos = endgamePos;
+            endgameCamEuler = endgameEuler;
+            peekWorldPos = peekPos;
+            peekPitch = peekPitchDeg;
+            cameraFov = fov;
+        }
 
         public void BindReferences(Light deskLamp, Light oilLamp, Transform camTf, Animator camAnim = null)
         {
@@ -95,8 +119,14 @@ namespace ColdHer.Presentation
                 _hasBranchBaseRot = true;
             }
 
-            // 兼容旧场景序列化默认参数，自动升级至四面方桌环绕机位
-            if (Mathf.Abs(normalCamPos.z - (-2.02f)) < 0.04f)
+            if (!MatchRulePreset.IsSupported(seatCount))
+            {
+                seatCount = MatchRulePreset.ResolvePlayerCountFromSceneName(
+                    UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            }
+
+            // 兼容旧 4 人场景序列化默认参数，自动升级至四面方桌环绕机位
+            if (SeatCount == GameState.DefaultPlayerCount && Mathf.Abs(normalCamPos.z - (-2.02f)) < 0.04f)
             {
                 normalCamPos = new Vector3(0f, 0.90f, -2.14f);
                 normalCamEuler = new Vector3(17.5f, 0f, 0f);
@@ -105,7 +135,13 @@ namespace ColdHer.Presentation
                 peekWorldPos = new Vector3(0f, 1.88f, -1.62f);
             }
 
-            // 交由本控制器统一驱动四席 360° 环绕轨道 + 终局焦距平滑过渡
+            if (peekCameraTransform != null && cameraFov >= 35f)
+            {
+                var cam = peekCameraTransform.GetComponent<Camera>();
+                if (cam != null) cam.fieldOfView = cameraFov;
+            }
+
+            // 交由本控制器统一驱动 N 席 360° 环绕轨道 + 终局焦距平滑过渡
             if (cameraTransform != null && cameraAnimator != null)
             {
                 cameraAnimator.enabled = false;
@@ -115,8 +151,9 @@ namespace ColdHer.Presentation
 
         public void SetViewSeat(int seatIndex, bool instant = false)
         {
-            _activeViewSeat = ((seatIndex % 4) + 4) % 4;
-            _targetSeatYaw = _activeViewSeat * 90f;
+            int n = SeatCount;
+            _activeViewSeat = ((seatIndex % n) + n) % n;
+            _targetSeatYaw = _activeViewSeat * (360f / n);
             if (instant)
             {
                 _currentSeatYaw = _targetSeatYaw;

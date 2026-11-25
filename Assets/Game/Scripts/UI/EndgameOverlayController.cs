@@ -196,7 +196,16 @@ namespace ColdHer.UI
             _metricsText.text = $"中央调和值  <b><color=#F2D396>{result.PreservationSum} / {result.PreservationThreshold}</color></b>（{presStatus}）    ·    监禁结果  <b><color=#F2D396>{prisonStr}</color></b>";
 
             UIStyleHelper.ClearChildren(_identitiesRow);
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            int seatCount = state != null ? state.SeatCount : (result.FinalIdentities != null ? result.FinalIdentities.Length : GameState.DefaultPlayerCount);
+            float cardW = seatCount <= 3 ? 264f : (seatCount == 4 ? 236f : (seatCount == 5 ? 192f : 160f));
+            float cardH = seatCount <= 4 ? 276f : (seatCount == 5 ? 272f : 268f);
+            float spacing = seatCount <= 3 ? 26f : (seatCount == 4 ? 18f : (seatCount == 5 ? 12f : 10f));
+            float captionFont = seatCount <= 3 ? 15.5f : (seatCount == 4 ? 15f : (seatCount == 5 ? 13.5f : 12.5f));
+            float subFont = seatCount <= 4 ? 13f : (seatCount == 5 ? 12f : 11f);
+            var hlg = _identitiesRow.GetComponent<HorizontalLayoutGroup>();
+            if (hlg != null) hlg.spacing = spacing;
+
+            for (int p = 0; p < seatCount; p++)
             {
                 var cardType = result.FinalIdentities[p];
                 var spec = CardSpec.Get(cardType);
@@ -207,7 +216,7 @@ namespace ColdHer.UI
                     ? new Color(0.42f, 0.34f, 0.21f, 0.98f)
                     : (isImprisoned ? new Color(0.36f, 0.17f, 0.18f, 0.96f) : new Color(0.22f, 0.20f, 0.22f, 0.95f));
                 var box = UIStyleHelper.CreateSuspectPlate($"Identity_{p}", _identitiesRow, tint);
-                box.rectTransform.sizeDelta = new Vector2(236f, 276f);
+                box.rectTransform.sizeDelta = new Vector2(cardW, cardH);
                 box.raycastTarget = false;
 
                 var artRt = UIStyleHelper.CreateRect("Art", box.transform);
@@ -227,14 +236,15 @@ namespace ColdHer.UI
                     winSeal.rectTransform.anchorMax = new Vector2(1f, 1f);
                     winSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                     winSeal.rectTransform.anchoredPosition = new Vector2(-18f, -18f);
-                    winSeal.rectTransform.sizeDelta = new Vector2(44f, 44f);
+                    winSeal.rectTransform.sizeDelta = new Vector2(seatCount >= 6 ? 36f : 44f, seatCount >= 6 ? 36f : 44f);
                 }
 
+                string seatName = state != null && p < state.Players.Length ? state.Players[p].SeatName : $"座位 {p + 1}";
                 string badges = (isWin ? "<color=#F7D57E>[胜]</color> " : "") + (isImprisoned ? "<color=#F0867E>[监禁]</color>" : "");
-                string caption = $"<b><color=#FAF0DC>{p + 1}号 · {state.Players[p].SeatName}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size=13><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size=13><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
-                var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
-                txt.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
-                txt.rectTransform.anchorMax = new Vector2(0.96f, 0.29f);
+                string caption = $"<b><color=#FAF0DC>{p + 1}号 · {seatName}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size={subFont}><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size={subFont}><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
+                var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, captionFont, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+                txt.rectTransform.anchorMin = new Vector2(0.03f, 0.03f);
+                txt.rectTransform.anchorMax = new Vector2(0.97f, 0.29f);
                 txt.rectTransform.offsetMin = Vector2.zero;
                 txt.rectTransform.offsetMax = Vector2.zero;
             }

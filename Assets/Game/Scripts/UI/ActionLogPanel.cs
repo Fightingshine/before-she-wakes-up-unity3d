@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
+using ColdHer.Core;
 using ColdHer.Presentation;
 using TMPro;
 using UnityEngine;
@@ -34,17 +35,20 @@ namespace ColdHer.UI
         private bool _isExpanded;
         private readonly List<string> _logs = new List<string>();
 
-        // 3 名 AI 同学的日式漫画风格对话框（粗墨圆角气泡 + 无缝指向尾巴 + 顶部角色铭签）
-        private GameObject[] _bubbleRoots = new GameObject[3];
-        private RectTransform[] _bubbleRects = new RectTransform[3];
-        private RectTransform[] _bubbleNameTagRects = new RectTransform[3];
-        private UIMotionJuice[] _bubbleJuices = new UIMotionJuice[3];
-        private TMP_Text[] _bubbleNameTexts = new TMP_Text[3];
-        private TMP_Text[] _bubbleTexts = new TMP_Text[3];
-        private Coroutine[] _bubbleRoutines = new Coroutine[3];
+        // 至多 5 名 AI 同学的日式漫画风格对话框（粗墨圆角气泡 + 无缝指向尾巴 + 顶部角色铭签）
+        private const int MaxBubbleSlots = GameState.MaxPlayerCount - 1;
+        private GameObject[] _bubbleRoots = new GameObject[MaxBubbleSlots];
+        private RectTransform[] _bubbleRects = new RectTransform[MaxBubbleSlots];
+        private RectTransform[] _bubbleTailRects = new RectTransform[MaxBubbleSlots];
+        private RectTransform[] _bubbleNameTagRects = new RectTransform[MaxBubbleSlots];
+        private UIMotionJuice[] _bubbleJuices = new UIMotionJuice[MaxBubbleSlots];
+        private TMP_Text[] _bubbleNameTexts = new TMP_Text[MaxBubbleSlots];
+        private TMP_Text[] _bubbleTexts = new TMP_Text[MaxBubbleSlots];
+        private Coroutine[] _bubbleRoutines = new Coroutine[MaxBubbleSlots];
 
         // F2 答辩演示 AI 推理意图面板
         private GameObject _demoReasoningRoot;
+        private RectTransform _demoReasoningRect;
         private TMP_Text _demoReasoningText;
 
         private void Awake()
@@ -198,66 +202,40 @@ namespace ColdHer.UI
             _isExpanded = false;
             _expandedJournalRoot.SetActive(false);
 
-            // 2. 三名 AI 同学的「日式悬疑漫画风格对话框」（完全避开人物面部，带指向说话者的无缝漫绘尖尾与角色铭签）
-            Vector2[] bubbleAnchors =
+            // 2. 至多 5 名 AI 同学的「日式悬疑漫画风格对话框」（按 3D 人物头部投影动态避让面部，兼容 3~6 人局）
+            Vector2[] fallbackAnchors =
             {
-                new Vector2(0.242f, 0.728f), // 座位 1：林浅右上方，尖尾朝左下指向林浅
-                new Vector2(0.652f, 0.752f), // 座位 2：苏砚右上方月光窗前，尖尾朝左下指向苏砚
-                new Vector2(0.758f, 0.728f)  // 座位 3：夏弥左上方，尖尾朝右下指向夏弥
+                new Vector2(0.242f, 0.728f),
+                new Vector2(0.652f, 0.752f),
+                new Vector2(0.758f, 0.728f),
+                new Vector2(0.360f, 0.752f),
+                new Vector2(0.640f, 0.728f)
             };
-            bool[] tailPointsRight = { false, false, true };
-            float[] bubbleTilts = { -1.5f, 1.0f, 1.5f };
+            bool[] fallbackRight = { false, false, true, false, true };
+            float[] bubbleTilts = { -1.5f, 1.0f, 1.5f, -1.0f, 1.2f };
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < MaxBubbleSlots; i++)
             {
                 var body = UIStyleHelper.CreateComicBubbleBody($"AIBubble_{i + 1}", transform, 0.99f);
                 body.raycastTarget = false;
                 var rt = body.rectTransform;
-                rt.anchorMin = bubbleAnchors[i];
-                rt.anchorMax = bubbleAnchors[i];
+                rt.anchorMin = fallbackAnchors[i];
+                rt.anchorMax = fallbackAnchors[i];
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(292f, 92f);
 
                 // 无缝漫画尖尾：上沿嵌入气泡底边 23px 覆盖底框墨线，保证 1:1 等粗墨线自然延展指向说话者
                 var tailImg = UIStyleHelper.CreateIcon("ComicTail", rt, "ui_comic_bubble_tail", preserveAspect: false);
                 var trt = tailImg.rectTransform;
-                if (tailPointsRight[i])
-                {
-                    trt.anchorMin = new Vector2(1f, 0f);
-                    trt.anchorMax = new Vector2(1f, 0f);
-                    trt.pivot = new Vector2(0.5f, 1f);
-                    trt.anchoredPosition = new Vector2(-78f, 23f);
-                    trt.localScale = new Vector3(-1f, 1f, 1f);
-                }
-                else
-                {
-                    trt.anchorMin = new Vector2(0f, 0f);
-                    trt.anchorMax = new Vector2(0f, 0f);
-                    trt.pivot = new Vector2(0.5f, 1f);
-                    trt.anchoredPosition = new Vector2(74f, 23f);
-                    trt.localScale = Vector3.one;
-                }
                 trt.sizeDelta = new Vector2(64f, 64f);
 
                 // 顶部漫画风角色铭牌（贴于气泡上缘，左右镜像对称）
                 var nameTag = UIStyleHelper.CreateComicNameTag("SpeakerTag", rt, 0.99f);
                 nameTag.raycastTarget = false;
                 var nrt = nameTag.rectTransform;
-                if (tailPointsRight[i])
-                {
-                    nrt.anchorMin = new Vector2(1f, 1f);
-                    nrt.anchorMax = new Vector2(1f, 1f);
-                    nrt.pivot = new Vector2(1f, 0.5f);
-                    nrt.anchoredPosition = new Vector2(-28f, 2f);
-                }
-                else
-                {
-                    nrt.anchorMin = new Vector2(0f, 1f);
-                    nrt.anchorMax = new Vector2(0f, 1f);
-                    nrt.pivot = new Vector2(0f, 0.5f);
-                    nrt.anchoredPosition = new Vector2(24f, 2f);
-                }
                 nrt.sizeDelta = new Vector2(116f, 32f);
+
+                ApplyBubbleTailSide(trt, nrt, fallbackRight[i]);
 
                 var nameTxt = UIStyleHelper.CreateText("SpeakerName", nrt, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: true);
                 nameTxt.enableWordWrapping = false;
@@ -278,6 +256,7 @@ namespace ColdHer.UI
 
                 _bubbleRoots[i] = body.gameObject;
                 _bubbleRects[i] = rt;
+                _bubbleTailRects[i] = trt;
                 _bubbleNameTagRects[i] = nrt;
                 _bubbleNameTexts[i] = nameTxt;
                 _bubbleTexts[i] = txt;
@@ -288,6 +267,7 @@ namespace ColdHer.UI
             var demoPanel = UIStyleHelper.CreateSmokedPanel("DemoReasoningPanel", transform, 0.95f);
             demoPanel.raycastTarget = false;
             var drt = demoPanel.rectTransform;
+            _demoReasoningRect = drt;
             drt.anchorMin = new Vector2(0f, 1f);
             drt.anchorMax = new Vector2(0f, 1f);
             drt.pivot = new Vector2(0f, 1f);
@@ -458,7 +438,47 @@ namespace ColdHer.UI
             }
         }
 
-        public void ShowBubble(int seatId, string seatName, string message)
+        private static void ApplyBubbleTailSide(RectTransform tailRt, RectTransform nameTagRt, bool tailRight)
+        {
+            if (tailRt != null)
+            {
+                if (tailRight)
+                {
+                    tailRt.anchorMin = new Vector2(1f, 0f);
+                    tailRt.anchorMax = new Vector2(1f, 0f);
+                    tailRt.pivot = new Vector2(0.5f, 1f);
+                    tailRt.anchoredPosition = new Vector2(-78f, 23f);
+                    tailRt.localScale = new Vector3(-1f, 1f, 1f);
+                }
+                else
+                {
+                    tailRt.anchorMin = new Vector2(0f, 0f);
+                    tailRt.anchorMax = new Vector2(0f, 0f);
+                    tailRt.pivot = new Vector2(0.5f, 1f);
+                    tailRt.anchoredPosition = new Vector2(74f, 23f);
+                    tailRt.localScale = Vector3.one;
+                }
+            }
+            if (nameTagRt != null)
+            {
+                if (tailRight)
+                {
+                    nameTagRt.anchorMin = new Vector2(1f, 1f);
+                    nameTagRt.anchorMax = new Vector2(1f, 1f);
+                    nameTagRt.pivot = new Vector2(1f, 0.5f);
+                    nameTagRt.anchoredPosition = new Vector2(-28f, 2f);
+                }
+                else
+                {
+                    nameTagRt.anchorMin = new Vector2(0f, 1f);
+                    nameTagRt.anchorMax = new Vector2(0f, 1f);
+                    nameTagRt.pivot = new Vector2(0f, 0.5f);
+                    nameTagRt.anchoredPosition = new Vector2(24f, 2f);
+                }
+            }
+        }
+
+        public void ShowBubble(int seatId, string seatName, string message, int worldSeatId = -1)
         {
             int idx = seatId - 1;
             if (idx < 0 || idx >= _bubbleRoots.Length) return;
@@ -486,10 +506,42 @@ namespace ColdHer.UI
             if (_bubbleRects[idx] != null)
             {
                 _bubbleRects[idx].sizeDelta = new Vector2(targetW, targetH);
+                PositionBubbleNearStudentHead(idx, worldSeatId, targetW, targetH);
             }
 
             _bubbleJuices[idx]?.PlayPopIn(0.76f);
             _bubbleRoutines[idx] = StartCoroutine(HideBubbleAfterDelay(idx));
+        }
+
+        private void PositionBubbleNearStudentHead(int idx, int worldSeatId, float bubbleW, float bubbleH)
+        {
+            if (worldSeatId < 0 || _bubbleRects[idx] == null) return;
+            Camera cam = Camera.main;
+            var parentRect = transform as RectTransform;
+            if (cam == null || parentRect == null) return;
+            if (!SeatedStudentController.TryGetStudentHeadWorldPosition(worldSeatId, out Vector3 headWorld)) return;
+
+            Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
+            if (screenPos.z <= 0.05f) return;
+
+            var canvas = GetComponentInParent<Canvas>();
+            Camera uiCam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) ? canvas.worldCamera : null;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt)) return;
+
+            bool placeToLeft = localPt.x > 80f;
+            ApplyBubbleTailSide(_bubbleTailRects[idx], _bubbleNameTagRects[idx], tailRight: placeToLeft);
+
+            float offsetX = placeToLeft ? -(bubbleW * 0.42f + 44f) : (bubbleW * 0.42f + 44f);
+            float offsetY = 104f;
+            Vector2 halfCanvas = parentRect.rect.size * 0.5f;
+            Vector2 targetPos = localPt + new Vector2(offsetX, offsetY);
+            targetPos.x = Mathf.Clamp(targetPos.x, -halfCanvas.x + bubbleW * 0.5f + 22f, halfCanvas.x - bubbleW * 0.5f - 22f);
+            targetPos.y = Mathf.Clamp(targetPos.y, -halfCanvas.y + bubbleH * 0.5f + 48f, halfCanvas.y - bubbleH * 0.5f - 122f);
+
+            var rt = _bubbleRects[idx];
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = targetPos;
         }
 
         private IEnumerator HideBubbleAfterDelay(int idx)
@@ -504,6 +556,11 @@ namespace ColdHer.UI
             if (_demoReasoningRoot == null) return;
             _demoReasoningRoot.SetActive(true);
             _demoReasoningText.text = text;
+            if (_demoReasoningRect != null)
+            {
+                int lines = string.IsNullOrEmpty(text) ? 1 : text.Split('\n').Length;
+                _demoReasoningRect.sizeDelta = new Vector2(510f, Mathf.Clamp(62f + lines * 24f, 122f, 210f));
+            }
         }
 
         public void HideDemoReasoning()

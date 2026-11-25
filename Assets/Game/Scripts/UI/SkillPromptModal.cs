@@ -132,22 +132,24 @@ namespace ColdHer.UI
         public void ShowSelectTarget(GameState state, string prompt, List<int> candidates, Action<int> onChosen)
         {
             int count = candidates != null ? candidates.Count : 0;
-            float modalW = Mathf.Clamp(count * 226f + 120f, 560f, 840f);
+            float btnW = count <= 3 ? 204f : (count == 4 ? 184f : 162f);
+            float spacing = count <= 3 ? 18f : 12f;
+            float modalW = Mathf.Clamp(count * (btnW + spacing) + 120f, 560f, 1140f);
             Prepare("ui_arttitle_secret_inspect", "指定调查对象", prompt, modalW, 344f, showFooter: false, hintText: null);
-            ConfigureHorizontalLayout(spacing: 18f);
+            ConfigureHorizontalLayout(spacing: spacing);
 
             for (int i = 0; i < count; i++)
             {
                 int pid = candidates[i];
                 var seat = state.Players[pid];
                 string label = $"<b>{seat.SeatName}</b>\n<size=14><color=#CFC1A9>手牌 {seat.Hand.Count} 张 · 怀疑 {seat.DoubtCards.Count} 张</color></size>";
-                var btn = UIStyleHelper.CreateButton($"Target_{pid}", _contentContainer, label, 21f, new Color(0.28f, 0.22f, 0.18f, 0.98f), () =>
+                var btn = UIStyleHelper.CreateButton($"Target_{pid}", _contentContainer, label, count >= 5 ? 18.5f : 21f, new Color(0.28f, 0.22f, 0.18f, 0.98f), () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
                     Hide();
                     onChosen?.Invoke(pid);
                 });
-                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(204f, 128f);
+                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(btnW, 128f);
             }
         }
 
@@ -349,7 +351,7 @@ namespace ColdHer.UI
 
         /// <summary>
         /// 【优等生】秘密查凶专属可视化结果台：
-        /// 用 3 位同学的实体状态铭板（猩红「秘密回应」/ 沉夜「闭目沉默」）填满视觉焦点，彻底消除无牌大空白！
+        /// 用在座其余所有同学（2~5 名）的实体状态铭板（猩红「秘密回应」/ 沉夜「闭目沉默」）填满视觉焦点。
         /// </summary>
         private void BuildTopStudentRevealModal(PrivateRevealInfo info, Action onAcknowledged)
         {
@@ -357,25 +359,35 @@ namespace ColdHer.UI
             bool anyResponder = responders.Count > 0;
             string subtitle = anyResponder
                 ? "【优等生】查凶落幕 · 以下同学在暗中作出了回应（留意【外星人】混入伪装）"
-                : "【优等生】查凶落幕 · 在座三位同学均闭目沉默，无人作出回应";
+                : "【优等生】查凶落幕 · 在座各位同学均闭目沉默，无人作出回应";
             string hint = anyResponder
                 ? "线索已记入你的私人记忆：可优先聚焦回应者的出牌与怀疑动向。"
                 : "推论：【犯人】不在其他同学手中——可能在你的手牌里，或已被投入调和 / 怀疑区。";
 
-            Prepare("ui_arttitle_secret_check", info.Title, subtitle, 796f, 434f, showFooter: true, hintText: hint);
-            ConfigureHorizontalLayout(spacing: 18f);
+            var director = FindObjectOfType<TabletopDirector>();
+            var activeState = director != null && director.Engine != null ? director.Engine.State : null;
+            int seatCount = activeState != null ? activeState.SeatCount : GameState.DefaultPlayerCount;
+            int otherCount = Mathf.Max(2, seatCount - 1);
+            float plateW = otherCount <= 3 ? 216f : (otherCount == 4 ? 190f : 166f);
+            float spacing = otherCount <= 3 ? 18f : 12f;
+            float modalW = Mathf.Clamp(otherCount * (plateW + spacing) + 120f, 640f, 1080f);
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            Prepare("ui_arttitle_secret_check", info.Title, subtitle, modalW, 434f, showFooter: true, hintText: hint);
+            ConfigureHorizontalLayout(spacing: spacing);
+
+            for (int p = 0; p < seatCount; p++)
             {
                 if (p == info.ViewerPlayerId) continue;
                 bool responded = responders.Contains(p);
-                string seatName = p >= 0 && p < DefaultSeatNames.Length ? DefaultSeatNames[p] : $"座位 {p}";
+                string seatName = activeState != null && p < activeState.Players.Length
+                    ? activeState.Players[p].SeatName
+                    : (p >= 0 && p < DefaultSeatNames.Length ? DefaultSeatNames[p] : $"座位 {p + 1}");
 
                 Color plateTint = responded
                     ? new Color(0.56f, 0.16f, 0.17f, 0.98f)
                     : new Color(0.22f, 0.21f, 0.25f, 0.96f);
                 var plate = UIStyleHelper.CreateSuspectPlate($"Suspect_{p}", _contentContainer, plateTint);
-                plate.rectTransform.sizeDelta = new Vector2(216f, 152f);
+                plate.rectTransform.sizeDelta = new Vector2(plateW, 152f);
                 plate.raycastTarget = false;
 
                 var pJuice = plate.gameObject.AddComponent<UIMotionJuice>();

@@ -9,7 +9,11 @@ namespace ColdHer.Presentation
     /// </summary>
     public class TableSlotLayout : MonoBehaviour
     {
-        [Header("桌面基准参数（Inspector 可微调，按当前主视角四向对称旋转）")]
+        [Header("桌面基准参数（Inspector 可微调，按当前主视角 N 向对称旋转）")]
+        [SerializeField] private int seatCount = GameState.DefaultPlayerCount;
+        [SerializeField] private float zoneRadiusZ = 0.68f;
+        [SerializeField] private float zoneHalfSpreadX = 0.32f;
+        [SerializeField] private float openHandRadiusZ = 0.94f;
         [SerializeField] private float tableSurfaceY = 0.014f;
         [SerializeField] private float humanHandY = 0.285f;
         [SerializeField] private float humanHandZ = -1.24f;
@@ -22,9 +26,11 @@ namespace ColdHer.Presentation
         [SerializeField] private float opponentHandCardScale = 0.56f;
         [SerializeField] private float tabletopCardScale = 0.78f;
 
-        [Header("四席怀疑区 3D 标靶（南=0 / 西=1 / 北=2 / 东=3）")]
+        [Header("N 席怀疑区 3D 标靶（按 360°/N 顺时针排列）")]
         [SerializeField] private DoubtZoneTarget[] opponentDoubtTargets = new DoubtZoneTarget[4];
 
+        public int SeatCount => MatchRulePreset.IsSupported(seatCount) ? seatCount : GameState.DefaultPlayerCount;
+        public float SeatAngleStep => 360f / SeatCount;
         public int ActiveViewSeat { get; private set; }
 
         private GameObject _faceUpPreviewPad;
@@ -33,16 +39,43 @@ namespace ColdHer.Presentation
         private Material _preservationPreviewMat;
         private Transform _preservationMatTransform;
 
-        private static readonly Vector3 LocalDoubtZonePos = new Vector3(-0.32f, 0.010f, -0.68f);
-        private static readonly Vector3 LocalFaceUpPreviewPos = new Vector3(0.32f, 0.068f, -0.68f);
+        private Vector3 LocalDoubtZonePos => new Vector3(-zoneHalfSpreadX, 0.010f, -zoneRadiusZ);
+        private Vector3 LocalFaceUpPreviewPos => new Vector3(zoneHalfSpreadX, 0.068f, -zoneRadiusZ);
         private static readonly Vector3 DoubtZoneScale = new Vector3(0.32f, 0.012f, 0.28f);
+
+        public void ConfigureTableGeometry(
+            int seats,
+            float zoneZ,
+            float zoneHalfX,
+            float openHandZ,
+            float fgHandZ,
+            float fgHandY)
+        {
+            seatCount = MatchRulePreset.ClampPlayerCount(seats);
+            zoneRadiusZ = zoneZ;
+            zoneHalfSpreadX = zoneHalfX;
+            openHandRadiusZ = openHandZ;
+            humanHandZ = fgHandZ;
+            humanHandY = fgHandY;
+            opponentDoubtTargets = new DoubtZoneTarget[seatCount];
+        }
 
         private void Awake()
         {
-            // 自动升级旧场景序列化残留参数：收紧贴桌叠牌厚度、匹配四向方桌与近景手牌
+            if (!MatchRulePreset.IsSupported(seatCount))
+            {
+                seatCount = MatchRulePreset.ResolvePlayerCountFromSceneName(
+                    UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            }
+            if (zoneRadiusZ <= 0.1f) zoneRadiusZ = 0.68f;
+            if (zoneHalfSpreadX <= 0.05f) zoneHalfSpreadX = 0.32f;
+            if (openHandRadiusZ <= 0.1f) openHandRadiusZ = 0.94f;
+
+            // 自动升级旧 4 人场景序列化残留参数：收紧贴桌叠牌厚度、匹配四向方桌与近景手牌
             if (tableSurfaceY < 0.014f) tableSurfaceY = 0.014f;
             if (cardStackThickness > 0.008f || cardStackThickness < 0.003f) cardStackThickness = 0.0056f;
-            if (playerHandCardScale < 0.85f || humanHandY < 0.275f || Mathf.Abs(humanHandZ - (-1.14f)) < 0.04f)
+            if (seatCount == GameState.DefaultPlayerCount
+                && (playerHandCardScale < 0.85f || humanHandY < 0.275f || Mathf.Abs(humanHandZ - (-1.14f)) < 0.04f))
             {
                 playerHandCardScale = 0.90f;
                 humanHandY = 0.285f;
@@ -61,7 +94,8 @@ namespace ColdHer.Presentation
 
         public void SetActiveViewSeat(int seatIndex)
         {
-            ActiveViewSeat = ((seatIndex % GameState.PlayerCount) + GameState.PlayerCount) % GameState.PlayerCount;
+            int n = SeatCount;
+            ActiveViewSeat = ((seatIndex % n) + n) % n;
             Quaternion viewRot = SeatRotation(ActiveViewSeat);
 
             if (_faceUpPreviewPad != null)
@@ -79,14 +113,15 @@ namespace ColdHer.Presentation
             }
             if (_preservationMatTransform != null)
             {
-                _preservationMatTransform.rotation = Quaternion.Euler(90f, ActiveViewSeat * 90f, 0f);
+                _preservationMatTransform.rotation = Quaternion.Euler(90f, ActiveViewSeat * SeatAngleStep, 0f);
             }
         }
 
-        private static Quaternion SeatRotation(int seatId)
+        private Quaternion SeatRotation(int seatId)
         {
-            int s = ((seatId % GameState.PlayerCount) + GameState.PlayerCount) % GameState.PlayerCount;
-            return Quaternion.Euler(0f, s * 90f, 0f);
+            int n = SeatCount;
+            int s = ((seatId % n) + n) % n;
+            return Quaternion.Euler(0f, s * (360f / n), 0f);
         }
 
         /// <summary>
@@ -104,13 +139,14 @@ namespace ColdHer.Presentation
 
         private void EnsureAndSyncDoubtHitboxes()
         {
-            var existingBySeat = new DoubtZoneTarget[GameState.PlayerCount];
+            int n = SeatCount;
+            var existingBySeat = new DoubtZoneTarget[n];
             if (opponentDoubtTargets != null)
             {
                 for (int i = 0; i < opponentDoubtTargets.Length; i++)
                 {
                     var t = opponentDoubtTargets[i];
-                    if (t != null && t.TargetPlayerId >= 0 && t.TargetPlayerId < GameState.PlayerCount)
+                    if (t != null && t.TargetPlayerId >= 0 && t.TargetPlayerId < n)
                         existingBySeat[t.TargetPlayerId] = t;
                 }
             }
@@ -119,7 +155,7 @@ namespace ColdHer.Presentation
             int zoneLayer = LayerMask.NameToLayer("InteractiveZone");
             if (zoneLayer < 0) zoneLayer = 9;
 
-            for (int seatId = 0; seatId < GameState.PlayerCount; seatId++)
+            for (int seatId = 0; seatId < n; seatId++)
             {
                 if (opponentDoubtTargets[seatId] == null)
                 {
@@ -171,12 +207,13 @@ namespace ColdHer.Presentation
 
         private void EnsureAndSyncDoubtHitboxesIfMissing()
         {
-            if (opponentDoubtTargets == null || opponentDoubtTargets.Length < GameState.PlayerCount)
+            int n = SeatCount;
+            if (opponentDoubtTargets == null || opponentDoubtTargets.Length < n)
             {
                 EnsureAndSyncDoubtHitboxes();
                 return;
             }
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < n; i++)
             {
                 if (opponentDoubtTargets[i] == null)
                 {
@@ -305,22 +342,22 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            // 终局翻开其他三席底牌时，顺势摊平放回各自桌沿且正面朝向当前镜头便于阅读
+            // 终局翻开其他席位底牌时，顺势摊平放回各自桌沿且正面朝向当前镜头便于阅读
             if (faceUp)
             {
                 float yFlat = tableSurfaceY + 0.008f + idx * cardStackThickness;
-                pos = seatRot * new Vector3(centerOffset * 0.16f, yFlat, -0.92f);
+                pos = seatRot * new Vector3(centerOffset * 0.16f, yFlat, -(openHandRadiusZ - 0.02f));
                 rot = SeatRotation(ActiveViewSeat);
                 return;
             }
 
-            // 对局进行中：其他三席 3D 角色左手在胸前微侧竖立持牌扇
+            // 对局进行中：其他席位 3D 角色左手在胸前微侧竖立持牌扇
             Vector3 anchor;
             float facingYaw;
             if (!SeatedStudentController.TryGetHandFanAnchor(logicalSeat, out anchor, out facingYaw))
             {
-                anchor = seatRot * new Vector3(-0.16f, 0.20f, -1.20f);
-                facingYaw = logicalSeat * 90f;
+                anchor = seatRot * new Vector3(-0.16f, 0.20f, -(openHandRadiusZ + 0.26f));
+                facingYaw = logicalSeat * SeatAngleStep;
             }
 
             Quaternion seatFacing = Quaternion.Euler(0f, facingYaw, 0f);
@@ -339,7 +376,7 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 复盘上帝视角专用：将非主视角的 3 席手牌正面朝向当前镜头整齐排开在各自桌沿内侧。
+        /// 复盘上帝视角专用：将非主视角的其余席位手牌正面朝向当前镜头整齐排开在各自桌沿内侧。
         /// </summary>
         public void GetReplayOpenHandTransform(int logicalSeat, int idx, int count, out Vector3 pos, out Quaternion rot)
         {
@@ -349,28 +386,45 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            int rel = (logicalSeat - ActiveViewSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            int n = SeatCount;
+            int rel = ((logicalSeat - ActiveViewSeat) % n + n) % n;
             Quaternion viewRot = SeatRotation(ActiveViewSeat);
             float centerOffset = idx - (count - 1) * 0.5f;
             float y = tableSurfaceY + 0.016f + idx * cardStackThickness;
-            float step = count <= 1 ? 0f : Mathf.Min(0.114f, 0.56f / (count - 1));
 
             Vector3 localPos;
             Quaternion localRot;
-            if (rel == 1)
+            if (n == 4)
             {
-                localPos = new Vector3(-0.94f, y, centerOffset * step);
-                localRot = Quaternion.Euler(-20f, 26f, 0f);
-            }
-            else if (rel == 2)
-            {
-                localPos = new Vector3(centerOffset * step, y + 0.01f, 0.94f);
-                localRot = Quaternion.Euler(-22f, 0f, 0f);
+                float step = count <= 1 ? 0f : Mathf.Min(0.114f, 0.56f / (count - 1));
+                if (rel == 1)
+                {
+                    localPos = new Vector3(-openHandRadiusZ, y, centerOffset * step);
+                    localRot = Quaternion.Euler(-20f, 26f, 0f);
+                }
+                else if (rel == 2)
+                {
+                    localPos = new Vector3(centerOffset * step, y + 0.01f, openHandRadiusZ);
+                    localRot = Quaternion.Euler(-22f, 0f, 0f);
+                }
+                else
+                {
+                    localPos = new Vector3(openHandRadiusZ, y, -centerOffset * step);
+                    localRot = Quaternion.Euler(-20f, -26f, 0f);
+                }
             }
             else
             {
-                localPos = new Vector3(0.94f, y, -centerOffset * step);
-                localRot = Quaternion.Euler(-20f, -26f, 0f);
+                float relAngle = rel * SeatAngleStep;
+                float maxSpan = n >= 6 ? 0.44f : 0.50f;
+                float step = count <= 1 ? 0f : Mathf.Min(0.108f, maxSpan / (count - 1));
+                Quaternion relRot = Quaternion.Euler(0f, relAngle, 0f);
+                Vector3 baseLocal = relRot * new Vector3(0f, y, -openHandRadiusZ);
+                Vector3 edgeDir = relRot * Vector3.right;
+                if (edgeDir.x < -0.15f) edgeDir = -edgeDir;
+                localPos = baseLocal + edgeDir * (centerOffset * step);
+                float yawToCam = Mathf.Clamp(-baseLocal.x / Mathf.Max(0.4f, openHandRadiusZ) * 26f, -28f, 28f);
+                localRot = Quaternion.Euler(-21f, yawToCam, 0f);
             }
 
             pos = viewRot * localPos;
@@ -379,7 +433,7 @@ namespace ColdHer.Presentation
 
         public float GetReplayOpenHandScale(int logicalSeat)
         {
-            return logicalSeat == ActiveViewSeat ? playerHandCardScale : 0.72f;
+            return logicalSeat == ActiveViewSeat ? playerHandCardScale : (SeatCount >= 6 ? 0.66f : 0.72f);
         }
 
         private void GetFaceUpTransform(int logicalSeat, int idx, int count, out Vector3 pos, out Quaternion rot)
@@ -388,7 +442,7 @@ namespace ColdHer.Presentation
             float y = tableSurfaceY + 0.004f + idx * cardStackThickness;
             float step = count <= 1 ? 0f : Mathf.Min(0.095f, 0.28f / (count - 1));
             Quaternion seatRot = SeatRotation(logicalSeat);
-            pos = seatRot * new Vector3(0.32f + offset * step, y, -0.68f);
+            pos = seatRot * new Vector3(zoneHalfSpreadX + offset * step, y, -zoneRadiusZ);
             rot = seatRot;
         }
 
@@ -401,7 +455,7 @@ namespace ColdHer.Presentation
             float maxSpan = faceUp ? 0.28f : 0.20f;
             float step = count <= 1 ? 0f : Mathf.Min(maxStep, maxSpan / (count - 1));
             Quaternion seatRot = SeatRotation(logicalSeat);
-            pos = seatRot * new Vector3(-0.32f + offset * step, y, -0.68f);
+            pos = seatRot * new Vector3(-zoneHalfSpreadX + offset * step, y, -zoneRadiusZ);
             rot = seatRot * Quaternion.Euler(0f, 0f, zFlip);
         }
 
@@ -426,7 +480,7 @@ namespace ColdHer.Presentation
 
         public Vector3 GetSeatAnchorWorldPosition(int seatId)
         {
-            return SeatRotation(seatId) * new Vector3(0f, 0.30f, -0.88f);
+            return SeatRotation(seatId) * new Vector3(0f, 0.30f, -(openHandRadiusZ - 0.06f));
         }
     }
 }
