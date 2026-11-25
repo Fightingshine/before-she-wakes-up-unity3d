@@ -45,6 +45,8 @@ namespace ColdHer.Presentation
         private bool _bufferViews;
         private bool _probeHostLoss;
         private string _hostLossRound;
+        private bool _probeDiscoveryLoss, _discoveryRefreshed;
+        private float _discoverySeenAt = -1f;
 
         private bool Finished => _scoreMode ? _scoreFinished : _rounds >= 2;
         private bool IsReplacement => _replacementRun && _nickname == ReplacementPlayer;
@@ -79,6 +81,7 @@ namespace ColdHer.Presentation
             t._checkPermissions = Array.IndexOf(args, "--coldher-lan-smoke-permissions") >= 0;
             t._bufferViews = Array.IndexOf(args, "--coldher-lan-smoke-buffer-views") >= 0;
             t._probeHostLoss = Array.IndexOf(args, "--coldher-lan-smoke-host-loss") >= 0 && t._role == "guest";
+            t._probeDiscoveryLoss = Array.IndexOf(args, "--coldher-lan-smoke-discovery-loss") >= 0 && t._role == "guest";
             t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
                 : t._role == "host" ? "验收房主" : "验收客机";
             if (t.IsReplacement) t._rounds = 1;
@@ -122,6 +125,11 @@ namespace ColdHer.Presentation
             if (_checkPermissions)
             {
                 UpdatePermissions();
+                return;
+            }
+            if (_probeDiscoveryLoss)
+            {
+                VerifyDiscoveryLoss();
                 return;
             }
             if (_hostLossRound != null)
@@ -253,6 +261,53 @@ namespace ColdHer.Presentation
             if (_session.Rooms.Any(room => room.Announcement.RoomName == _tag)) return;
             Debug.Log($"LAN_SMOKE_HOST_LOSS_RETURN round={_hostLossRound}");
             Finish(true, "未收到结算，已返回房间列表并显示离线提示");
+        }
+
+        private void VerifyDiscoveryLoss()
+        {
+            var panel = FindObjectOfType<LanRoomPanel>();
+            if (panel == null) return;
+            var labels = panel.GetComponentsInChildren<TMP_Text>();
+            bool Listed() => labels.Any(label => label.name == "Label" && label.text.StartsWith(_tag + " · ", StringComparison.Ordinal));
+            bool discovered = _session.Rooms.Any(room => room.Announcement.RoomName == _tag);
+            if (_discoverySeenAt < 0f)
+            {
+                if (!discovered || !Listed()) return;
+                _discoverySeenAt = Time.realtimeSinceStartup;
+                Debug.Log("LAN_SMOKE_DISCOVERY_READY");
+                return; // 外部脚本收到标记后终止正在回应探测的房主。
+            }
+            float elapsed = Time.realtimeSinceStartup - _discoverySeenAt;
+            if (discovered || Listed())
+            {
+                if (elapsed > LanDiscovery.RoomLifetime.TotalSeconds + 3)
+                    Finish(false, "停止回应探测的房间未按期移除");
+                return;
+            }
+            if (elapsed < LanDiscovery.RoomLifetime.TotalSeconds - 1)
+            { Finish(false, "房间尚未达到过期时限就消失了"); return; }
+            if (_session.Rooms.Count != 0)
+            { Finish(false, "检测到其他房间，不能验证空列表"); return; }
+            if (!_discoveryRefreshed)
+            {
+                if (!ClickButton(panel, "刷新列表")) { Finish(false, "未找到可用的刷新列表按钮"); return; }
+                _discoveryRefreshed = true;
+                _nextAction = Time.realtimeSinceStartup + .65f;
+                return;
+            }
+            var hint = labels.SingleOrDefault(label => label.name == "Label"
+                && label.text.StartsWith("暂未找到房间", StringComparison.Ordinal));
+            if (hint == null || !hint.text.Contains("同一局域网")
+                || !hint.text.Contains("局域网权限") || !hint.text.Contains("网络隔离"))
+            { Finish(false, "空列表缺少局域网权限或网络隔离提示"); return; }
+            Canvas.ForceUpdateCanvases();
+            hint.ForceMeshUpdate();
+            var fields = panel.GetComponentsInChildren<TMP_InputField>();
+            if (hint.isTextOverflowing || fields.Length != 2 || fields.Any(field => field.name != "昵称" && field.name != "房间名")
+                || _session.HasRoom || _session.IsJoining)
+            { Finish(false, "空列表提示溢出、出现额外输入项或错误进入房间"); return; }
+            Debug.Log($"LAN_SMOKE_DISCOVERY_EMPTY elapsed={elapsed:0.00}");
+            Finish(true, "搜房无响应时房间过期，显示排查说明且无 IP 输入");
         }
 
         private bool HoldFirstTurnForTimeout(LanDecision decision)

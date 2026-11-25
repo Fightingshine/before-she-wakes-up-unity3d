@@ -7,13 +7,15 @@ param(
     [switch] $Timeout,
     [switch] $Permissions,
     [switch] $BufferViews,
-    [switch] $HostLoss
+    [switch] $HostLoss,
+    [switch] $DiscoveryLoss
 )
 
 $ErrorActionPreference = 'Stop'
-if ((@($Score, $ReplaceDisconnected, $Timeout, $Permissions, $BufferViews, $HostLoss) | Where-Object { $_.IsPresent }).Count -gt 1) { throw '一次只运行一个专项场景。' }
-if ($Timeout -or $Permissions -or $BufferViews -or $HostLoss) {
-    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '超时、权限、视图积压和房主掉线场景固定为两名真人。' }
+$interruptHost = $HostLoss -or $DiscoveryLoss
+if ((@($Score, $ReplaceDisconnected, $Timeout, $Permissions, $BufferViews, $HostLoss, $DiscoveryLoss) | Where-Object { $_.IsPresent }).Count -gt 1) { throw '一次只运行一个专项场景。' }
+if ($Timeout -or $Permissions -or $BufferViews -or $interruptHost) {
+    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '此专项场景固定启动两个实例。' }
     $HumanCounts = @(2)
 }
 if ($ReplaceDisconnected) {
@@ -28,13 +30,15 @@ Write-Host "同机矩阵日志目录：$root"
 function Start-SmokePlayer([string] $role, [string] $nickname, [string] $runDirectory, [string] $roomTag, [int] $count) {
     $log = Join-Path $runDirectory "$nickname.log"
     $pictures = Join-Path $runDirectory $nickname
-    $arguments = '--coldher-lan-smoke {0} {1} "{2}" --coldher-lan-smoke-count {3} --coldher-lan-smoke-nickname {4} --coldher-lan-id {5} -logFile "{6}" -screen-fullscreen 0 -screen-width 1280 -screen-height 800' -f $role,$roomTag,$pictures,$count,$nickname,([guid]::NewGuid()),$log
+    $size = if ($DiscoveryLoss) { '-screen-width 960 -screen-height 600' } else { '-screen-width 1280 -screen-height 800' }
+    $arguments = '--coldher-lan-smoke {0} {1} "{2}" --coldher-lan-smoke-count {3} --coldher-lan-smoke-nickname {4} --coldher-lan-id {5} -logFile "{6}" -screen-fullscreen 0 {7}' -f $role,$roomTag,$pictures,$count,$nickname,([guid]::NewGuid()),$log,$size
     if ($Score) { $arguments += ' --coldher-lan-smoke-score' }
     if ($ReplaceDisconnected) { $arguments += ' --coldher-lan-smoke-replace' }
     if ($Timeout) { $arguments += ' --coldher-lan-smoke-timeout' }
     if ($Permissions) { $arguments += ' --coldher-lan-smoke-permissions' }
     if ($BufferViews -and $role -eq 'guest') { $arguments += ' --coldher-lan-smoke-buffer-views' }
     if ($HostLoss -and $role -eq 'guest') { $arguments += ' --coldher-lan-smoke-host-loss' }
+    if ($DiscoveryLoss -and $role -eq 'guest') { $arguments += ' --coldher-lan-smoke-discovery-loss' }
     $process = Start-Process -FilePath $player -ArgumentList $arguments -WindowStyle Hidden -PassThru
     [pscustomobject]@{ Process = $process; Log = $log; Nickname = $nickname }
 }
@@ -56,26 +60,27 @@ foreach ($count in $HumanCounts) {
             if ($nickname -eq 'departing-player') { $departing = $entry }
         }
 
-        $seconds = if ($Score) { 285 } elseif ($Permissions -or $HostLoss) { 45 } else { 185 }
+        $seconds = if ($Score) { 285 } elseif ($Permissions -or $interruptHost) { 45 } else { 185 }
+        $readyPattern = if ($DiscoveryLoss) { '^LAN_SMOKE_DISCOVERY_READY$' } else { '^LAN_SMOKE_HOST_LOSS_READY ' }
         $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
         do {
             $remaining = 0
             foreach ($entry in $players) {
                 $entry.Process.Refresh()
                 if (-not $entry.Process.HasExited) { $remaining++; continue }
-                if ($HostLoss -and $entry -eq $players[0]) {
+                if ($interruptHost -and $entry -eq $players[0]) {
                     if (-not $hostStopped) { throw "房主在客机等待断线前退出，查看 $($entry.Log)。" }
                     continue
                 }
                 if ($entry.Process.ExitCode -ne 0) { throw "玩家退出码 $($entry.Process.ExitCode)，查看 $($entry.Log)。" }
             }
-            if ($HostLoss -and -not $hostStopped -and (Test-Path -LiteralPath $players[1].Log)) {
-                if (Select-String -LiteralPath $players[1].Log -Pattern '^LAN_SMOKE_HOST_LOSS_READY ' -Quiet) {
+            if ($interruptHost -and -not $hostStopped -and (Test-Path -LiteralPath $players[1].Log)) {
+                if (Select-String -LiteralPath $players[1].Log -Pattern $readyPattern -Quiet) {
                     if ($players[1].Process.HasExited) { throw '客机在房主进程终止前退出。' }
                     Stop-Process -InputObject $players[0].Process
                     $hostStopped = $true
                 } elseif (Select-String -LiteralPath $players[1].Log -Pattern '^LAN_SMOKE_TARGET ' -Quiet) {
-                    throw '客机已出牌而未进入房主掉线观测，检查验收构建版本。'
+                    throw '客机已出牌而未进入断线或发现过期观测，检查验收构建版本。'
                 }
             }
             if ($ReplaceDisconnected -and $null -eq $replacement -and $departing.Process.HasExited) {
@@ -92,6 +97,17 @@ foreach ($count in $HumanCounts) {
         } while ($remaining -gt 0 -and [DateTime]::UtcNow -lt $deadline)
         if ($remaining -gt 0) { throw "等待 $count 真人席位的对战验收超时。" }
         if ($ReplaceDisconnected -and $null -eq $replacement) { throw '掉线后没有完成第一局并接纳新客机。' }
+
+        if ($DiscoveryLoss) {
+            $lines = @(Get-Content -LiteralPath $players[1].Log)
+            $empty = @($lines -match '^LAN_SMOKE_DISCOVERY_EMPTY elapsed=')
+            if (-not $hostStopped -or $empty.Count -ne 1 -or -not ($lines -match '^LAN_SMOKE_OK guest ')) {
+                throw "缺少发现过期、空列表提示或退出记录，查看 $($players[1].Log)。"
+            }
+            $empty[0]
+            Write-Output 'UDP 房间停止回应后按期过期，刷新仍显示局域网排查提示，不要求手输地址。'
+            continue
+        }
 
         if ($HostLoss) {
             $lines = @(Get-Content -LiteralPath $players[1].Log)

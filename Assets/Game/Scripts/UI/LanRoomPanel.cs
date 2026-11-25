@@ -189,7 +189,8 @@ namespace ColdHer.UI
                 $"{r.Announcement.RoomId},{r.Announcement.PlayerCount},{r.Announcement.ReturningPlayersOnly},{r.Announcement.RoomName}"));
             if (_rowsKey == listKey) return;
             ClearRows(listKey);
-            if (rooms.Count == 0) AddRow("暂未找到房间，确认设备在同一局域网且没有访客网络隔离。");
+            if (rooms.Count == 0)
+                AddRow("暂未找到房间：确认设备在同一局域网，检查应用的局域网权限和访客网络隔离。", fullWidth: true);
             foreach (var room in rooms)
             {
                 var entry = room.Announcement;
@@ -201,12 +202,12 @@ namespace ColdHer.UI
             }
         }
 
-        private RectTransform AddRow(string text)
+        private RectTransform AddRow(string text, bool fullWidth = false)
         {
             var image = UIStyleHelper.CreateSmokedPanel("Row", _rows, .78f);
             var item = image.gameObject.AddComponent<LayoutElement>();
             item.preferredHeight = 50f;
-            TextBlock("Label", image.transform, text, 17, .025f, .02f, .76f, .98f);
+            TextBlock("Label", image.transform, text, 17, .025f, .02f, fullWidth ? .975f : .76f, .98f);
             return image.rectTransform;
         }
 
