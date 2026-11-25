@@ -23,7 +23,7 @@ namespace CoreTestRunner
 
     internal static class AIBenchmark
     {
-        public static void ReportInvestigation(int matchCount)
+        public static void ReportInvestigation(int matchCount, bool bonusStudentWins = false)
         {
             int investigatedGames = 0, checkedCards = 0, earlyChecks = 0, prisonersFound = 0,
                 prisonersLockedUp = 0, prisonerFinals = 0, totalFirstCheckTurn = 0;
@@ -47,7 +47,7 @@ namespace CoreTestRunner
                             && engine.State.Players[gameEvent.TargetPlayerId].HasHandCardType(CardType.Prisoner);
                 };
                 var agents = Enumerable.Range(0, GameState.PlayerCount).Select(seat =>
-                    (IPlayerAgent)new MemoryAIPlayerAgent(seat, null, seed * 10 + seat + 1)).ToArray();
+                    (IPlayerAgent)new MemoryAIPlayerAgent(seat, null, seed * 10 + seat + 1, bonusStudentWins: bonusStudentWins)).ToArray();
                 engine.StartNewMatch(agents, seed: seed);
                 var result = engine.LastEndgameResult ?? throw new InvalidOperationException($"第 {seed} 局未结算。");
                 if (engine.State.TotalCardCount() != CardSpec.OfficialFourPlayerDeckSize
@@ -69,7 +69,7 @@ namespace CoreTestRunner
                 outcomes[result.Outcome] = outcomes.TryGetValue(result.Outcome, out int count) ? count + 1 : 1;
             }
             double meanFirst = investigatedGames == 0 ? 0 : (double)totalFirstCheckTurn / investigatedGames;
-            Console.WriteLine($"对局={matchCount}，有调查={investigatedGames}，调查次数={checkedCards}，前8行动调查={earlyChecks}，首查平均回合={meanFirst:F2}（从0计）");
+            Console.WriteLine($"学生加分={(bonusStudentWins ? "开启" : "关闭")}，对局={matchCount}，有调查={investigatedGames}，调查次数={checkedCards}，前8行动调查={earlyChecks}，首查平均回合={meanFirst:F2}（从0计）");
             Console.WriteLine($"风纪委员亲眼看到犯人的对局={prisonersFound}，犯人留作底牌={prisonerFinals}，其中被监禁={prisonersLockedUp}");
             Console.WriteLine("终局分布：" + string.Join("，", outcomes.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}={pair.Value}")));
         }

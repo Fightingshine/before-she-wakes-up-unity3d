@@ -125,12 +125,13 @@ namespace ColdHer.Core
 
         private readonly IAIPlayerPolicy _policy;
 
-        public MemoryAIPlayerAgent(int playerId, AIPersonalityProfile profile, int seed = -1, IAIPlayerPolicy policy = null)
+        public MemoryAIPlayerAgent(int playerId, AIPersonalityProfile profile, int seed = -1, IAIPlayerPolicy policy = null,
+            bool bonusStudentWins = false)
         {
             PlayerId = playerId;
             Profile = profile ?? AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
             int actualSeed = seed >= 0 ? seed : Guid.NewGuid().GetHashCode();
-            _policy = policy ?? new MemoryAIStrategy(Profile, actualSeed);
+            _policy = policy ?? new MemoryAIStrategy(Profile, actualSeed, enableOutcomeSearch: true, bonusStudentWins: bonusStudentWins);
         }
 
         public AIPlannerState CapturePlannerState()

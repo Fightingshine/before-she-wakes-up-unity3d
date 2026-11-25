@@ -272,7 +272,7 @@ namespace ColdHer.Presentation
                 if (profile == null) profile = pool[poolCursor % pool.Count];
                 poolCursor++;
 
-                var ai = new MemoryAIPlayerAgent(s, profile);
+                var ai = new MemoryAIPlayerAgent(s, profile, bonusStudentWins: Config.AiBonusStudentWins);
                 _aiAgentsBySeat[s] = ai;
                 if (assignedProfiles != null) assignedProfiles[s] = profile;
                 agents[s] = ai;

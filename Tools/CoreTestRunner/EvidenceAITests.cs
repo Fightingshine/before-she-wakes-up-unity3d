@@ -200,7 +200,12 @@ namespace CoreTestRunner
             Assert.AreEqual(CardSpec.OfficialFourPlayerDeckSize, engine.State.TotalCardCount());
             var observation = PlayerObservationFactory.CreateTurnAction(engine.State, engine.Knowledge, 0).Observation;
             var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
-            var chosen = AIOutcomeSearch.ChooseTurnAction(observation, profile, 19);
+            var noBonus = AIOutcomeSearch.ChooseTurnAction(observation, profile, 19);
+            Assert.IsTrue(noBonus != null);
+            Assert.AreEqual<CardType?>(CardType.President,
+                observation.OwnHand.Single(card => card.SelectionToken == noBonus.CardToken).Type,
+                "默认关闭学生加分：已能用外星人稳胜时，不必为学生胜放弃该底牌");
+            var chosen = AIOutcomeSearch.ChooseTurnAction(observation, profile, 19, bonusStudentWins: true);
             Assert.IsTrue(chosen != null);
             var played = observation.OwnHand.Single(card => card.SelectionToken == chosen.CardToken);
             Assert.AreEqual(CardType.Alien, played.Type.Value, "学生胜和外星人胜都可达时，应优先保留学生牌");
@@ -222,7 +227,8 @@ namespace CoreTestRunner
             {
                 new[] { CardType.President, CardType.Prisoner }, new[] { CardType.Book },
                 new[] { CardType.News }, new[] { CardType.Discipline }
-            });
+            }, preservation: new[] { CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.TopStudent });
+            engine.Knowledge.ObserveAll(0, engine.State.PreservationZone);
             var hand = engine.State.Players[0].Hand;
             var request = PlayerObservationFactory.CreateHandCard(engine.State, engine.Knowledge, 0,
                 "【新闻部】请选择 1 张手牌传给下家", hand.Select(card => card.InstanceId).ToArray(), false);

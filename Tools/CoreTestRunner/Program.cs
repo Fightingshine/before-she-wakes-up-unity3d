@@ -79,6 +79,13 @@ namespace CoreTestRunner
                 AIBenchmark.ReportInvestigation(matchCount);
                 return 0;
             }
+            if (args.Length == 2 && args[0] == "--student-bonus-report"
+                && int.TryParse(args[1], out int bonusMatchCount) && bonusMatchCount > 0)
+            {
+                AIBenchmark.ReportInvestigation(bonusMatchCount, bonusStudentWins: false);
+                AIBenchmark.ReportInvestigation(bonusMatchCount, bonusStudentWins: true);
+                return 0;
+            }
 
             var tests = new List<(string Name, Action Test)>
             {
@@ -109,6 +116,20 @@ namespace CoreTestRunner
                 ("AI_SearchOmitsEffectlessFaceUpCandidates", AI_SearchOmitsEffectlessFaceUpCandidates),
                 ("AI_FallbackDoesNotRevealEffectlessAlien", AI_FallbackDoesNotRevealEffectlessAlien),
                 ("AI_SearchKeepsInfectionWhenEffectCanTrigger", AI_SearchKeepsInfectionWhenEffectCanTrigger),
+                ("AI_PrefersUsefulHealthCareSkill", AI_PrefersUsefulHealthCareSkill),
+                ("AI_HealthCareTakesUsefulSkillOverBook", AI_HealthCareTakesUsefulSkillOverBook),
+                ("AI_BookUsesPointsWhenReadingCannotHelp", AI_BookUsesPointsWhenReadingCannotHelp),
+                ("AI_InfectionIdentityDependsOnExpectedHarmony", AI_InfectionIdentityDependsOnExpectedHarmony),
+                ("AI_InfectionForecastUsesFutureMovesAndClock", AI_InfectionForecastUsesFutureMovesAndClock),
+                ("AI_InfectionSkillSkipsTakingTheDecisivePoint", AI_InfectionSkillSkipsTakingTheDecisivePoint),
+                ("AI_BottomPlanAccountsForSpentTurnWhenExchanging", AI_BottomPlanAccountsForSpentTurnWhenExchanging),
+                ("AI_ExpectedStudentBottomHuntsAfterHarmony", AI_ExpectedStudentBottomHuntsAfterHarmony),
+                ("AI_ExchangeProtectsExpectedStudentBottom", AI_ExchangeProtectsExpectedStudentBottom),
+                ("AI_BookSkipsReadingAlreadyInferableHarmony", AI_BookSkipsReadingAlreadyInferableHarmony),
+                ("AI_HealthCareTakesPointsIfInvestigationCannotBeUsed", AI_HealthCareTakesPointsIfInvestigationCannotBeUsed),
+                ("AI_InfectionCanTakeAnInferredZero", AI_InfectionCanTakeAnInferredZero),
+                ("AI_HealthCareUsesPointsOnTheLastTurn", AI_HealthCareUsesPointsOnTheLastTurn),
+                ("AI_AlienPlansAnImmediateDoubtTransfer", AI_AlienPlansAnImmediateDoubtTransfer),
                 ("AI_CanStillUsePresidentAsDoubt", AI_CanStillUsePresidentAsDoubt),
                 ("AI_SearchDoubtsKnownPrisonerToSecureStudentWin", AI_SearchDoubtsKnownPrisonerToSecureStudentWin),
                 ("AI_PrioritizesUsefulTopStudentCheck", () => AI_ProactivelyInvestigates(CardType.TopStudent, false)),
@@ -2199,13 +2220,8 @@ namespace CoreTestRunner
                 new[] { CardType.HomeGoer, CardType.Accomplice }
             });
             var policy = new CapturingPolicy();
-            var constructor = typeof(MemoryAIPlayerAgent).GetConstructor(new[]
-            {
-                typeof(int), typeof(AIPersonalityProfile), typeof(int), typeof(IAIPlayerPolicy)
-            });
-            Assert.IsTrue(constructor != null, "MemoryAIPlayerAgent must allow a policy implementation to be injected");
             var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
-            var agent = (MemoryAIPlayerAgent)constructor.Invoke(new object[] { 0, profile, 7, policy });
+            var agent = new MemoryAIPlayerAgent(0, profile, 7, policy);
             TurnActionChoice choice = null;
             agent.RequestTurnAction(engine.State, engine.Knowledge, result => choice = result);
 
@@ -2219,15 +2235,11 @@ namespace CoreTestRunner
         }
         private static void AIOutcomeSearch_ReturnsReproducibleLegalAction()
         {
-            var searchType = Type.GetType("ColdHer.Core.AIOutcomeSearch, CoreTestRunner");
-            Assert.IsTrue(searchType != null, "AIOutcomeSearch must exist");
             var (state, knowledge) = CreateSamplerState(impossibleDuplicate: false);
             var observation = PlayerObservationFactory.CreateTurnAction(state, knowledge, 0).Observation;
-            var method = searchType.GetMethod("ChooseTurnAction", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            Assert.IsTrue(method != null, "AIOutcomeSearch must expose a deterministic turn-action entry point");
             var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
-            var first = (ObservedTurnAction)method.Invoke(null, new object[] { observation, profile, 812, 4 });
-            var second = (ObservedTurnAction)method.Invoke(null, new object[] { observation, profile, 812, 4 });
+            var first = AIOutcomeSearch.ChooseTurnAction(observation, profile, 812, 4);
+            var second = AIOutcomeSearch.ChooseTurnAction(observation, profile, 812, 4);
             Assert.IsTrue(first != null, "Search must return an action when valid determinization samples exist");
             Assert.AreEqual(first.CardToken, second.CardToken);
             Assert.AreEqual(first.ActionType, second.ActionType);
@@ -2251,14 +2263,10 @@ namespace CoreTestRunner
             var candidates = new List<int> { 1, 2, 3 };
             const string prompt = "【班长】请选择要与你交换手牌的玩家：";
             var request = PlayerObservationFactory.CreateTargetPlayer(state, knowledge, 0, prompt, candidates);
-            var searchType = Type.GetType("ColdHer.Core.AIOutcomeSearch, CoreTestRunner");
-            Assert.IsTrue(searchType != null);
-            var method = searchType.GetMethod("ChooseTargetPlayer", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            Assert.IsTrue(method != null, "Outcome search must support target-selection stages");
             var profile = AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
-            var first = (int)method.Invoke(null, new object[] { request.Observation, request.TargetRequest, profile, 207, 4, null, null });
-            var second = (int)method.Invoke(null, new object[] { request.Observation, request.TargetRequest, profile, 207, 4, null, null });
-            Assert.IsTrue(candidates.Contains(first));
+            var first = AIOutcomeSearch.ChooseTargetPlayer(request.Observation, request.TargetRequest, profile, 207, 4);
+            var second = AIOutcomeSearch.ChooseTargetPlayer(request.Observation, request.TargetRequest, profile, 207, 4);
+            Assert.IsTrue(first.HasValue && candidates.Contains(first.Value));
             Assert.AreEqual(first, second);
 
             AIOutcomeSearch.ResetDiagnostics();

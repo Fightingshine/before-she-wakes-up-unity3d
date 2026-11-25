@@ -72,7 +72,8 @@ namespace ColdHer.Presentation
 
             _roundId = round;
             _expectTable = true;
-            _hostMatch = new LanMatchHost(round, identities, () => _roundClock.ElapsedMilliseconds, PrepareAnimation);
+            _hostMatch = new LanMatchHost(round, identities, () => _roundClock.ElapsedMilliseconds, PrepareAnimation,
+                bonusStudentWins: ResourceLoader.LoadGameConfig().AiBonusStudentWins);
             _hostMatch.ViewSent += (seat, view) => DeliverRound(seat, "view", view, () => SetView(view));
             _hostMatch.DecisionSent += (seat, decision) => DeliverRound(seat, "decision", decision, () => SetDecision(decision));
             _hostMatch.PrivateInfoSent += (seat, info) => DeliverRound(seat, "private", info, () => AddPrivate(info));

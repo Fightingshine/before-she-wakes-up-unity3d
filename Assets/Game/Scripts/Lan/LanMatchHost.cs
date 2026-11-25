@@ -17,6 +17,7 @@ namespace ColdHer.Lan
         private readonly string _wireRoundId;
         private readonly Func<long> _nowMillis;
         private readonly Action<LanPublicEvent, Action> _prepare;
+        private readonly bool _bonusStudentWins;
         private readonly bool[] _dropped = new bool[GameState.PlayerCount];
         private readonly long[] _nextDecision = new long[GameState.PlayerCount];
         private readonly int[] _nextOption = new int[GameState.PlayerCount];
@@ -65,8 +66,9 @@ namespace ColdHer.Lan
         /// <param name="identities">按逻辑席 0 至 3 排列，包含房主和本局的角色分配。</param>
         /// <param name="nowMillis">单调递增的主机毫秒时钟。</param>
         /// <param name="prepare">公开视图发出后可暂缓规则推进。准备完毕时在主机线程调用续行。</param>
+        /// <param name="bonusStudentWins">是否增加 AI 推演中的学生胜收益，与房间计分无关。</param>
         public LanMatchHost(Guid roundId, IReadOnlyList<MatchSeatIdentity> identities,
-            Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null)
+            Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null, bool bonusStudentWins = false)
         {
             if (roundId == Guid.Empty) throw new ArgumentException("牌局编号不能为空。", nameof(roundId));
             if (identities == null) throw new ArgumentNullException(nameof(identities));
@@ -79,6 +81,7 @@ namespace ColdHer.Lan
             _wireRoundId = roundId.ToString("D");
             _nowMillis = nowMillis ?? throw new ArgumentNullException(nameof(nowMillis));
             _prepare = prepare;
+            _bonusStudentWins = bonusStudentWins;
             _engine.EnableReplayRecording(true);
             _engine.OnGameEventGate += OnGameEvent;
             _engine.DispatchHandChoiceBatch = CollectBatch;
@@ -95,7 +98,8 @@ namespace ColdHer.Lan
                 for (int seat = 0; seat < agents.Length; seat++)
                 {
                     var personality = seat == 0 ? AIPersonality.SteadyHarmonizer : (AIPersonality)seat;
-                    var ai = new MemoryAIPlayerAgent(seat, AIPersonalityProfile.CreateDefault(personality), aiSeeds.Next());
+                    var ai = new MemoryAIPlayerAgent(seat, AIPersonalityProfile.CreateDefault(personality), aiSeeds.Next(),
+                        bonusStudentWins: _bonusStudentWins);
                     agents[seat] = _identities[seat].IsHuman ? new LanRemotePlayerAgent(this, ai) : (IPlayerAgent)ai;
                 }
                 _engine.StartNewMatch(agents, seed, identities: _identities);

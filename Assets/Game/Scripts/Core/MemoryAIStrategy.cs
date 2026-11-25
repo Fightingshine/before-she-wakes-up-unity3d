@@ -8,6 +8,7 @@ namespace ColdHer.Core
     {
         private readonly AIPersonalityProfile _profile;
         private readonly bool _enableOutcomeSearch;
+        private readonly bool _bonusStudentWins;
         private int _plannerSeed;
         private long _decisionSequence;
         private ObservedChoiceOption _pendingZoneChoice;
@@ -18,11 +19,12 @@ namespace ColdHer.Core
         {
         }
 
-        public MemoryAIStrategy(AIPersonalityProfile profile, int seed, bool enableOutcomeSearch)
+        public MemoryAIStrategy(AIPersonalityProfile profile, int seed, bool enableOutcomeSearch, bool bonusStudentWins = false)
         {
             _profile = profile ?? AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
             _plannerSeed = seed;
             _enableOutcomeSearch = enableOutcomeSearch;
+            _bonusStudentWins = bonusStudentWins;
         }
 
         public AIPlannerState ExportPlannerState(int playerId)
@@ -66,7 +68,8 @@ namespace ColdHer.Core
             ClearPendingZoneChoice();
             if (_enableOutcomeSearch)
             {
-                var searched = AIOutcomeSearch.ChooseTurnAction(observation, _profile, decisionRandom.Next());
+                var searched = AIOutcomeSearch.ChooseTurnAction(observation, _profile, decisionRandom.Next(),
+                    bonusStudentWins: _bonusStudentWins);
                 if (searched != null)
                 {
                     onChosen(searched);
@@ -77,7 +80,9 @@ namespace ColdHer.Core
                 && card.Type != CardType.Prisoner).ToList();
             if (candidates.Count == 0) { onChosen(null); return; }
 
-            Faction goal = DetermineGoal(observation);
+            var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            var priorities = AICardEvaluations.ForTurn(observation, plan);
+            Faction goal = plan.Goal;
             var suspects = observation.Players.Where(player => AIStrategyRules.DoubtEvidence(observation, player) > 0).ToList();
             double estimatedUnknownValue = AIStrategyRules.EstimateUnknownCardValue(observation);
             double bestScore = double.NegativeInfinity;
@@ -87,18 +92,22 @@ namespace ColdHer.Core
             {
                 var card = candidates[i];
                 double keepPenalty = EvaluateKeepPenalty(card, observation.OwnHand, goal);
+                if (plan.Retains(card)) keepPenalty += 2.0;
                 if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
                     Consider(ref best, ref bestScore, card, PlayActionType.FaceUpSkill, -1,
-                        EvaluateSkill(observation, card, goal) - keepPenalty,
+                        EvaluateSkill(observation, card, plan, priorities.BookReadingUseful) - keepPenalty
+                            + 8 * priorities.Bonus(card, PlayActionType.FaceUpSkill),
                         PickLine(_profile.SkillLines, "先确认一下局面再决定。", decisionRandom), "观察已公开的局势后发动技能。");
 
                 Consider(ref best, ref bestScore, card, PlayActionType.Preservation, -1,
-                    EvaluatePreservation(observation, card, goal, estimatedUnknownValue) - keepPenalty,
+                    EvaluatePreservation(observation, card, goal, estimatedUnknownValue) - keepPenalty
+                        + 8 * priorities.Bonus(card, PlayActionType.Preservation),
                     PickLine(_profile.PreservationLines, "先向调和区投入一张牌。", decisionRandom), "这一步有助于推进当前胜利条件。");
 
                 foreach (var target in suspects)
                     Consider(ref best, ref bestScore, card, PlayActionType.Doubt, target.PlayerId,
-                        EvaluateDoubt(observation, card, target, goal, estimatedUnknownValue) - keepPenalty,
+                        EvaluateDoubt(observation, card, target, goal, estimatedUnknownValue) - keepPenalty
+                            + 8 * priorities.Bonus(card, PlayActionType.Doubt),
                         PickLine(_profile.DoubtLines, "我会根据现有线索选择目标。", decisionRandom), "权衡可见局势与已有线索后选择目标。");
             }
 
@@ -114,7 +123,7 @@ namespace ColdHer.Core
             if (_enableOutcomeSearch && observation != null && request != null)
             {
                 var searched = AIOutcomeSearch.ChooseTargetPlayer(observation, request, _profile, decisionRandom.Next(),
-                    priorZoneChoice: priorChoice, priorZonePickKind: priorKind);
+                    priorZoneChoice: priorChoice, priorZonePickKind: priorKind, bonusStudentWins: _bonusStudentWins);
                 if (searched.HasValue)
                 {
                     ClearPendingZoneChoice();
@@ -128,10 +137,13 @@ namespace ColdHer.Core
                 onChosen?.Invoke(-1);
                 return;
             }
-            int target = request.Prompt.StartsWith("【风纪委员】", StringComparison.Ordinal)
-                ? request.CandidatePlayerIds.OrderByDescending(id => AIStrategyRules.DisciplineTargetValue(observation,
-                    observation.Players.FirstOrDefault(player => player.PlayerId == id))).ThenBy(id => id).First()
-                : SelectSuspiciousTarget(observation, request.CandidatePlayerIds, DetermineGoal(observation));
+            var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            bool usePlannedTarget = request.Prompt.StartsWith("【风纪委员】", StringComparison.Ordinal)
+                || (plan.Goal == Faction.Alien && request.Prompt.StartsWith("【共犯】", StringComparison.Ordinal));
+            int target = usePlannedTarget
+                ? request.CandidatePlayerIds.OrderByDescending(id => plan.TargetBonus(observation,
+                    observation.Players.FirstOrDefault(player => player.PlayerId == id), request.Prompt)).ThenBy(id => id).First()
+                : SelectSuspiciousTarget(observation, request.CandidatePlayerIds, plan.Goal);
             ClearPendingZoneChoice();
             onChosen?.Invoke(target);
         }
@@ -145,7 +157,7 @@ namespace ColdHer.Core
             if (_enableOutcomeSearch && observation != null && request != null)
             {
                 var searched = AIOutcomeSearch.ChooseHandCard(observation, request, _profile, decisionRandom.Next(),
-                    priorZoneChoice: priorChoice, priorZonePickKind: priorKind);
+                    priorZoneChoice: priorChoice, priorZonePickKind: priorKind, bonusStudentWins: _bonusStudentWins);
                 if (searched.HasValue)
                 {
                     ClearPendingZoneChoice();
@@ -159,13 +171,14 @@ namespace ColdHer.Core
                 onChosen?.Invoke(-1);
                 return;
             }
-            if (request.AllowSkip && ShouldSkipHandChoice(observation, request))
+            var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            if (request.AllowSkip && ShouldSkipHandChoice(observation, request, plan.Goal))
             {
                 ClearPendingZoneChoice();
                 onChosen?.Invoke(-1);
                 return;
             }
-            Faction goal = DetermineGoal(observation);
+            Faction goal = plan.Goal;
             int chosen = request.CandidateTokens[0];
             double best = double.NegativeInfinity;
             for (int i = 0; i < request.CandidateTokens.Count; i++)
@@ -173,9 +186,10 @@ namespace ColdHer.Core
                 int token = request.CandidateTokens[i];
                 var card = FindOwnCard(observation, token);
                 if (card == null) continue;
-                double score = EvaluateGiveCard(card, observation, goal);
+                double score = EvaluateGiveCard(card, observation, goal) + 12 * plan.HandChoiceBonus(token);
                 if (score > best) { best = score; chosen = token; }
             }
+            if (request.AllowSkip && plan.HandChoiceBonus(chosen) < 0) chosen = -1;
             ClearPendingZoneChoice();
             onChosen?.Invoke(chosen);
         }
@@ -185,7 +199,8 @@ namespace ColdHer.Core
             var decisionRandom = BeginDecisionRandom();
             if (_enableOutcomeSearch && observation != null && request != null)
             {
-                var searched = AIOutcomeSearch.ChooseZoneCard(observation, request, _profile, decisionRandom.Next());
+                var searched = AIOutcomeSearch.ChooseZoneCard(observation, request, _profile, decisionRandom.Next(),
+                    bonusStudentWins: _bonusStudentWins);
                 if (searched.HasValue)
                 {
                     RememberPendingZoneChoice(request, searched.Value);
@@ -193,19 +208,21 @@ namespace ColdHer.Core
                     return;
                 }
             }
+            var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            request = AICardEvaluations.KeepHarmonyWhenPicking(observation, request, plan);
             if (request == null || request.Options.Count == 0)
             {
                 ClearPendingZoneChoice();
                 onChosen?.Invoke(-1);
                 return;
             }
-            Faction goal = DetermineGoal(observation);
+            Faction goal = plan.Goal;
             int chosen = request.Options[0].Token;
             double best = double.NegativeInfinity;
             for (int i = 0; i < request.Options.Count; i++)
             {
                 var option = request.Options[i];
-                double score = EvaluateZoneChoice(observation, request, option, goal);
+                double score = EvaluateZoneChoice(observation, request, option, plan);
                 if (score > best) { best = score; chosen = option.Token; }
             }
             if (request.AllowSkip && EvaluateSkip(observation, request, goal) > best) chosen = -1;
@@ -221,14 +238,15 @@ namespace ColdHer.Core
             if (!ownsAlien) { onChosen?.Invoke(false); return; }
             if (_enableOutcomeSearch && request != null)
             {
-                var searched = AIOutcomeSearch.ChooseAlienBluff(observation, request, _profile, decisionRandom.Next());
+                var searched = AIOutcomeSearch.ChooseAlienBluff(observation, request, _profile, decisionRandom.Next(),
+                    bonusStudentWins: _bonusStudentWins);
                 if (searched.HasValue)
                 {
                     onChosen?.Invoke(searched.Value);
                     return;
                 }
             }
-            Faction goal = DetermineGoal(observation);
+            Faction goal = AIBottomCardPlan.Create(observation, _bonusStudentWins).Goal;
             var ownSeat = observation.Players.FirstOrDefault(player => player.PlayerId == observation.ViewerPlayerId);
             double unknownValue = AIStrategyRules.EstimateUnknownCardValue(observation);
             double ownDoubt = ownSeat == null ? 0 : EstimatedDoubt(ownSeat, unknownValue);
@@ -257,26 +275,6 @@ namespace ColdHer.Core
             _pendingZonePickKind = null;
         }
 
-        private Faction DetermineGoal(PlayerObservation observation)
-        {
-            var types = observation.OwnHand.Where(card => card.Type.HasValue).Select(card => card.Type.Value).ToList();
-            bool hasPrisoner = types.Contains(CardType.Prisoner);
-            bool canPursueStudent = types.Any(IsStudent) && (!hasPrisoner
-                || observation.DecisionStage != AIDecisionStage.TurnAction
-                || types.Count > 2 || types.Any(CanTransferHandCard));
-            if (canPursueStudent && AIStrategyRules.CouldMeetPreservationThreshold(observation)) return Faction.Student;
-            if (hasPrisoner) return Faction.Criminal;
-            if (types.Contains(CardType.InfectedPerson)) return Faction.Infected;
-            if (types.Contains(CardType.Alien)) return Faction.Alien;
-            if (types.Contains(CardType.Accomplice)) return Faction.Accomplice;
-            return types.Any(IsStudent) ? Faction.Student : Faction.HomeGoer;
-        }
-
-        private static bool IsStudent(CardType type) => CardSpec.Get(type).Faction == Faction.Student;
-
-        private static bool CanTransferHandCard(CardType type) => type == CardType.Monitor || type == CardType.News
-            || type == CardType.YoungLady || type == CardType.HomeGoer;
-
         private static double EvaluateKeepPenalty(ObservedCard card, IReadOnlyList<ObservedCard> hand, Faction goal)
         {
             if (!card.Type.HasValue || CardSpec.Get(card.Type.Value).Faction != goal) return 0;
@@ -285,21 +283,21 @@ namespace ColdHer.Core
             return card.Value.GetValueOrDefault() <= 1 ? 1.2 : -0.6;
         }
 
-        private double EvaluateSkill(PlayerObservation observation, ObservedCard card, Faction goal)
+        private double EvaluateSkill(PlayerObservation observation, ObservedCard card, AIBottomCardPlan plan, bool bookReadingUseful)
         {
             if (AIStrategyRules.IsInvestigationCard(card.Type))
             {
-                double priority = goal == Faction.Student ? AIStrategyRules.InvestigationPriority(observation, card) : 0;
-                return priority > 0 ? 4.6 + priority * 3.5 : 0.8;
+                double bonus = plan.InvestigationBonus(observation, card);
+                return bonus > 0 ? 4.6 + bonus * 10 : 0.8;
             }
 
             switch (card.Type.GetValueOrDefault())
             {
-                case CardType.Book: return 2.5;
-                case CardType.Monitor: return 2.8 + (goal == Faction.Criminal ? 0.8 : 0);
+                case CardType.Book: return bookReadingUseful ? 3.8 : 0.4;
+                case CardType.Monitor: return 2.8 + (plan.Goal == Faction.Criminal ? 0.8 : 0);
                 case CardType.YoungLady: return 2.2;
                 case CardType.News: return 2.0;
-                case CardType.HealthCare: return 2.6;
+                case CardType.HealthCare: return AICardEvaluations.HasNextTurn(observation) ? 2.6 : 0.4;
                 case CardType.HomeGoer: return 2.8;
                 case CardType.Accomplice: return 3.2;
                 case CardType.InfectedPerson: return 1.8;
@@ -396,8 +394,11 @@ namespace ColdHer.Core
             return score;
         }
 
-        private double EvaluateZoneChoice(PlayerObservation observation, ZoneCardRequest request, ObservedChoiceOption option, Faction goal)
+        private double EvaluateZoneChoice(PlayerObservation observation, ZoneCardRequest request, ObservedChoiceOption option, AIBottomCardPlan plan)
         {
+            Faction goal = plan.Goal;
+            if (request.Kind == ZonePickKind.OtherFaceUpNonHealthCare)
+                return AICardEvaluations.AcquiredCardValue(observation, option.KnownType, plan);
             if (request.Kind == ZonePickKind.PreservationSlot)
             {
                 int value = option.KnownType.HasValue ? CardSpec.Get(option.KnownType.Value).Value : 0;
@@ -408,6 +409,7 @@ namespace ColdHer.Core
             if (request.Kind == ZonePickKind.AnyDoubtCard)
             {
                 double value = option.KnownType.HasValue ? CardSpec.Get(option.KnownType.Value).Value : 0;
+                if (goal == Faction.Alien) return value - (option.OwnerPlayerId == observation.ViewerPlayerId ? 6 : 0);
                 return (option.OwnerPlayerId == observation.ViewerPlayerId && goal != Faction.Alien ? 5 : 0) + value;
             }
             if (option.KnownType.HasValue)
@@ -422,9 +424,9 @@ namespace ColdHer.Core
             return -0.25;
         }
 
-        private bool ShouldSkipHandChoice(PlayerObservation observation, HandCardRequest request)
+        private bool ShouldSkipHandChoice(PlayerObservation observation, HandCardRequest request, Faction goal)
         {
-            return request.AllowSkip && request.Prompt.Contains("归宅部") && DetermineGoal(observation) == Faction.Student
+            return request.AllowSkip && request.Prompt.Contains("归宅部") && goal == Faction.Student
                 && !observation.OwnHand.Any(card => card.Type == CardType.Prisoner);
         }
 
