@@ -251,6 +251,16 @@ namespace ColdHer.Presentation
             UpdateRound();
         }
 
+        private void OnApplicationPause(bool paused)
+        {
+            if (!Application.isMobilePlatform || paused || _browser == null || HasRoom || IsJoining)
+                return;
+
+            // 应用后台期间可能切换 Wi-Fi。用新 socket 重新发现当前网络上的房间。
+            CloseBrowser();
+            OpenBrowser();
+        }
+
         private void Receive(LanTransportEvent item)
         {
             if (item.Type == LanTransportEventType.Connected)

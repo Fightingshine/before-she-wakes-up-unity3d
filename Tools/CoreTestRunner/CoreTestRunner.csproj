@@ -9,5 +9,6 @@
   <ItemGroup>
     <Compile Include="..\..\Assets\Game\Scripts\Core\**\*.cs" LinkBase="Core" />
     <Compile Include="..\..\Assets\Game\Scripts\Lan\**\*.cs" LinkBase="Lan" />
+    <Compile Include="..\..\Assets\Game\Scripts\Presentation\TableTouchTap.cs" LinkBase="Presentation" />
   </ItemGroup>
 </Project>

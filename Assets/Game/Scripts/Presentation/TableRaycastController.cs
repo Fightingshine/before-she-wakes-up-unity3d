@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace ColdHer.Presentation
 {
@@ -23,10 +25,22 @@ namespace ColdHer.Presentation
         public event Action<int> OnPlayerTargetClicked;
         public event Action OnCancelRequested;
 
-        public bool InputEnabled { get; set; } = true;
+        public bool InputEnabled
+        {
+            get => _inputEnabled;
+            set
+            {
+                if (_inputEnabled == value) return;
+                _inputEnabled = value;
+                _touchTap.Cancel();
+            }
+        }
         public bool IsSelectingDoubtZone { get; private set; }
         public bool IsSelectingPlayerTarget { get; private set; }
 
+        private readonly TableTouchTap _touchTap = new TableTouchTap();
+        private readonly List<RaycastResult> _uiHits = new List<RaycastResult>();
+        private bool _inputEnabled = true;
         private CardView _hoveredCard;
         private DoubtZoneTarget _hoveredZone;
         private StudentSelectTarget _hoveredStudent;
@@ -40,6 +54,7 @@ namespace ColdHer.Presentation
 
         public void SetDoubtZoneSelectionMode(bool active)
         {
+            if (IsSelectingDoubtZone != active) _touchTap.Cancel();
             IsSelectingDoubtZone = active;
             if (!active)
             {
@@ -49,6 +64,7 @@ namespace ColdHer.Presentation
 
         public void SetPlayerTargetSelectionMode(bool active)
         {
+            if (IsSelectingPlayerTarget != active) _touchTap.Cancel();
             IsSelectingPlayerTarget = active;
             if (!active)
             {
@@ -64,6 +80,12 @@ namespace ColdHer.Presentation
 
         private void Update()
         {
+            if (Application.isMobilePlatform)
+            {
+                UpdateTouch();
+                return;
+            }
+
             // 鼠标位于 UGUI 按钮/弹窗之上时不穿透到底层 3D 射线
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
@@ -71,10 +93,67 @@ namespace ColdHer.Presentation
                 return;
             }
 
+            UpdatePointer(Input.mousePosition, Input.GetMouseButtonDown(0), Input.GetMouseButtonDown(1));
+        }
+
+        private void UpdateTouch()
+        {
+            if (Input.touchCount != 1)
+            {
+                _touchTap.Cancel();
+                return;
+            }
+
+            Touch touch = Input.GetTouch(0);
+            Vector2 position = touch.position;
+            switch (touch.phase)
+            {
+                case TouchPhase.Began:
+                    float maxMovement = Mathf.Max(8f, Mathf.Min(Screen.width, Screen.height) * 0.015f);
+                    _touchTap.Begin(touch.fingerId, position.x, position.y, maxMovement, IsTouchOverUi(touch));
+                    break;
+                case TouchPhase.Moved:
+                    _touchTap.Move(touch.fingerId, position.x, position.y);
+                    break;
+                case TouchPhase.Ended:
+                    bool blocked = IsTouchOverUi(touch);
+                    if (_touchTap.End(touch.fingerId, position.x, position.y, blocked))
+                        UpdatePointer(position, clicked: true, cancel: false);
+                    else if (blocked)
+                        ClearHover();
+                    break;
+                case TouchPhase.Canceled:
+                    _touchTap.Cancel();
+                    break;
+            }
+        }
+
+        private bool IsTouchOverUi(Touch touch)
+        {
+            var events = EventSystem.current;
+            if (events == null) return false;
+
+            // 用当前触点射线检测 UI，结果不依赖 EventSystem 与牌桌脚本的 Update 先后。
+            var pointer = new PointerEventData(events) { position = touch.position, pointerId = touch.fingerId };
+            events.RaycastAll(pointer, _uiHits);
+            bool blocked = _uiHits.Exists(hit => hit.module is GraphicRaycaster);
+            _uiHits.Clear();
+            return blocked;
+        }
+
+        private void OnDisable() => _touchTap.Cancel();
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) _touchTap.Cancel();
+        }
+
+        private void UpdatePointer(Vector2 position, bool clicked, bool cancel)
+        {
             Camera cam = Camera.main;
             if (cam == null) return;
 
-            Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+            Ray ray = cam.ScreenPointToRay(position);
 
             if (!InputEnabled)
             {
@@ -85,7 +164,7 @@ namespace ColdHer.Presentation
             }
 
             // 必选技能人物阶段不响应右键取消；普通选牌与怀疑阶段支持右键取消
-            if (!IsSelectingPlayerTarget && Input.GetMouseButtonDown(1))
+            if (!IsSelectingPlayerTarget && cancel)
             {
                 OnCancelRequested?.Invoke();
                 return;
@@ -94,16 +173,16 @@ namespace ColdHer.Presentation
             if (IsSelectingPlayerTarget)
             {
                 ClearInspectStudentHover();
-                UpdatePlayerTargetRaycast(ray, Input.GetMouseButtonDown(0));
+                UpdatePlayerTargetRaycast(ray, clicked);
             }
             else if (IsSelectingDoubtZone)
             {
                 ClearInspectStudentHover();
-                UpdateDoubtZoneRaycast(ray, Input.GetMouseButtonDown(0));
+                UpdateDoubtZoneRaycast(ray, clicked);
             }
             else
             {
-                UpdateCardRaycast(ray, Input.GetMouseButtonDown(0));
+                UpdateCardRaycast(ray, clicked);
                 // 卡牌检视优先：仅当未悬停在 3D 卡牌上时才触发人物档案悬停，避免两个面板叠压
                 if (_hoveredCard != null)
                 {

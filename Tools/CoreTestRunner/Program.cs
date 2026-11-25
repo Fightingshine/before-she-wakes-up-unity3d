@@ -89,6 +89,7 @@ namespace CoreTestRunner
 
             var tests = new List<(string Name, Action Test)>
             {
+                ("TableTouchTap_RejectsUiDragAndInterruptedGestures", TableTouchTap_RejectsUiDragAndInterruptedGestures),
                 ("DeckHasExact24CardsAndOfficialDistribution", DeckHasExact24CardsAndOfficialDistribution),
                 ("Victory_Priority1_AlienImprisonedWinsOverAll", Victory_Priority1_AlienImprisonedWinsOverAll),
                 ("Victory_Priority2_InfectedWinsOnPreservationFail", Victory_Priority2_InfectedWinsOnPreservationFail),
