@@ -262,7 +262,17 @@ namespace CoreTestRunner
             game.Host.Tick();
             Require(game.AllViews.Count > before && !game.Views[0].Seats[0].IsAiControlled, "到期应仅代选一步。");
 
-            var remote = game.LastDecision(1);
+            var remote = game.Decisions.LastOrDefault(item => item.Seat == 1).Decision;
+            // AI 代选可能发动班长等多步技能；后续选人/选牌仍交还在线真人。
+            for (int i = 0; remote == null && i < 4; i++)
+            {
+                var followUp = game.LastDecision(0);
+                Require(followUp.DecisionId != first.DecisionId && followUp.RemainingMillis == 60_000,
+                    "代选不应吞掉在线真人的技能续选窗口。");
+                Require(game.Submit(0, followUp, DefaultOption(followUp)), "在线真人应能完成代选引出的技能续选。");
+                remote = game.Decisions.LastOrDefault(item => item.Seat == 1).Decision;
+            }
+            Require(remote != null, "在合法续选后仍未收到客机决策窗口。");
             int remoteViews = game.AllViews.Count(view => view.ViewerSeat == 1);
             int remoteWindows = game.Decisions.Count(item => item.Seat == 1);
             game.Host.Drop(1);

@@ -15,6 +15,7 @@ MonoBehaviour:
   PreservationThreshold: 8
   MaxTurnLimit: 60
   FixedSeedOverride: -1
+  AiBonusStudentWins: 0
   CardDealDuration: 0.24
   CardMoveDuration: 0.36
   CardFlipDuration: 0.28

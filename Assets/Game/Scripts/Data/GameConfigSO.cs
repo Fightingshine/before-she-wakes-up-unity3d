@@ -13,6 +13,11 @@ namespace ColdHer.Data
         [Tooltip("非负数可锁定固定发牌种子，方便复现与答辩测试；-1 为随机")]
         public int FixedSeedOverride = -1;
 
+        [Header("人机决策")]
+        [InspectorName("学生胜利推演加分")]
+        [Tooltip("关闭时 AI 推演中所有获胜均为 1 分；开启时学生胜为 2 分。不改变玩家积分。")]
+        public bool AiBonusStudentWins;
+
         [Header("3D 卡牌动画与手感参数")]
         [Range(0.08f, 0.8f)] public float CardDealDuration = 0.24f;
         [Range(0.15f, 1.0f)] public float CardMoveDuration = 0.36f;

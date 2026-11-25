@@ -41,7 +41,7 @@ namespace ColdHer.Core
             public int TargetPlayerId;
             public int Reward;
             public int Samples;
-            public double InformationBonus;
+            public double PreferenceBonus;
             public object Choice;
         }
 
@@ -53,11 +53,11 @@ namespace ColdHer.Core
             private bool _hasUsedOverride;
 
             public RootActionOverridePolicy(int rootPlayerId, ObservedTurnAction forcedAction,
-                AIPersonalityProfile profile, int seed)
+                AIPersonalityProfile profile, int seed, bool bonusStudentWins)
             {
                 _rootPlayerId = rootPlayerId;
                 _forcedAction = forcedAction;
-                _rolloutPolicy = new MemoryAIStrategy(profile, seed, enableOutcomeSearch: false);
+                _rolloutPolicy = new MemoryAIStrategy(profile, seed, enableOutcomeSearch: false, bonusStudentWins: bonusStudentWins);
             }
 
             public void RequestTurnAction(PlayerObservation observation, Action<ObservedTurnAction> onChosen)
@@ -92,6 +92,7 @@ namespace ColdHer.Core
             public int? IntegerValue;
             public bool? BooleanValue;
             public int? TopStudentUserId;
+            public double CardPreference;
             public bool Applied;
 
             public ReplayChoice Clone() => new ReplayChoice
@@ -133,7 +134,7 @@ namespace ColdHer.Core
             public SkillReplayPolicy(int playerId, int skillActorPlayerId, CardType? skillCardType,
                 ObservedTurnAction forcedTurnAction, ReplayChoice choice, AIPersonalityProfile profile, int seed,
                 int forcedTargetPlayerId = -1, string forcedTargetPrompt = null,
-                ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null)
+                ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
             {
                 _playerId = playerId;
                 _skillActorPlayerId = skillActorPlayerId;
@@ -144,7 +145,7 @@ namespace ColdHer.Core
                 _forcedTargetPrompt = forcedTargetPrompt ?? string.Empty;
                 _priorZoneChoice = priorZoneChoice;
                 _priorZonePickKind = priorZonePickKind;
-                _fallback = new MemoryAIStrategy(profile, seed, enableOutcomeSearch: false);
+                _fallback = new MemoryAIStrategy(profile, seed, enableOutcomeSearch: false, bonusStudentWins: bonusStudentWins);
             }
 
             public void RequestTurnAction(PlayerObservation observation, Action<ObservedTurnAction> onChosen)
@@ -287,12 +288,12 @@ namespace ColdHer.Core
         }
 
         public static ObservedTurnAction ChooseTurnAction(PlayerObservation observation,
-            AIPersonalityProfile profile, int seed, int sampleCount = DefaultSampleCount)
+            AIPersonalityProfile profile, int seed, int sampleCount = DefaultSampleCount, bool bonusStudentWins = false)
         {
             long started = Stopwatch.GetTimestamp();
             try
             {
-                return ChooseTurnActionCore(observation, profile, seed, sampleCount);
+                return ChooseTurnActionCore(observation, profile, seed, sampleCount, bonusStudentWins);
             }
             finally
             {
@@ -302,25 +303,29 @@ namespace ColdHer.Core
 
         public static int? ChooseTargetPlayer(PlayerObservation observation, TargetPlayerRequest request,
             AIPersonalityProfile profile, int seed, int sampleCount = 4,
-            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null)
+            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
-            if (request == null || request.CandidatePlayerIds.Count == 0) return null;
+            if (observation == null || request == null || request.CandidatePlayerIds.Count == 0) return null;
+            var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
             var choices = request.CandidatePlayerIds.Select(playerId => new ReplayChoice
             {
                 ViewerPlayerId = observation?.ViewerPlayerId ?? -1,
                 Stage = AIDecisionStage.TargetPlayer,
                 Prompt = request.Prompt,
-                IntegerValue = playerId
+                IntegerValue = playerId,
+                CardPreference = plan.TargetBonus(observation, observation.Players.FirstOrDefault(player => player.PlayerId == playerId),
+                    request.Prompt)
             }).ToList();
             return ChooseSkillChoice(observation, AIDecisionStage.TargetPlayer, request.Prompt,
-                null, null, choices, profile, seed, sampleCount, priorZoneChoice, priorZonePickKind) as int?;
+                null, null, choices, profile, seed, sampleCount, priorZoneChoice, priorZonePickKind, bonusStudentWins) as int?;
         }
 
         public static int? ChooseHandCard(PlayerObservation observation, HandCardRequest request,
             AIPersonalityProfile profile, int seed, int sampleCount = 4,
-            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null)
+            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
             if (request == null || request.CandidateTokens.Count == 0 && !request.AllowSkip) return null;
+            var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
             var tokens = request.CandidateTokens.ToList();
             if (request.AllowSkip) tokens.Add(-1);
             var choices = tokens.Select(token => new ReplayChoice
@@ -328,33 +333,41 @@ namespace ColdHer.Core
                 ViewerPlayerId = observation?.ViewerPlayerId ?? -1,
                 Stage = AIDecisionStage.HandCard,
                 Prompt = request.Prompt,
-                IntegerValue = token
+                IntegerValue = token,
+                CardPreference = plan.HandChoiceBonus(token)
             }).ToList();
             return ChooseSkillChoice(observation, AIDecisionStage.HandCard, request.Prompt,
-                null, null, choices, profile, seed, sampleCount, priorZoneChoice, priorZonePickKind) as int?;
+                null, null, choices, profile, seed, sampleCount, priorZoneChoice, priorZonePickKind, bonusStudentWins) as int?;
         }
 
         public static int? ChooseZoneCard(PlayerObservation observation, ZoneCardRequest request,
-            AIPersonalityProfile profile, int seed, int sampleCount = 4)
+            AIPersonalityProfile profile, int seed, int sampleCount = 4, bool bonusStudentWins = false)
         {
+            var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
+            request = AICardEvaluations.KeepHarmonyWhenPicking(observation, request, plan);
             if (request == null || request.Options.Count == 0 && !request.AllowSkip) return null;
-            var tokens = request.Options.Select(option => option.Token).ToList();
-            if (request.AllowSkip) tokens.Add(-1);
-            var choices = tokens.Select(token => new ReplayChoice
+            bool healthCare = request.Kind == ZonePickKind.OtherFaceUpNonHealthCare && observation != null;
+            var choices = request.Options.Select(option => new ReplayChoice
             {
                 ViewerPlayerId = observation?.ViewerPlayerId ?? -1,
                 Stage = AIDecisionStage.ZoneCard,
                 Prompt = request.Prompt,
-                IntegerValue = token
+                IntegerValue = option.Token,
+                CardPreference = healthCare ? .13 * AICardEvaluations.AcquiredCardValue(observation, option.KnownType, plan)
+                    : observation == null ? 0 : plan.ZoneBonus(observation, request.Kind, option)
             }).ToList();
+            if (request.AllowSkip)
+                choices.Add(new ReplayChoice { ViewerPlayerId = observation?.ViewerPlayerId ?? -1,
+                    Stage = AIDecisionStage.ZoneCard, Prompt = request.Prompt, IntegerValue = -1 });
             return ChooseSkillChoice(observation, AIDecisionStage.ZoneCard, request.Prompt,
-                request.Kind, null, choices, profile, seed, sampleCount) as int?;
+                request.Kind, null, choices, profile, seed, sampleCount, bonusStudentWins: bonusStudentWins) as int?;
         }
 
         public static bool? ChooseAlienBluff(PlayerObservation observation, AlienBluffRequest request,
-            AIPersonalityProfile profile, int seed, int sampleCount = 4)
+            AIPersonalityProfile profile, int seed, int sampleCount = 4, bool bonusStudentWins = false)
         {
             if (request == null) return null;
+            var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
             var choices = new List<ReplayChoice>
             {
                 new ReplayChoice
@@ -369,17 +382,18 @@ namespace ColdHer.Core
                     ViewerPlayerId = observation?.ViewerPlayerId ?? -1,
                     Stage = AIDecisionStage.AlienBluff,
                     BooleanValue = true,
-                    TopStudentUserId = request.TopStudentUserId
+                    TopStudentUserId = request.TopStudentUserId,
+                    CardPreference = plan.Goal == Faction.Alien ? .14 : -.14
                 }
             };
             return ChooseSkillChoice(observation, AIDecisionStage.AlienBluff, string.Empty,
-                null, request.TopStudentUserId, choices, profile, seed, sampleCount) as bool?;
+                null, request.TopStudentUserId, choices, profile, seed, sampleCount, bonusStudentWins: bonusStudentWins) as bool?;
         }
 
         private static object ChooseSkillChoice(PlayerObservation observation, AIDecisionStage stage,
             string prompt, ZonePickKind? zonePickKind, int? topStudentUserId,
             IReadOnlyList<ReplayChoice> choices, AIPersonalityProfile profile, int seed, int sampleCount,
-            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null)
+            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
             long started = Stopwatch.GetTimestamp();
             try
@@ -394,9 +408,7 @@ namespace ColdHer.Core
                 var scores = choices.Select(choice => new CandidateScore
                 {
                     Choice = choice,
-                    InformationBonus = stage == AIDecisionStage.TargetPlayer && context.SkillCardType == CardType.Discipline
-                        ? Math.Min(0.40, 0.08 * AIStrategyRules.DisciplineTargetValue(observation,
-                            observation.Players.FirstOrDefault(player => player.PlayerId == choice.IntegerValue))) : 0
+                    PreferenceBonus = choice.CardPreference
                 }).ToList();
 
                 for (int worldIndex = 0; worldIndex < sampled.Worlds.Count; worldIndex++)
@@ -414,7 +426,7 @@ namespace ColdHer.Core
                         int? reward = Simulate(observation, replayWorld, null, profile, rulesSeed,
                             branch, context.SkillActorPlayerId, context.SkillCardType, context.IsInfectionPick,
                             context.ReplayTargetPlayerId, context.ReplayTargetPrompt,
-                            priorZoneChoice, priorZonePickKind);
+                            priorZoneChoice, priorZonePickKind, bonusStudentWins);
                         if (!branch.Applied || !reward.HasValue) continue;
                         score.Samples++;
                         score.Reward += reward.Value;
@@ -425,7 +437,7 @@ namespace ColdHer.Core
                 foreach (var score in scores)
                 {
                     if (score.Samples == 0) continue;
-                    if (best == null || CompareReward(score, best) > 0)
+                    if (best == null || CompareReward(score, best, bonusStudentWins) > 0)
                         best = score;
                 }
                 if (best == null) return null;
@@ -598,7 +610,7 @@ namespace ColdHer.Core
         }
 
         private static ObservedTurnAction ChooseTurnActionCore(PlayerObservation observation,
-            AIPersonalityProfile profile, int seed, int sampleCount)
+            AIPersonalityProfile profile, int seed, int sampleCount, bool bonusStudentWins)
         {
             if (!AIStrategyRules.SupportsStandardSimulation(observation) || observation.DecisionStage != AIDecisionStage.TurnAction
                 || observation.ViewerPlayerId != observation.CurrentTurnPlayerId)
@@ -612,20 +624,27 @@ namespace ColdHer.Core
             if (cards.Count == 0) return null;
 
             var candidates = new List<CandidateScore>();
+            var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
+            var priorities = AICardEvaluations.ForTurn(observation, plan);
             foreach (var card in cards)
             {
+                double discardCost = plan.Retains(card) ? .28 : 0;
                 if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
                     candidates.Add(new CandidateScore
                     {
                         Card = card,
                         ActionType = PlayActionType.FaceUpSkill,
                         TargetPlayerId = -1,
-                        InformationBonus = 0.35 * AIStrategyRules.InvestigationPriority(observation, card)
+                        PreferenceBonus = plan.InvestigationBonus(observation, card)
+                            + priorities.Bonus(card, PlayActionType.FaceUpSkill) - discardCost
                     });
-                candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1 });
+                candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1,
+                    PreferenceBonus = priorities.Bonus(card, PlayActionType.Preservation) - discardCost });
                 foreach (var player in observation.Players)
                     if (AIStrategyRules.DoubtEvidence(observation, player) > 0)
-                        candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Doubt, TargetPlayerId = player.PlayerId });
+                        candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Doubt, TargetPlayerId = player.PlayerId,
+                            PreferenceBonus = priorities.Bonus(card, PlayActionType.Doubt) - discardCost
+                                + (plan.Goal == Faction.Student && plan.HarmonyReady && card.Value.GetValueOrDefault() > 0 ? .12 : 0) });
             }
 
             var sampled = HiddenInformationSampler.Sample(observation, new Random(seed), sampleCount);
@@ -640,7 +659,7 @@ namespace ColdHer.Core
                     var action = new ObservedTurnAction(candidate.Card.SelectionToken, candidate.ActionType,
                         candidate.TargetPlayerId, string.Empty, string.Empty);
                     lock (DiagnosticsLock) _simulatedMatchCount++;
-                    int? reward = Simulate(observation, world, action, profile, rulesSeed);
+                    int? reward = Simulate(observation, world, action, profile, rulesSeed, bonusStudentWins: bonusStudentWins);
                     if (!reward.HasValue) continue;
                     candidate.Samples++;
                     candidate.Reward += reward.Value;
@@ -651,15 +670,14 @@ namespace ColdHer.Core
             foreach (var candidate in candidates)
             {
                 if (candidate.Samples == 0) continue;
-                int comparison = best == null ? 1 : CompareReward(candidate, best);
+                int comparison = best == null ? 1 : CompareReward(candidate, best, bonusStudentWins);
                 if (comparison > 0 || comparison == 0 && CompareTieBreak(candidate, best, observation) > 0)
                     best = candidate;
             }
 
             if (best == null) return null;
             return new ObservedTurnAction(best.Card.SelectionToken, best.ActionType, best.TargetPlayerId,
-                SelectDialogue(profile, best.ActionType, seed), best.InformationBonus > 0
-                    ? "还有机会跟进，先查清局势再决定。" : "比较合法行动在多种假设牌局下的终局收益。");
+                SelectDialogue(profile, best.ActionType, seed), "比较可行行动的终局收益，并兼顾预计底牌和眼下牌效。");
         }
 
         private static int? Simulate(PlayerObservation observation, SampledWorld world,
@@ -667,7 +685,7 @@ namespace ColdHer.Core
             ReplayChoice replayChoice = null, int replaySkillActorId = -1,
             CardType? replaySkillCardType = null, bool replayInfectionPick = false,
             int replayTargetPlayerId = -1, string replayTargetPrompt = null,
-            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null)
+            ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
             var state = GameState.CreateEmpty(observation.PreservationThreshold, observation.MaxTurnLimit);
             state.Phase = GamePhase.InProgress;
@@ -809,15 +827,15 @@ namespace ColdHer.Core
                 int agentSeed = unchecked(seed + playerId * 104729);
                 IAIPlayerPolicy policy = playerId == observation.ViewerPlayerId
                     ? replayChoice == null
-                        ? (IAIPlayerPolicy)new RootActionOverridePolicy(playerId, rootAction, profile, agentSeed)
+                        ? (IAIPlayerPolicy)new RootActionOverridePolicy(playerId, rootAction, profile, agentSeed, bonusStudentWins)
                         : new SkillReplayPolicy(playerId, replaySkillActorId, replaySkillCardType,
                             null, replayChoice, profile, agentSeed,
-                            replayTargetPlayerId, replayTargetPrompt, priorZoneChoice, priorZonePickKind)
+                            replayTargetPlayerId, replayTargetPrompt, priorZoneChoice, priorZonePickKind, bonusStudentWins)
                     : replayChoice != null && playerId == replaySkillActorId
                         ? new SkillReplayPolicy(playerId, replaySkillActorId, replaySkillCardType,
                             rootAction, null, profile, agentSeed,
-                            replayTargetPlayerId, replayTargetPrompt, priorZoneChoice, priorZonePickKind)
-                        : (IAIPlayerPolicy)new MemoryAIStrategy(profile, agentSeed, enableOutcomeSearch: false);
+                            replayTargetPlayerId, replayTargetPrompt, priorZoneChoice, priorZonePickKind, bonusStudentWins)
+                        : (IAIPlayerPolicy)new MemoryAIStrategy(profile, agentSeed, enableOutcomeSearch: false, bonusStudentWins: bonusStudentWins);
                 var agent = new MemoryAIPlayerAgent(playerId, profile, agentSeed, policy);
                 if (playerId == heldActionActorId)
                 {
@@ -854,7 +872,7 @@ namespace ColdHer.Core
             if (state.Phase != GamePhase.Endgame || engine.LastEndgameResult == null)
                 throw new InvalidOperationException($"规则模拟未能到达真实终局：phase={state.Phase}, turn={state.TurnCount}/{state.MaxTurnLimit}, "
                     + $"root={observation.ViewerPlayerId}, current={state.CurrentTurnPlayerId}, pending={engine.PendingDecision?.DecisionKind.ToString() ?? "none"}。");
-            return AIStrategyRules.OutcomeReward(engine.LastEndgameResult, observation.ViewerPlayerId);
+            return AIStrategyRules.OutcomeReward(engine.LastEndgameResult, observation.ViewerPlayerId, bonusStudentWins);
         }
 
         private static CardInstance FindSampledCard(ObservedCard known, List<CardInstance>[] hands,
@@ -907,18 +925,20 @@ namespace ColdHer.Core
             return true;
         }
 
-        private static int CompareReward(CandidateScore left, CandidateScore right)
+        private static int CompareReward(CandidateScore left, CandidateScore right, bool bonusStudentWins)
         {
             double leftReward = (double)left.Reward / left.Samples;
             double rightReward = (double)right.Reward / right.Samples;
-            // 调查不能把所有样本都输的候选推到仍有获胜样本的行动之前。
+            // 策略偏好不能把所有样本都输的候选推到仍有获胜样本的行动之前。
             if ((leftReward == 0) != (rightReward == 0)) return leftReward.CompareTo(rightReward);
-            // 调查加权不能超过所有有效样本都已实现学生胜的收益。
-            int comparison = Math.Min(2, leftReward + left.InformationBonus)
-                .CompareTo(Math.Min(2, rightReward + right.InformationBonus));
+            int maxReward = bonusStudentWins ? 2 : 1;
+            // 每个样本都达到最高收益时，不为偏好牺牲已有的确定路线。
+            if ((leftReward == maxReward) != (rightReward == maxReward)) return leftReward.CompareTo(rightReward);
+            int comparison = Math.Min(maxReward, leftReward + left.PreferenceBonus)
+                .CompareTo(Math.Min(maxReward, rightReward + right.PreferenceBonus));
             if (comparison != 0) return comparison;
             comparison = leftReward.CompareTo(rightReward);
-            return comparison != 0 ? comparison : left.InformationBonus.CompareTo(right.InformationBonus);
+            return comparison != 0 ? comparison : left.PreferenceBonus.CompareTo(right.PreferenceBonus);
         }
 
         private static int CompareTieBreak(CandidateScore left, CandidateScore right, PlayerObservation observation)

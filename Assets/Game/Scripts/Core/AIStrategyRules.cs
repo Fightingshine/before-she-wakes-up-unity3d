@@ -6,10 +6,10 @@ namespace ColdHer.Core
 {
     internal static class AIStrategyRules
     {
-        internal static int OutcomeReward(EndgameResult result, int playerId)
+        internal static int OutcomeReward(EndgameResult result, int playerId, bool bonusStudentWins = false)
         {
             if (!result.IsWinner(playerId)) return 0;
-            return result.Outcome == EndgameOutcomeType.StudentWin ? 2 : 1;
+            return bonusStudentWins && result.Outcome == EndgameOutcomeType.StudentWin ? 2 : 1;
         }
 
         internal static int DoubtEvidence(PlayerObservation observation, ObservedPlayer player)

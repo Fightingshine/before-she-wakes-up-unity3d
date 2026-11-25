@@ -166,7 +166,7 @@ namespace ColdHer.Presentation
             for (int i = 0; i < 3; i++)
             {
                 var aiProfile = Config.GetAIProfileForSeat(i + 1);
-                _aiAgents[i] = new MemoryAIPlayerAgent(i + 1, aiProfile);
+                _aiAgents[i] = new MemoryAIPlayerAgent(i + 1, aiProfile, bonusStudentWins: Config.AiBonusStudentWins);
             }
 
             IPlayerAgent[] agents = { _humanAgent, _aiAgents[0], _aiAgents[1], _aiAgents[2] };
