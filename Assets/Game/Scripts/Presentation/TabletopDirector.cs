@@ -31,6 +31,8 @@ namespace ColdHer.Presentation
         public bool DemoXrayMode { get; private set; }
         public bool FastSpeedMode { get; private set; }
         public bool IsAnimating { get; private set; }
+        public bool DebugPerspectiveMode => _debugModeActive;
+        public int ActiveViewSeat => _debugModeActive && _debugViewSeat >= 0 && _debugViewSeat < SeatCount ? _debugViewSeat : HumanSeat;
 
         public int ToDisplaySeat(int logicalSeat) => logicalSeat < 0 ? -1 : (logicalSeat - HumanSeat + SeatCount) % SeatCount;
         public int ToLogicalSeat(int displaySeat) => (displaySeat + HumanSeat) % SeatCount;
@@ -47,6 +49,9 @@ namespace ColdHer.Presentation
         private MatchReplayRecord _lastCompletedReplay;
         private EndgameResult _lastEndgameResult;
         private TabletopReplayController _inPlaceReplay;
+        private DebugPerspectiveOverlay _debugOverlay;
+        private bool _debugModeActive;
+        private int _debugViewSeat = -1;
         private bool _raycastSubscribed;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
@@ -154,6 +159,113 @@ namespace ColdHer.Presentation
             {
                 ToggleDemoXrayMode();
             }
+
+            // F3 一键进入/退出调试视角模式；开启后按 1~N 切入任意人物视角，按 0 返回己方视角
+            if (Engine != null && Engine.State != null && Engine.State.Phase == GamePhase.InProgress)
+            {
+                DebugPerspectiveOverlay.HandleHotkeys(
+                    ref _debugModeActive,
+                    SeatCount,
+                    HumanSeat,
+                    ToggleDebugPerspectiveMode,
+                    SetDebugPerspectiveSeat);
+            }
+        }
+
+        private DebugPerspectiveOverlay EnsureDebugOverlay()
+        {
+            if (_debugOverlay != null) return _debugOverlay;
+            Transform canvas = hudController != null ? hudController.transform : FindObjectOfType<Canvas>()?.transform;
+            if (canvas == null) return null;
+            _debugOverlay = DebugPerspectiveOverlay.Create(canvas, SetDebugPerspectiveSeat, () => ExitDebugPerspectiveMode(restoreVisuals: true));
+            return _debugOverlay;
+        }
+
+        private string[] GetSeatDisplayNames()
+        {
+            var names = new string[SeatCount];
+            for (int i = 0; i < SeatCount; i++)
+            {
+                names[i] = Engine != null && Engine.State != null && i < Engine.State.Players.Length
+                    ? Engine.State.Players[i].SeatName
+                    : $"{i + 1}号位";
+            }
+            return names;
+        }
+
+        public void ToggleDebugPerspectiveMode()
+        {
+            if (Engine == null || Engine.State == null || Engine.State.Phase != GamePhase.InProgress) return;
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (_debugModeActive)
+            {
+                ExitDebugPerspectiveMode(restoreVisuals: true);
+                return;
+            }
+            _debugModeActive = true;
+            _debugViewSeat = HumanSeat;
+            EnsureDebugOverlay()?.Show(GetSeatDisplayNames(), HumanSeat, ActiveViewSeat);
+        }
+
+        public void SetDebugPerspectiveSeat(int seatIndex)
+        {
+            if (!_debugModeActive || Engine == null || Engine.State == null) return;
+            int clamped = Mathf.Clamp(seatIndex, 0, SeatCount - 1);
+            if (_debugViewSeat == clamped)
+            {
+                _debugOverlay?.UpdateState(GetSeatDisplayNames(), HumanSeat, ActiveViewSeat);
+                return;
+            }
+
+            _debugViewSeat = clamped;
+            if (ActiveViewSeat != HumanSeat)
+            {
+                ClearCardSelection();
+            }
+
+            hudController?.HideStudentDossier();
+            hudController?.HideCardInspector();
+            ApplyActiveViewSeatVisuals(instantCamera: false);
+            _debugOverlay?.UpdateState(GetSeatDisplayNames(), HumanSeat, ActiveViewSeat);
+
+            if (ActiveViewSeat == HumanSeat && _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+            {
+                hudController?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+            }
+        }
+
+        private void ExitDebugPerspectiveMode(bool restoreVisuals)
+        {
+            if (!_debugModeActive) return;
+            bool wasOtherSeat = ActiveViewSeat != HumanSeat;
+            _debugModeActive = false;
+            _debugViewSeat = -1;
+            _debugOverlay?.Hide();
+            if (!restoreVisuals) return;
+
+            if (wasOtherSeat)
+            {
+                hudController?.HideStudentDossier();
+                hudController?.HideCardInspector();
+                ApplyActiveViewSeatVisuals(instantCamera: false);
+                if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+                {
+                    hudController?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+                }
+            }
+        }
+
+        private void ApplyActiveViewSeatVisuals(bool instantCamera)
+        {
+            int viewSeat = ActiveViewSeat;
+            if (slotLayout != null) slotLayout.SetActiveViewSeat(viewSeat);
+            if (atmosphereController != null) atmosphereController.SetViewSeat(viewSeat, instant: instantCamera);
+            SeatedStudentController.BroadcastCameraSeat(viewSeat);
+            if (Engine != null && Engine.State != null && !IsAnimating)
+            {
+                SnapAllCardsToStatePositions();
+            }
+            RefreshAllCardVisualStates();
         }
 
         private void OnDestroy()
@@ -491,13 +603,14 @@ namespace ColdHer.Presentation
         {
             _hoveredStudentSeat = logicalSeat;
             if (hudController == null) return;
-            if (logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == HumanSeat)
+            int viewSeat = ActiveViewSeat;
+            if (logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == viewSeat)
             {
                 hudController.HideStudentDossier();
                 return;
             }
 
-            int screenSlot = ToDisplaySeat(logicalSeat);
+            int screenSlot = (logicalSeat - viewSeat + SeatCount) % SeatCount;
             bool isActiveTurn = Engine != null
                 && Engine.State.Phase == GamePhase.InProgress
                 && Engine.State.CurrentTurnPlayerId == logicalSeat;
@@ -515,9 +628,10 @@ namespace ColdHer.Presentation
             }
             hudController.HideStudentDossier();
 
-            // 人类手牌（真实逻辑席位 HumanSeat）、场上正面牌、或透视开启时可查看完整卡面详情
+            int viewSeat = ActiveViewSeat;
+            // 当前视角手牌、场上正面牌、或透视开启时可查看完整卡面详情
             bool canReveal = card.IsFaceUp
-                || (card.CurrentZone == CardZone.Hand && card.OwnerPlayerId == HumanSeat)
+                || (card.CurrentZone == CardZone.Hand && card.OwnerPlayerId == viewSeat)
                 || DemoXrayMode;
 
             if (canReveal)
@@ -526,8 +640,8 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            // 背面牌若在人类记忆追踪器中已知，则展示“记忆中已知的牌”
-            if (Engine != null && Engine.Knowledge.TryGetLocatedKnownType(HumanSeat, card.InstanceId, out var knownType))
+            // 背面牌若在当前视角记忆追踪器中已知，则展示“记忆中已知的牌”
+            if (Engine != null && Engine.Knowledge.TryGetLocatedKnownType(viewSeat, card.InstanceId, out var knownType))
             {
                 hudController.ShowCardInspector(knownType, isFromMemory: true);
             }
@@ -540,6 +654,12 @@ namespace ColdHer.Presentation
         private void HandleCardClicked(CardView card)
         {
             if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
+            if (ActiveViewSeat != HumanSeat)
+            {
+                string viewName = Engine != null && Engine.State != null ? Engine.State.Players[ActiveViewSeat].SeatName : $"{ActiveViewSeat + 1}号位";
+                hudController?.ShowToast($"当前处于调试视角（{viewName}），按 0 或 F3 返回己方视角后可出牌");
+                return;
+            }
             if (card == null || card.CurrentZone != CardZone.Hand || card.OwnerPlayerId != HumanSeat) return;
 
             AudioManager.EnsureInstance().PlayUiClick();
@@ -779,7 +899,8 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.MatchEnded:
-                    // 终局后清除断点续局存档、记录战绩并保存本局复盘档案
+                    // 终局后退出调试视角、清除断点续局存档、记录战绩并保存本局复盘档案
+                    ExitDebugPerspectiveMode(restoreVisuals: true);
                     SaveManager.ClearMatchSnapshot();
                     SaveManager.RecordMatchResult(evt.EndgameResult, HumanSeat, Config);
                     _lastEndgameResult = evt.EndgameResult;
@@ -865,7 +986,7 @@ namespace ColdHer.Presentation
                     var card = hand[round];
                     if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
 
-                    bool showFront = (p == HumanSeat);
+                    bool showFront = (p == ActiveViewSeat);
                     view.CurrentZone = CardZone.Hand;
                     view.OwnerPlayerId = p;
                     slotLayout.GetCardTransform(CardZone.Hand, p, round, hand.Count, showFront, out var pos, out var rot);
@@ -920,7 +1041,7 @@ namespace ColdHer.Presentation
             for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 var seat = Engine.State.Players[p];
-                anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, p, faceUpOverride: p == HumanSeat, dur);
+                anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, p, faceUpOverride: p == ActiveViewSeat, dur);
                 anyMoved |= AnimateCardList(seat.FaceUpCards, CardZone.FaceUp, p, faceUpOverride: true, dur);
                 anyMoved |= AnimateCardList(seat.DoubtCards, CardZone.Doubt, p, faceUpOverride: false, dur);
             }
@@ -963,7 +1084,7 @@ namespace ColdHer.Presentation
             for (int p = 0; p < Engine.State.SeatCount; p++)
             {
                 var seat = Engine.State.Players[p];
-                SnapCardList(seat.Hand, CardZone.Hand, p, p == HumanSeat);
+                SnapCardList(seat.Hand, CardZone.Hand, p, p == ActiveViewSeat);
                 SnapCardList(seat.FaceUpCards, CardZone.FaceUp, p, true);
                 SnapCardList(seat.DoubtCards, CardZone.Doubt, p, false);
             }
@@ -1085,6 +1206,7 @@ namespace ColdHer.Presentation
         private void OpenInPlaceReplay()
         {
             if (_lastCompletedReplay == null) return;
+            ExitDebugPerspectiveMode(restoreVisuals: false);
             AudioManager.EnsureInstance().PlayUiClick();
             if (endgameOverlay != null) endgameOverlay.Hide();
             UnsubscribeRaycast();
@@ -1124,14 +1246,15 @@ namespace ColdHer.Presentation
         private void RefreshAllCardVisualStates()
         {
             if (Engine == null || Engine.State == null) return;
-            bool humanCanPlayNow = _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating;
+            int viewSeat = ActiveViewSeat;
+            bool humanCanPlayNow = _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating && viewSeat == HumanSeat;
 
             foreach (var kv in _cardViews)
             {
                 var view = kv.Value;
                 if (view == null) continue;
 
-                // 所有桌面牌均可悬停检视，但只有人类手牌在自己回合时呈现可操作态
+                // 所有桌面牌均可悬停检视，但只有人类手牌在自己回合且处于己方视角时呈现可操作态
                 view.IsInteractable = true;
                 bool isUnplayablePrisoner = humanCanPlayNow
                     && view.CurrentZone == CardZone.Hand
@@ -1139,7 +1262,7 @@ namespace ColdHer.Presentation
                     && view.CardType == CardType.Prisoner;
                 view.SetDisabledVisual(isUnplayablePrisoner);
 
-                CardType? known = Engine.Knowledge.TryGetLocatedKnownType(HumanSeat, view.InstanceId, out var kt) ? kt : (CardType?)null;
+                CardType? known = Engine.Knowledge.TryGetLocatedKnownType(viewSeat, view.InstanceId, out var kt) ? kt : (CardType?)null;
                 view.RefreshBackBadge(known, DemoXrayMode);
             }
         }

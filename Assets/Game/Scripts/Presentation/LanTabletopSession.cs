@@ -62,6 +62,9 @@ namespace ColdHer.Presentation
         private GameState _names;
         private TableAtmosphereController _atmosphere;
         private TabletopReplayController _replay;
+        private DebugPerspectiveOverlay _debugOverlay;
+        private bool _debugModeActive;
+        private int _debugViewSeat = -1;
         private Coroutine _skillBannerCoroutine;
         private bool _raycastSubscribed;
         private bool _viewSeatInitialized;
@@ -121,7 +124,8 @@ namespace ColdHer.Presentation
             ? _lastView.Seats.Length
             : (_session != null ? _session.ActiveSeatCount : GameState.DefaultPlayerCount);
         private int ActiveRoundSeat => _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
-        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + SeatCount) % SeatCount;
+        private int ActiveViewSeat => _debugModeActive && _debugViewSeat >= 0 && _debugViewSeat < SeatCount ? _debugViewSeat : ActiveRoundSeat;
+        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveViewSeat + SeatCount) % SeatCount;
         private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
 
         private string GetCharacterName(int seatId)
@@ -246,7 +250,114 @@ namespace ColdHer.Presentation
             _journal.gameObject.SetActive(false);
         }
 
-        private void Update() { if (_session != null) UpdateClock(); }
+        private void Update()
+        {
+            if (_session == null) return;
+            UpdateClock();
+            if (_lastView != null && !_lastView.HasEndgame && (_replay == null || !_replay.IsActive))
+            {
+                DebugPerspectiveOverlay.HandleHotkeys(
+                    ref _debugModeActive,
+                    SeatCount,
+                    ActiveRoundSeat,
+                    ToggleDebugPerspectiveMode,
+                    SetDebugPerspectiveSeat);
+            }
+        }
+
+        private DebugPerspectiveOverlay EnsureDebugOverlay()
+        {
+            if (_debugOverlay != null) return _debugOverlay;
+            Transform canvas = _gameHud != null ? _gameHud.transform : FindObjectOfType<Canvas>()?.transform;
+            if (canvas == null) return null;
+            _debugOverlay = DebugPerspectiveOverlay.Create(canvas, SetDebugPerspectiveSeat, () => ExitDebugPerspectiveMode(restoreVisuals: true));
+            return _debugOverlay;
+        }
+
+        private string[] GetSeatDisplayNames()
+        {
+            int count = SeatCount;
+            var names = new string[count];
+            for (int i = 0; i < count; i++) names[i] = GetCharacterName(i);
+            return names;
+        }
+
+        private void ToggleDebugPerspectiveMode()
+        {
+            if (_lastView == null || _lastView.HasEndgame || (_replay != null && _replay.IsActive)) return;
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (_debugModeActive)
+            {
+                ExitDebugPerspectiveMode(restoreVisuals: true);
+                return;
+            }
+            _debugModeActive = true;
+            _debugViewSeat = ActiveRoundSeat;
+            EnsureDebugOverlay()?.Show(GetSeatDisplayNames(), ActiveRoundSeat, ActiveViewSeat);
+        }
+
+        private void SetDebugPerspectiveSeat(int seatIndex)
+        {
+            if (!_debugModeActive || _lastView == null) return;
+            int clamped = Mathf.Clamp(seatIndex, 0, SeatCount - 1);
+            if (_debugViewSeat == clamped)
+            {
+                _debugOverlay?.UpdateState(GetSeatDisplayNames(), ActiveRoundSeat, ActiveViewSeat);
+                return;
+            }
+
+            _debugViewSeat = clamped;
+            if (ActiveViewSeat != ActiveRoundSeat)
+            {
+                if (_targetDecision != null && _targetIsDoubt) EndTargetSelection();
+                _selectedSlot = -1;
+                _selectedCard = null;
+                foreach (var card in _cards.Values) card.SetSelected(false);
+                _layout?.SetActionPreviewZone(0);
+                _gameHud?.HideActionChoiceBar();
+            }
+
+            _gameHud?.HideStudentDossier();
+            _gameHud?.HideCardInspector();
+            ApplyActiveViewSeatVisuals(instantCamera: false);
+            _debugOverlay?.UpdateState(GetSeatDisplayNames(), ActiveRoundSeat, ActiveViewSeat);
+
+            if (ActiveViewSeat == ActiveRoundSeat && _session.CurrentDecision?.Kind == LanDecisionKind.TurnAction && _targetDecision == null)
+            {
+                _gameHud?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+            }
+        }
+
+        private void ExitDebugPerspectiveMode(bool restoreVisuals)
+        {
+            if (!_debugModeActive) return;
+            bool wasOtherSeat = ActiveViewSeat != ActiveRoundSeat;
+            _debugModeActive = false;
+            _debugViewSeat = -1;
+            _debugOverlay?.Hide();
+            if (!restoreVisuals) return;
+
+            if (wasOtherSeat)
+            {
+                _gameHud?.HideStudentDossier();
+                _gameHud?.HideCardInspector();
+                ApplyActiveViewSeatVisuals(instantCamera: false);
+                if (_session.CurrentDecision?.Kind == LanDecisionKind.TurnAction && _targetDecision == null)
+                {
+                    _gameHud?.ShowToast("你的回合：点击下方 3D 手牌选择【正面技能 / 调和 / 怀疑】");
+                }
+            }
+        }
+
+        private void ApplyActiveViewSeatVisuals(bool instantCamera)
+        {
+            int viewSeat = ActiveViewSeat;
+            if (_layout != null) _layout.SetActiveViewSeat(viewSeat);
+            if (_atmosphere != null) _atmosphere.SetViewSeat(viewSeat, instant: instantCamera);
+            SeatedStudentController.BroadcastCameraSeat(viewSeat);
+            if (_lastView != null) RenderCards(_lastView);
+            SyncTurnActionBar();
+        }
 
         private void Refresh()
         {
@@ -261,10 +372,12 @@ namespace ColdHer.Presentation
                 }
                 _lastView = view;
                 int mySeat = ActiveRoundSeat;
-                if (_layout != null) _layout.SetActiveViewSeat(mySeat);
-                if (_atmosphere != null) _atmosphere.SetViewSeat(mySeat, instant: !_viewSeatInitialized);
+                if (view.HasEndgame) ExitDebugPerspectiveMode(restoreVisuals: true);
+                int viewSeat = ActiveViewSeat;
+                if (_layout != null) _layout.SetActiveViewSeat(viewSeat);
+                if (_atmosphere != null) _atmosphere.SetViewSeat(viewSeat, instant: !_viewSeatInitialized);
                 _viewSeatInitialized = true;
-                SeatedStudentController.BroadcastCameraSeat(mySeat);
+                SeatedStudentController.BroadcastCameraSeat(viewSeat);
 
                 _names = GameState.CreateEmpty(view.PreservationThreshold, playerCount: view.Seats.Length);
                 foreach (var seat in view.Seats)
@@ -313,6 +426,7 @@ namespace ColdHer.Presentation
                     view.Seats.Sum(seat => seat.HandCount), view.HasEndgame, view.Seats.Length);
                 HoverStudent(_hoveredSeat);
                 RenderCards(view);
+                if (_debugModeActive) _debugOverlay?.UpdateState(GetSeatDisplayNames(), mySeat, ActiveViewSeat);
                 if (view.HasEndgame && view.Endgame != null) ShowEnding(view.Endgame);
             }
 
@@ -405,7 +519,7 @@ namespace ColdHer.Presentation
                 _layout.GetCardTransform((CardZone)slot.Zone, ownerSeat, slot.SlotIndex, slots.Length, faceUp, out var pos, out var rot);
                 float targetScale = _layout.GetCardScale((CardZone)slot.Zone, ownerSeat, faceUp);
                 card.SnapTo(pos, rot, faceUp, targetScale);
-                card.IsInteractable = localHand && canSee && !endgame;
+                card.IsInteractable = localHand && ActiveViewSeat == mySeat && canSee && !endgame;
                 card.RefreshBackBadge(canSee ? (CardType?)type : null, false);
                 if (localHand)
                 {
@@ -446,8 +560,13 @@ namespace ColdHer.Presentation
         private void SelectCard(CardView card)
         {
             if (card == null || _session.CurrentDecision?.Kind != LanDecisionKind.TurnAction
-                || _targetDecision != null
-                || !_ownSlots.TryGetValue(card.InstanceId, out int slot)) return;
+                || _targetDecision != null) return;
+            if (ActiveViewSeat != ActiveRoundSeat)
+            {
+                _gameHud?.ShowToast($"当前处于调试视角（{GetCharacterName(ActiveViewSeat)}），按 0 或 F3 返回己方视角后可出牌");
+                return;
+            }
+            if (!_ownSlots.TryGetValue(card.InstanceId, out int slot)) return;
 
             AudioManager.EnsureInstance().PlayUiClick();
             if (_selectedSlot == slot)
@@ -543,7 +662,7 @@ namespace ColdHer.Presentation
         private void HoverStudent(int logicalSeat)
         {
             _hoveredSeat = logicalSeat;
-            if (_lastView == null || logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == ActiveRoundSeat
+            if (_lastView == null || logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == ActiveViewSeat
                 || _lastView.HasEndgame || _targetDecision != null)
             {
                 _gameHud?.HideStudentDossier();
@@ -559,6 +678,7 @@ namespace ColdHer.Presentation
         {
             var prompt = _session.CurrentDecision;
             if (prompt == null || prompt.Kind != LanDecisionKind.TurnAction || _targetDecision != null
+                || ActiveViewSeat != ActiveRoundSeat
                 || _selectedSlot < 0 || _selectedCard == null)
             {
                 _gameHud?.HideActionChoiceBar();
@@ -772,6 +892,7 @@ namespace ColdHer.Presentation
         private void OpenLanReplay()
         {
             if (_session.CurrentRoundReplay == null) return;
+            ExitDebugPerspectiveMode(restoreVisuals: false);
             AudioManager.EnsureInstance().PlayUiClick();
             if (_ending != null) _ending.Hide();
             _gameHud?.HideActionChoiceBar();
