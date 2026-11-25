@@ -123,6 +123,20 @@ namespace ColdHer.Presentation
                     var rig = target.GetComponentInChildren<Animator>();
                     Require(prefab != null && rig != null && rig.avatar != null && rig.avatar.isValid && rig.isHuman
                         && rig.transform.IsChildOf(target.transform.Find(prefab.name)), role.Id + " 未使用有效的指定骨架");
+                    var runtimeMaterials = AvatarMaterials(target.transform.Find(prefab.name));
+                    var sourceMaterials = AvatarMaterials(prefab.transform);
+                    Require(runtimeMaterials.Length == sourceMaterials.Length && runtimeMaterials.Length > 0
+                        && !runtimeMaterials.Intersect(sourceMaterials).Any(), role.Id + " 未使用独立的 MToon 运行时材质");
+                    bool shouldSuppress = role.Id == "shen-wen" || role.Id == "wei-qi" || role.Id == "bai-qi";
+                    var originalMaps = sourceMaterials.Select(mat => mat.GetTexture("_SphereAdd")).ToArray();
+                    var runtimeMaps = runtimeMaterials.Select(mat => mat.GetTexture("_SphereAdd")).ToArray();
+                    Require(shouldSuppress
+                        ? originalMaps.Any(texture => texture != null && texture != Texture2D.blackTexture)
+                          && runtimeMaps.All(texture => texture == Texture2D.blackTexture)
+                        : originalMaps.SequenceEqual(runtimeMaps), role.Id + " 的暗夜加色反光处理不正确");
+                    VerifyNightTints(role.Id, sourceMaterials, runtimeMaterials);
+                    var rimMaterial = runtimeMaterials.First();
+                    var neutralRim = rimMaterial.GetColor("_RimColor");
                     var hand = rig.GetBoneTransform(HumanBodyBones.RightHand);
                     var hips = rig.GetBoneTransform(HumanBodyBones.Hips);
                     Require(hand != null && hips != null && hips.position.y < 0, role.Id + " 未呈现坐姿");
@@ -141,6 +155,7 @@ namespace ColdHer.Presentation
                     CaptureTableCamera(camera, Path.Combine(_directory, role.Id + "-neutral.png"));
                     SeatedStudentController.BroadcastSelectableTargets(new[] { seat }, isDoubtMode: true);
                     target.SetHovered(true);
+                    Require(rimMaterial.GetColor("_RimColor") != neutralRim, role.Id + " 选中后未改变轮廓光");
                     var badge = target.transform.Find("StudentSelectPromptCanvas/Bg/Txt").GetComponent<TMP_Text>();
                     Require(target.IsSelectable && badge.gameObject.activeInHierarchy && badge.text.Contains(role.DisplayName),
                         role.Id + " 选中名牌不正确");
@@ -159,7 +174,31 @@ namespace ColdHer.Presentation
                     Debug.Log($"TABLE_SMOKE_AVATAR_OK {role.Id} seat={seat}");
                     hud.HideStudentDossier();
                     SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
+                    Require(rimMaterial.GetColor("_RimColor") == neutralRim, role.Id + " 取消选中后未恢复轮廓光");
                     yield return new WaitForSecondsRealtime(.65f);
+                }
+            }
+        }
+
+        private static Material[] AvatarMaterials(Transform root) =>
+            root.GetComponentsInChildren<Renderer>(true).SelectMany(renderer => renderer.sharedMaterials)
+                .Where(mat => mat != null && mat.shader != null && mat.shader.name.Contains("MToon")).ToArray();
+
+        private static void VerifyNightTints(string roleId, Material[] source, Material[] runtime)
+        {
+            // 这是现有旧校舍牌桌的两种基准色。其余八人的原有场景着色不变。
+            float scale = roleId == "wei-qi" ? .75f : 1f;
+            Check("_Color", .64f, .60f, .56f);
+            Check("_ShadeColor", .36f, .38f, .48f);
+
+            void Check(string property, float r, float g, float b)
+            {
+                for (int i = 0; i < source.Length; i++)
+                {
+                    Color original = source[i].GetColor(property);
+                    Color expected = new Color(original.r * r * scale, original.g * g * scale,
+                        original.b * b * scale, original.a);
+                    Require(runtime[i].GetColor(property) == expected, $"{roleId} 的 {property} 运行时颜色不符");
                 }
             }
         }

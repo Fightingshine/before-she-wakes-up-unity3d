@@ -51,6 +51,8 @@ namespace ColdHer.Presentation
         private bool _visualsInitialized;
         private GameObject _appliedPrefab;
         private string _matchDisplayName;
+        private bool _suppressAdditiveReflection;
+        private float _matchNightTintScale = 1f;
 
         // 裙摆骨骼缓存（按层级深度与父骨骼归属精准整理，避免腿穿出裙面或裙摆顶穿桌沿）
         private struct SkirtBoneEntry
@@ -113,13 +115,14 @@ namespace ColdHer.Presentation
             }
         }
 
-        public static bool TryApplyMatchAvatar(int displaySeat, GameObject prefab, string displayName)
+        public static bool TryApplyMatchAvatar(int displaySeat, GameObject prefab, string displayName,
+            bool suppressAdditiveReflection = false, float nightTintScale = 1f)
         {
             var seat = ActiveStudents.Find(student => student != null && student.seatId == displaySeat);
-            return seat != null && seat.ReplaceAvatar(prefab, displayName);
+            return seat != null && seat.ReplaceAvatar(prefab, displayName, suppressAdditiveReflection, nightTintScale);
         }
 
-        private bool ReplaceAvatar(GameObject prefab, string displayName)
+        private bool ReplaceAvatar(GameObject prefab, string displayName, bool suppressAdditiveReflection, float nightTintScale)
         {
             if (prefab == null) return false;
             if (prefab == _appliedPrefab)
@@ -167,6 +170,8 @@ namespace ColdHer.Presentation
             }
             _appliedPrefab = prefab;
             _matchDisplayName = displayName;
+            _suppressAdditiveReflection = suppressAdditiveReflection;
+            _matchNightTintScale = nightTintScale;
             if (_visualsInitialized)
             {
                 RefreshAvatarRig();
@@ -483,12 +488,14 @@ namespace ColdHer.Presentation
                     if (mat.HasProperty("_Color"))
                     {
                         Color c = mat.GetColor("_Color");
-                        mat.SetColor("_Color", new Color(c.r * litMoodTint.r, c.g * litMoodTint.g, c.b * litMoodTint.b, c.a));
+                        mat.SetColor("_Color", new Color(c.r * litMoodTint.r * _matchNightTintScale,
+                            c.g * litMoodTint.g * _matchNightTintScale, c.b * litMoodTint.b * _matchNightTintScale, c.a));
                     }
                     if (mat.HasProperty("_ShadeColor"))
                     {
                         Color sc = mat.GetColor("_ShadeColor");
-                        mat.SetColor("_ShadeColor", new Color(sc.r * shadeMoodTint.r, sc.g * shadeMoodTint.g, sc.b * shadeMoodTint.b, sc.a));
+                        mat.SetColor("_ShadeColor", new Color(sc.r * shadeMoodTint.r * _matchNightTintScale,
+                            sc.g * shadeMoodTint.g * _matchNightTintScale, sc.b * shadeMoodTint.b * _matchNightTintScale, sc.a));
                     }
                     if (mat.HasProperty("_ShadeToony"))
                     {
@@ -511,6 +518,9 @@ namespace ColdHer.Presentation
                         Color em = mat.GetColor("_EmissionColor");
                         mat.SetColor("_EmissionColor", new Color(em.r * 0.2f, em.g * 0.2f, em.b * 0.2f, em.a));
                     }
+                    // MToon 直接叠加 MatCap，不受室内灯光和上方暗夜色调控制。
+                    if (_suppressAdditiveReflection && mat.HasProperty("_SphereAdd"))
+                        mat.SetTexture("_SphereAdd", Texture2D.blackTexture);
                     _mtoonMaterials.Add(mat);
                 }
             }

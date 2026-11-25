@@ -37,7 +37,11 @@ namespace ColdHer.Presentation
         {
             if (displaySeat == 0 || string.IsNullOrEmpty(avatarId)) return;
             var model = Load(avatarId);
-            if (model == null || !SeatedStudentController.TryApplyMatchAvatar(displaySeat, model, displayName))
+            // 仅对暗夜牌桌中确认过曝的三个旧版模型抑制加色反光。
+            bool suppressAdditiveReflection = avatarId == "shen-wen" || avatarId == "wei-qi" || avatarId == "bai-qi";
+            float nightTintScale = avatarId == "wei-qi" ? .75f : 1f;
+            if (model == null || !SeatedStudentController.TryApplyMatchAvatar(displaySeat, model, displayName,
+                suppressAdditiveReflection, nightTintScale))
                 Debug.LogWarning($"[角色池] 座位 {displaySeat} 的 {avatarId} 未能落座，保留场景角色。");
         }
     }
