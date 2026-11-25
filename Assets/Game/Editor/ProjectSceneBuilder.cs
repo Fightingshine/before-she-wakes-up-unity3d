@@ -212,6 +212,38 @@ namespace ColdHer.Editor
             RebuildScenesOnlyInternal(reopenActiveScene: false);
         }
 
+        [MenuItem("冰冷的她/1c. 仅重建 3/5/6 人特色主题场景", false, 3)]
+        public static void RebuildThemedVariantsOnlyMenu()
+        {
+            RebuildThemedVariantsOnly(reopenActiveScene: true);
+        }
+
+        public static void RebuildThemedVariantsOnly(bool reopenActiveScene = true)
+        {
+            string previousScenePath = EditorSceneManager.GetActiveScene().path;
+            EnsureFolders();
+            EnsureLayersRegistered();
+            ThemedRoomArchitect.EnsureThemedAssetImporters();
+            if (QualitySettings.pixelLightCount < 8) QualitySettings.pixelLightCount = 8;
+
+            TMP_FontAsset chineseFont = BuildChineseTmpFont();
+            AnimatorController camController = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimationsDir + "/TableCameraController.controller")
+                ?? BuildCameraAnimatorController();
+            BuildTabletopSceneVariant(chineseFont, camController, 3);
+            BuildTabletopSceneVariant(chineseFont, camController, 5);
+            BuildTabletopSceneVariant(chineseFont, camController, 6);
+            UpdateBuildSettings();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string sceneToOpen = reopenActiveScene && !string.IsNullOrEmpty(previousScenePath) && File.Exists(previousScenePath)
+                ? previousScenePath
+                : ScenesDir + "/TabletopScene_3P.unity";
+            EditorSceneManager.OpenScene(sceneToOpen, OpenSceneMode.Single);
+            int issues = ValidateProjectInternal(checkScenes: true);
+            Debug.Log($"[ProjectSceneBuilder] 3/5/6 人特色主题场景重建完成！全工程校验问题数：{issues}");
+        }
+
         public static void RebuildAllScenesFromCli()
         {
             RebuildScenesOnlyInternal(reopenActiveScene: false);
