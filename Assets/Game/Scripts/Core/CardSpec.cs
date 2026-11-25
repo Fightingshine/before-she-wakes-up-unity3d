@@ -39,8 +39,11 @@ namespace ColdHer.Core
             VictoryRule = victoryRule;
         }
 
+        public const int OfficialFullBoxDeckSize = 25;
         public const int OfficialFourPlayerDeckSize = 24;
         public const int OfficialFourPlayerPreservationThreshold = 8;
+
+        public int CopiesInFullBox => Type == CardType.Book ? 3 : CopiesInFourPlayer;
 
         private static readonly Dictionary<CardType, CardSpec> SpecMap = new Dictionary<CardType, CardSpec>
         {
@@ -205,6 +208,11 @@ namespace ColdHer.Core
             foreach (var type in StandardDeckTypes)
                 deck.Add(CardInstance.Create(deck.Count + 1, type));
             return deck;
+        }
+
+        public static List<CardInstance> CreateDeckForPlayerCount(int playerCount)
+        {
+            return MatchRulePreset.CreateDeck(playerCount);
         }
     }
 }

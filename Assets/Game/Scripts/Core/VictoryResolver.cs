@@ -34,9 +34,12 @@ namespace ColdHer.Core
     {
         public static EndgameResult Resolve(GameState state, int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold)
         {
+            int seatCount = state.SeatCount;
             var result = new EndgameResult
             {
-                PreservationThreshold = preservationThreshold
+                PreservationThreshold = preservationThreshold,
+                DoubtSums = new int[seatCount],
+                FinalIdentities = new CardType[seatCount]
             };
 
             // 1. 计算中央调和区总点数
@@ -51,7 +54,7 @@ namespace ColdHer.Core
             // 2. 官方监禁规则：每人怀疑牌点数和低于 0 按 0 计；最高者被监禁，局部并列时一并监禁；仅当全员同分时无人被监禁
             int maxDoubt = int.MinValue;
             int minDoubt = int.MaxValue;
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < seatCount; p++)
             {
                 int sum = 0;
                 var doubts = state.Players[p].DoubtCards;
@@ -68,7 +71,7 @@ namespace ColdHer.Core
 
             if (maxDoubt > minDoubt)
             {
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                for (int p = 0; p < seatCount; p++)
                 {
                     if (result.DoubtSums[p] == maxDoubt)
                     {
@@ -83,7 +86,7 @@ namespace ColdHer.Core
             }
 
             // 3. 记录每位玩家最终底牌（若因达到最大回合上限提前结算，取手牌第一张作为身份底牌）
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < seatCount; p++)
             {
                 var hand = state.Players[p].Hand;
                 result.FinalIdentities[p] = hand.Count > 0 ? hand[0].Type : CardType.HomeGoer;
@@ -147,7 +150,7 @@ namespace ColdHer.Core
             if (result.IsPreservationSuccess)
             {
                 var studentWinners = new List<int>();
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                for (int p = 0; p < seatCount; p++)
                 {
                     if (CardSpec.Get(result.FinalIdentities[p]).Faction == Faction.Student)
                     {

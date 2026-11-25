@@ -66,8 +66,11 @@ namespace ColdHer.Core
         public static GameState CloneState(GameState src)
         {
             if (src == null) return null;
+            int seatCount = src.SeatCount;
             var copy = new GameState
             {
+                ConfiguredPlayerCount = seatCount,
+                Players = new PlayerSeatState[seatCount],
                 CurrentTurnPlayerId = src.CurrentTurnPlayerId,
                 TurnCount = src.TurnCount,
                 PreservationThreshold = src.PreservationThreshold,
@@ -85,7 +88,7 @@ namespace ColdHer.Core
                     copy.PublicActionHistory.Add(src.PublicActionHistory[i].Clone());
             }
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < seatCount; p++)
             {
                 var srcSeat = src.Players[p];
                 var dstSeat = new PlayerSeatState

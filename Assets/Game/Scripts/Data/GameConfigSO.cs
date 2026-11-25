@@ -8,10 +8,30 @@ namespace ColdHer.Data
     public class GameConfigSO : ScriptableObject
     {
         [Header("规则核心参数（Inspector 可直接调优）")]
+        [Range(3, 12)] public int PreservationThreshold3P = 6;
         [Range(3, 12)] public int PreservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold;
-        [Range(16, 80)] public int MaxTurnLimit = 60;
+        [Range(3, 12)] public int PreservationThreshold5P = 8;
+        [Range(3, 12)] public int PreservationThreshold6P = 7;
+        [Range(16, 120)] public int MaxTurnLimit = 60;
         [Tooltip("非负数可锁定固定发牌种子，方便复现与答辩测试；-1 为随机")]
         public int FixedSeedOverride = -1;
+
+        public int GetPreservationThreshold(int playerCount)
+        {
+            switch (playerCount)
+            {
+                case 3: return PreservationThreshold3P > 0 ? PreservationThreshold3P : MatchRulePreset.ThreePlayer.DefaultPreservationThreshold;
+                case 5: return PreservationThreshold5P > 0 ? PreservationThreshold5P : MatchRulePreset.FivePlayer.DefaultPreservationThreshold;
+                case 6: return PreservationThreshold6P > 0 ? PreservationThreshold6P : MatchRulePreset.SixPlayer.DefaultPreservationThreshold;
+                default: return PreservationThreshold > 0 ? PreservationThreshold : MatchRulePreset.FourPlayer.DefaultPreservationThreshold;
+            }
+        }
+
+        public int GetMaxTurnLimit(int playerCount)
+        {
+            var preset = MatchRulePreset.ForPlayerCount(MatchRulePreset.ClampPlayerCount(playerCount));
+            return Mathf.Max(MaxTurnLimit, preset.MaxTurnLimit);
+        }
 
         [Header("人机决策")]
         [InspectorName("学生胜利推演加分")]
@@ -63,7 +83,7 @@ namespace ColdHer.Data
         public AIPersonalityProfile GetAIProfileForSeat(int seatIndex)
         {
             EnsureDefaultAIProfiles();
-            int idx = Mathf.Clamp(seatIndex - 1, 0, AIProfiles.Count - 1);
+            int idx = ((seatIndex - 1) % AIProfiles.Count + AIProfiles.Count) % AIProfiles.Count;
             return AIProfiles[idx];
         }
     }

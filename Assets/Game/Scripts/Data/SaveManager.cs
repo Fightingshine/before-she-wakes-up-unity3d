@@ -13,6 +13,24 @@ namespace ColdHer.Data
 
         public static string LastNoticeMessage { get; private set; }
         public static bool LoadSavedMatchOnEnterTabletop { get; set; }
+        public static int SelectedPlayerCountForNewMatch { get; set; } = GameState.DefaultPlayerCount;
+
+        public static int PeekSnapshotPlayerCount()
+        {
+            try
+            {
+                if (!File.Exists(SnapshotPath)) return GameState.DefaultPlayerCount;
+                string json = File.ReadAllText(SnapshotPath);
+                var snap = JsonUtility.FromJson<MatchSnapshot>(json);
+                if (snap?.State?.Players != null && MatchRulePreset.IsSupported(snap.State.Players.Length))
+                    return snap.State.Players.Length;
+            }
+            catch
+            {
+                // 读取失败回退默认 4 人
+            }
+            return GameState.DefaultPlayerCount;
+        }
 
         private static string ProfilePath => Path.Combine(Application.persistentDataPath, ProfileFileName);
         private static string SnapshotPath => Path.Combine(Application.persistentDataPath, SnapshotFileName);
@@ -131,13 +149,17 @@ namespace ColdHer.Data
                 if (!File.Exists(SnapshotPath)) return null;
                 string json = File.ReadAllText(SnapshotPath);
                 var snap = JsonUtility.FromJson<MatchSnapshot>(json);
-                if (snap == null || snap.State == null || snap.State.Players == null || snap.State.Players.Length != GameState.PlayerCount)
+                if (snap == null || snap.State == null || snap.State.Players == null || !MatchRulePreset.IsSupported(snap.State.Players.Length))
                 {
                     HandleCorruptedFile(SnapshotPath, "检测到上次局内存档损坏，已清理并可开启新局。");
                     return null;
                 }
+                int seatCount = snap.State.Players.Length;
+                snap.State.ConfiguredPlayerCount = seatCount;
                 int cardCount = snap.State.TotalCardCount();
-                bool supportedDeckSize = cardCount == CardSpec.OfficialFourPlayerDeckSize || cardCount == LegacyFourPlayerDeckSize;
+                int expectedDeckSize = MatchRulePreset.ForPlayerCount(seatCount).DeckSize;
+                bool supportedDeckSize = cardCount == expectedDeckSize
+                    || (seatCount == GameState.DefaultPlayerCount && cardCount == LegacyFourPlayerDeckSize);
                 if (!supportedDeckSize || snap.State.Phase != GamePhase.InProgress)
                 {
                     ClearMatchSnapshot();

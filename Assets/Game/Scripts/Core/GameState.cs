@@ -37,47 +37,62 @@ namespace ColdHer.Core
     [Serializable]
     public sealed class GameState
     {
+        public const int MinPlayerCount = 3;
+        public const int DefaultPlayerCount = 4;
+        public const int MaxPlayerCount = 6;
         public const int PlayerCount = 4;
 
-        public PlayerSeatState[] Players = new PlayerSeatState[PlayerCount];
+        public int ConfiguredPlayerCount = DefaultPlayerCount;
+        public PlayerSeatState[] Players = new PlayerSeatState[DefaultPlayerCount];
         public List<CardInstance> PreservationZone = new List<CardInstance>();
         public int CurrentTurnPlayerId;
         public int TurnCount;
         public int PreservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold;
         public int MaxTurnLimit = 60;
         public int MatchSeed;
-        // 空表示原有标准牌组。显式组成由开局配置提供，不从对局暗牌推断。
+        // 空表示默认 4 人标准牌组。多人数或自定义组成由开局配置提供，不从对局暗牌推断。
         public CardType[] ConfiguredDeckTypes;
         public GamePhase Phase = GamePhase.NotStarted;
         public List<string> ActionLogs = new List<string>();
         public List<PublicActionRecord> PublicActionHistory = new List<PublicActionRecord>();
 
-        public static GameState CreateEmpty(int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold, int maxTurnLimit = 60)
+        public int SeatCount => Players != null && Players.Length > 0
+            ? Players.Length
+            : (ConfiguredPlayerCount >= MinPlayerCount ? ConfiguredPlayerCount : DefaultPlayerCount);
+
+        public static GameState CreateEmpty(
+            int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold,
+            int maxTurnLimit = 60,
+            int playerCount = DefaultPlayerCount)
         {
+            if (!MatchRulePreset.IsSupported(playerCount))
+                throw new ArgumentOutOfRangeException(nameof(playerCount), $"仅支持 3 至 6 人局，当前收到：{playerCount}。");
+
             var state = new GameState
             {
+                ConfiguredPlayerCount = playerCount,
+                Players = new PlayerSeatState[playerCount],
                 PreservationThreshold = preservationThreshold,
                 MaxTurnLimit = maxTurnLimit,
                 Phase = GamePhase.NotStarted
             };
 
-            string[] defaultNames = { "你", "林浅", "苏砚", "夏弥" };
-            AIPersonality[] personalities =
+            string[] defaultNames = { "你", "林浅", "苏砚", "夏弥", "白栖", "沈文" };
+            AIPersonality[] aiCycle =
             {
-                AIPersonality.Human,
                 AIPersonality.SteadyHarmonizer,
                 AIPersonality.AggressiveSuspector,
                 AIPersonality.CunningDisruptor
             };
 
-            for (int i = 0; i < PlayerCount; i++)
+            for (int i = 0; i < playerCount; i++)
             {
                 state.Players[i] = new PlayerSeatState
                 {
                     PlayerId = i,
-                    SeatName = defaultNames[i],
+                    SeatName = i < defaultNames.Length ? defaultNames[i] : $"席位 {i + 1}",
                     IsHuman = i == 0,
-                    Personality = personalities[i]
+                    Personality = i == 0 ? AIPersonality.Human : aiCycle[(i - 1) % aiCycle.Length]
                 };
             }
 
@@ -86,7 +101,8 @@ namespace ColdHer.Core
 
         public bool AllPlayersHaveOneCard()
         {
-            for (int i = 0; i < PlayerCount; i++)
+            int count = SeatCount;
+            for (int i = 0; i < count; i++)
             {
                 if (Players[i].Hand.Count != 1) return false;
             }
@@ -95,7 +111,8 @@ namespace ColdHer.Core
 
         public CardInstance FindCardAnywhere(int instanceId)
         {
-            for (int p = 0; p < PlayerCount; p++)
+            int count = SeatCount;
+            for (int p = 0; p < count; p++)
             {
                 var seat = Players[p];
                 for (int i = 0; i < seat.Hand.Count; i++)
@@ -115,7 +132,8 @@ namespace ColdHer.Core
         public int TotalCardCount()
         {
             int count = PreservationZone.Count;
-            for (int p = 0; p < PlayerCount; p++)
+            int seats = SeatCount;
+            for (int p = 0; p < seats; p++)
             {
                 count += Players[p].Hand.Count;
                 count += Players[p].FaceUpCards.Count;
