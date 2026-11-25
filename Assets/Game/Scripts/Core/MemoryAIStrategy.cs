@@ -82,6 +82,9 @@ namespace ColdHer.Core
 
             var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
             var priorities = AICardEvaluations.ForTurn(observation, plan);
+            bool transferNow = AIMultiSeatTactics.ShouldTransferNow(observation);
+            bool multiSeat = AIMultiSeatTactics.Applies(observation);
+            bool interchangeableOnDoubt = AIMultiSeatTactics.InterchangeableStudentBottomsOnDoubt(observation, plan);
             Faction goal = plan.Goal;
             var suspects = observation.Players.Where(player => AIStrategyRules.DoubtEvidence(observation, player) > 0).ToList();
             double estimatedUnknownValue = AIStrategyRules.EstimateUnknownCardValue(observation);
@@ -91,23 +94,29 @@ namespace ColdHer.Core
             for (int i = 0; i < candidates.Count; i++)
             {
                 var card = candidates[i];
+                if (transferNow && !AIMultiSeatTactics.IsTransferSkill(card.Type)) continue;
                 double keepPenalty = EvaluateKeepPenalty(card, observation.OwnHand, goal);
-                if (plan.Retains(card)) keepPenalty += 2.0;
-                if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
+                double bottomPenalty = plan.Retains(card) ? 2.0 : 0;
+                keepPenalty += bottomPenalty;
+                if (AIMultiSeatTactics.CanPlanFaceUp(observation, card.Type.Value))
                     Consider(ref best, ref bestScore, card, PlayActionType.FaceUpSkill, -1,
                         EvaluateSkill(observation, card, plan, priorities.BookReadingUseful) - keepPenalty
                             + 8 * priorities.Bonus(card, PlayActionType.FaceUpSkill),
                         PickLine(_profile.SkillLines, "先确认一下局面再决定。", decisionRandom), "观察已公开的局势后发动技能。");
+                if (transferNow) continue;
 
                 Consider(ref best, ref bestScore, card, PlayActionType.Preservation, -1,
-                    EvaluatePreservation(observation, card, goal, estimatedUnknownValue) - keepPenalty
+                    EvaluatePreservation(observation, card, plan, estimatedUnknownValue) - keepPenalty
                         + 8 * priorities.Bonus(card, PlayActionType.Preservation),
                     PickLine(_profile.PreservationLines, "先向调和区投入一张牌。", decisionRandom), "这一步有助于推进当前胜利条件。");
 
                 foreach (var target in suspects)
                     Consider(ref best, ref bestScore, card, PlayActionType.Doubt, target.PlayerId,
-                        EvaluateDoubt(observation, card, target, goal, estimatedUnknownValue) - keepPenalty
-                            + 8 * priorities.Bonus(card, PlayActionType.Doubt),
+                        EvaluateDoubt(observation, card, target, goal, estimatedUnknownValue)
+                            - (interchangeableOnDoubt ? keepPenalty - bottomPenalty : keepPenalty)
+                            + 8 * priorities.Bonus(card, PlayActionType.Doubt)
+                            + (multiSeat ? 12 * AIMultiSeatTactics.DoubtBonus(observation, target,
+                                card.Value.GetValueOrDefault(), plan, estimatedUnknownValue) : 0),
                         PickLine(_profile.DoubtLines, "我会根据现有线索选择目标。", decisionRandom), "权衡可见局势与已有线索后选择目标。");
             }
 
@@ -151,6 +160,13 @@ namespace ColdHer.Core
         public void RequestSelectHandCard(PlayerObservation observation, HandCardRequest request, Action<int> onChosen)
         {
             var decisionRandom = BeginDecisionRandom();
+            int? transfer = AIMultiSeatTactics.PreferredTransferToken(observation, request);
+            if (transfer.HasValue)
+            {
+                ClearPendingZoneChoice();
+                onChosen?.Invoke(transfer.Value);
+                return;
+            }
             bool isHomeGoerHand = request?.Prompt.StartsWith("【归宅部】请选择 1 张自己的手牌", StringComparison.Ordinal) == true;
             var priorChoice = isHomeGoerHand ? _pendingZoneChoice : null;
             var priorKind = isHomeGoerHand ? _pendingZonePickKind : null;
@@ -305,16 +321,18 @@ namespace ColdHer.Core
             }
         }
 
-        private double EvaluatePreservation(PlayerObservation observation, ObservedCard card, Faction goal, double unknownValue)
+        private double EvaluatePreservation(PlayerObservation observation, ObservedCard card, AIBottomCardPlan plan, double unknownValue)
         {
             int knownSum = observation.PreservationCards.Where(item => item.Value.HasValue).Sum(item => item.Value.Value);
             int unknownCount = observation.PreservationCards.Count - observation.PreservationCards.Count(item => item.Value.HasValue);
-            double need = observation.PreservationThreshold - knownSum - unknownCount * unknownValue;
+            bool multiSeat = AIMultiSeatTactics.Applies(observation);
+            double projected = multiSeat ? plan.HarmonyBeforeOwnInvestment : knownSum + unknownCount * unknownValue;
+            double need = observation.PreservationThreshold - projected;
             int value = card.Value.GetValueOrDefault();
-            switch (goal)
+            switch (plan.Goal)
             {
                 case Faction.Student: return need > 0 ? (value > 0 ? 2.5 + Math.Min(need, value) : -1.5)
-                    : (value < 0 && knownSum + value < observation.PreservationThreshold ? -3.0 : 1.0);
+                    : (value < 0 && (multiSeat ? projected : knownSum) + value < observation.PreservationThreshold ? -3.0 : 1.0);
                 case Faction.Infected: return value <= 0 ? 3.7 : -2.4;
                 case Faction.Alien: return value <= 0 ? 1.7 : 0.4;
                 default: return value <= 0 ? 2.2 : 0.8;

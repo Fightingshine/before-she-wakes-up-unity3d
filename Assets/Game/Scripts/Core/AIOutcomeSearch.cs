@@ -325,6 +325,8 @@ namespace ColdHer.Core
             ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
             if (request == null || request.CandidateTokens.Count == 0 && !request.AllowSkip) return null;
+            int? transfer = AIMultiSeatTactics.PreferredTransferToken(observation, request);
+            if (transfer.HasValue) return transfer;
             var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
             var tokens = request.CandidateTokens.ToList();
             if (request.AllowSkip) tokens.Add(-1);
@@ -626,10 +628,15 @@ namespace ColdHer.Core
             var candidates = new List<CandidateScore>();
             var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
             var priorities = AICardEvaluations.ForTurn(observation, plan);
+            bool transferNow = AIMultiSeatTactics.ShouldTransferNow(observation);
+            bool interchangeableOnDoubt = AIMultiSeatTactics.InterchangeableStudentBottomsOnDoubt(observation, plan);
+            double unknownValue = AIMultiSeatTactics.Applies(observation) && plan.Goal == Faction.Student && plan.HarmonyReady
+                ? AIStrategyRules.EstimateUnknownCardValue(observation) : 0;
             foreach (var card in cards)
             {
+                if (transferNow && !AIMultiSeatTactics.IsTransferSkill(card.Type)) continue;
                 double discardCost = plan.Retains(card) ? .28 : 0;
-                if (AIStrategyRules.CanUseFaceUpSkill(observation, card.Type.Value))
+                if (AIMultiSeatTactics.CanPlanFaceUp(observation, card.Type.Value))
                     candidates.Add(new CandidateScore
                     {
                         Card = card,
@@ -638,13 +645,15 @@ namespace ColdHer.Core
                         PreferenceBonus = plan.InvestigationBonus(observation, card)
                             + priorities.Bonus(card, PlayActionType.FaceUpSkill) - discardCost
                     });
+                if (transferNow) continue;
                 candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Preservation, TargetPlayerId = -1,
                     PreferenceBonus = priorities.Bonus(card, PlayActionType.Preservation) - discardCost });
                 foreach (var player in observation.Players)
                     if (AIStrategyRules.DoubtEvidence(observation, player) > 0)
                         candidates.Add(new CandidateScore { Card = card, ActionType = PlayActionType.Doubt, TargetPlayerId = player.PlayerId,
-                            PreferenceBonus = priorities.Bonus(card, PlayActionType.Doubt) - discardCost
-                                + (plan.Goal == Faction.Student && plan.HarmonyReady && card.Value.GetValueOrDefault() > 0 ? .12 : 0) });
+                            PreferenceBonus = priorities.Bonus(card, PlayActionType.Doubt)
+                                - (interchangeableOnDoubt ? 0 : discardCost)
+                                + AIMultiSeatTactics.DoubtBonus(observation, player, card.Value.GetValueOrDefault(), plan, unknownValue) });
             }
 
             var sampled = HiddenInformationSampler.Sample(observation, new Random(seed), sampleCount);
@@ -671,7 +680,7 @@ namespace ColdHer.Core
             {
                 if (candidate.Samples == 0) continue;
                 int comparison = best == null ? 1 : CompareReward(candidate, best, bonusStudentWins);
-                if (comparison > 0 || comparison == 0 && CompareTieBreak(candidate, best, observation) > 0)
+                if (comparison > 0 || comparison == 0 && CompareTieBreak(candidate, best, observation, plan) > 0)
                     best = candidate;
             }
 
@@ -807,6 +816,12 @@ namespace ColdHer.Core
             foreach (var known in observation.PreservationCards)
                 if (known.Type.HasValue && known.SlotIndex >= 0 && known.SlotIndex < preservation.Count)
                     knowledge.ObserveCard(observation.ViewerPlayerId, preservation[known.SlotIndex]);
+            foreach (var own in observation.OwnHand)
+            {
+                var hand = hands[observation.ViewerPlayerId];
+                if (own.IsExposedPrisoner && own.SlotIndex >= 0 && own.SlotIndex < hand.Count)
+                    knowledge.MarkPrisonerExposed(observation.ViewerPlayerId, hand[own.SlotIndex]);
+            }
 
             var rootObservedPlayer = observation.Players.First(item => item.PlayerId == observation.ViewerPlayerId);
             if (!AssignUnlocatedKnowledge(rootObservedPlayer.UnlocatedKnownTypes, observation.ViewerPlayerId,
@@ -944,10 +959,10 @@ namespace ColdHer.Core
             return comparison != 0 ? comparison : left.PreferenceBonus.CompareTo(right.PreferenceBonus);
         }
 
-        private static int CompareTieBreak(CandidateScore left, CandidateScore right, PlayerObservation observation)
+        private static int CompareTieBreak(CandidateScore left, CandidateScore right, PlayerObservation observation, AIBottomCardPlan plan)
         {
-            bool needsPreservation = observation.PreservationCards.Sum(card => card.Value.GetValueOrDefault())
-                < observation.PreservationThreshold;
+            bool needsPreservation = AIMultiSeatTactics.Applies(observation) ? !plan.HarmonyReady
+                : observation.PreservationCards.Sum(card => card.Value.GetValueOrDefault()) < observation.PreservationThreshold;
             int leftPreference = GetActionPreference(left, observation, needsPreservation);
             int rightPreference = GetActionPreference(right, observation, needsPreservation);
             int comparison = leftPreference.CompareTo(rightPreference);
