@@ -1,6 +1,7 @@
 #if DEVELOPMENT_BUILD && !UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -131,10 +132,13 @@ namespace ColdHer.Presentation
                     Require(FindObjectsOfType<CardView>().Count(card => card.CurrentZone == CardZone.Hand
                         && card.OwnerPlayerId == seat && !card.IsFaceUp) == 6, role.Id + " 没有持六张暗牌");
                     var hitbox = target.transform.Find("StudentSelectHitbox")?.GetComponent<CapsuleCollider>();
-                    var camera = Camera.main.transform.position;
+                    var camera = Camera.main;
+                    Require(camera != null, "牌桌主相机不存在");
+                    var eye = camera.transform.position;
                     Physics.SyncTransforms();
-                    Require(hitbox != null && hitbox.Raycast(new Ray(camera, hitbox.bounds.center - camera), out _, 10f),
+                    Require(hitbox != null && hitbox.Raycast(new Ray(eye, hitbox.bounds.center - eye), out _, 10f),
                         role.Id + " 的角色标靶无法选中");
+                    CaptureTableCamera(camera, Path.Combine(_directory, role.Id + "-neutral.png"));
                     SeatedStudentController.BroadcastSelectableTargets(new[] { seat }, isDoubtMode: true);
                     target.SetHovered(true);
                     var badge = target.transform.Find("StudentSelectPromptCanvas/Bg/Txt").GetComponent<TMP_Text>();
@@ -149,16 +153,49 @@ namespace ColdHer.Presentation
                     Require(Vector3.Distance(resting, hand.position) > .03f, role.Id + " 未执行出牌手势");
                     var corners = new Vector3[4];
                     ((RectTransform)target.transform.Find("StudentSelectPromptCanvas")).GetWorldCorners(corners);
-                    Require(corners.Select(Camera.main.WorldToScreenPoint).All(point =>
-                        point.z > 0f && Camera.main.pixelRect.Contains(point)), role.Id + " 选中名牌超出画面");
-                    var image = Path.Combine(_directory, role.Id + ".png");
-                    ScreenCapture.CaptureScreenshot(image);
-                    yield return new WaitUntil(() => File.Exists(image) && new FileInfo(image).Length > 0);
+                    Require(corners.Select(camera.WorldToScreenPoint).All(point =>
+                        point.z > 0f && camera.pixelRect.Contains(point)), role.Id + " 选中名牌超出画面");
+                    CaptureTableCamera(camera, Path.Combine(_directory, role.Id + ".png"));
                     Debug.Log($"TABLE_SMOKE_AVATAR_OK {role.Id} seat={seat}");
                     hud.HideStudentDossier();
                     SeatedStudentController.BroadcastSelectableTargets(null, isDoubtMode: false);
                     yield return new WaitForSecondsRealtime(.65f);
                 }
+            }
+        }
+
+        private static void CaptureTableCamera(Camera camera, string path)
+        {
+            // 只抓取牌桌主相机（含世界空间名牌），不依赖隐藏窗口的交换链。
+            int width = camera.pixelWidth, height = camera.pixelHeight;
+            Require(width > 0 && height > 0, "牌桌主相机没有有效的绘制区域");
+            var previousTarget = camera.targetTexture;
+            var previousActive = RenderTexture.active;
+            var target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+            Texture2D pixels = null;
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+                pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+                var colors = pixels.GetPixels32();
+                var bins = new HashSet<int>();
+                for (int i = 0; i < colors.Length && bins.Count < 12; i += 997)
+                {
+                    var color = colors[i];
+                    bins.Add(((color.r >> 4) << 8) | ((color.g >> 4) << 4) | (color.b >> 4));
+                }
+                Require(bins.Count >= 12, "牌桌截图为空白：" + Path.GetFileName(path));
+                File.WriteAllBytes(path, pixels.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+                RenderTexture.active = previousActive;
+                RenderTexture.ReleaseTemporary(target);
+                if (pixels != null) Destroy(pixels);
             }
         }
 
