@@ -100,8 +100,8 @@ namespace ColdHer.Presentation
             }
 
             // 隐藏常规 HUD 与手账子元素（不关闭共享 Canvas），保留右侧悬停卡面放大镜
-            _gameHud?.SetReplayOverlayMode(true);
-            _actionLogPanel?.SetReplayOverlayMode(true);
+            if (_gameHud != null) _gameHud.SetReplayOverlayMode(true);
+            if (_actionLogPanel != null) _actionLogPanel.SetReplayOverlayMode(true);
 
             // 按本机视角旋转 4 席角色并落座
             ApplyReplaySeatAvatars();
@@ -120,7 +120,8 @@ namespace ColdHer.Presentation
             }
 
             // 构建顶部暗夜雕金复盘控制栏
-            Transform canvasTransform = _gameHud != null ? _gameHud.transform : FindObjectOfType<Canvas>()?.transform;
+            Canvas fallbackCanvas = _gameHud == null ? FindObjectOfType<Canvas>() : null;
+            Transform canvasTransform = _gameHud != null ? _gameHud.transform : (fallbackCanvas != null ? fallbackCanvas.transform : null);
             if (canvasTransform != null)
             {
                 _replayHud = ReplayHUDController.Create(canvasTransform, _record);
@@ -138,7 +139,7 @@ namespace ColdHer.Presentation
             ApplyFrame(0, animate: false);
         }
 
-        public void ExitReplay(bool invokeCallback = true)
+        public void ExitReplay(bool invokeCallback = true, bool restoreSceneObjects = true)
         {
             if (!_isActive) return;
             _isActive = false;
@@ -148,35 +149,47 @@ namespace ColdHer.Presentation
             if (_raycast != null)
             {
                 _raycast.OnCardHovered -= HandleCardHovered;
-                _raycast.InputEnabled = _previousRaycastInputEnabled;
+                if (restoreSceneObjects) _raycast.InputEnabled = _previousRaycastInputEnabled;
             }
 
             if (_replayHud != null)
             {
-                Destroy(_replayHud.gameObject);
+                if (restoreSceneObjects) Destroy(_replayHud.gameObject);
                 _replayHud = null;
             }
 
-            foreach (var kv in _replayCards)
+            if (restoreSceneObjects)
             {
-                if (kv.Value != null) Destroy(kv.Value.gameObject);
+                foreach (var kv in _replayCards)
+                {
+                    if (kv.Value != null) Destroy(kv.Value.gameObject);
+                }
             }
             _replayCards.Clear();
 
-            for (int i = 0; i < _hiddenExistingCards.Count; i++)
+            if (restoreSceneObjects)
             {
-                if (_hiddenExistingCards[i] != null) _hiddenExistingCards[i].SetActive(true);
+                for (int i = 0; i < _hiddenExistingCards.Count; i++)
+                {
+                    if (_hiddenExistingCards[i] != null) _hiddenExistingCards[i].SetActive(true);
+                }
             }
             _hiddenExistingCards.Clear();
 
-            _gameHud?.HideCardInspector();
-            _gameHud?.SetReplayOverlayMode(false);
-            _actionLogPanel?.SetReplayOverlayMode(false);
-            if (_atmosphere != null)
+            if (restoreSceneObjects)
             {
-                _atmosphere.SetEndgameFocus(_previousEndgameFocus);
-                _atmosphere = null;
+                if (_gameHud != null)
+                {
+                    _gameHud.HideCardInspector();
+                    _gameHud.SetReplayOverlayMode(false);
+                }
+                if (_actionLogPanel != null) _actionLogPanel.SetReplayOverlayMode(false);
+                if (_atmosphere != null)
+                {
+                    _atmosphere.SetEndgameFocus(_previousEndgameFocus);
+                }
             }
+            _atmosphere = null;
 
             var cb = _onExitCallback;
             _onExitCallback = null;
@@ -185,7 +198,7 @@ namespace ColdHer.Presentation
 
         private void OnDestroy()
         {
-            if (_isActive) ExitReplay(invokeCallback: false);
+            if (_isActive) ExitReplay(invokeCallback: false, restoreSceneObjects: false);
         }
 
         private void Update()

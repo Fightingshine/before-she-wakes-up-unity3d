@@ -450,9 +450,9 @@ namespace ColdHer.Presentation
 
         private void RefreshEndgameReplayButton()
         {
-            if (_lastView?.HasEndgame == true && (_replay == null || !_replay.IsActive))
+            if (_lastView?.HasEndgame == true && (_replay == null || !_replay.IsActive) && _ending != null)
             {
-                _ending?.SetReviewAction(_session.CurrentRoundReplay != null ? (Action)OpenLanReplay : null);
+                _ending.SetReviewAction(_session.CurrentRoundReplay != null ? (Action)OpenLanReplay : null);
             }
         }
 
@@ -460,7 +460,7 @@ namespace ColdHer.Presentation
         {
             if (_session.CurrentRoundReplay == null) return;
             AudioManager.EnsureInstance().PlayUiClick();
-            _ending?.Hide();
+            if (_ending != null) _ending.Hide();
             if (_hud != null) _hud.gameObject.SetActive(false);
             if (_targetActions != null) _targetActions.gameObject.SetActive(false);
             if (_journal != null) _journal.gameObject.SetActive(false);
@@ -483,8 +483,8 @@ namespace ColdHer.Presentation
             if (_lastView?.HasEndgame == true && _lastView.Endgame != null)
             {
                 ShowEnding(_lastView.Endgame);
-                if (_session.Lobby?.People != null)
-                    _ending?.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
+                if (_session.Lobby?.People != null && _ending != null)
+                    _ending.SetRoomStandings("房间积分 · " + string.Join("　", _session.Lobby.People.Take(6)
                         .Select(person => $"{person.Nickname} {person.Points} 分" + (person.Champion ? "〔冠军〕" : ""))));
             }
             Refresh();
