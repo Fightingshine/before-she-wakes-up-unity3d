@@ -19,9 +19,9 @@ namespace ColdHer.Lan
         private readonly Action<LanPublicEvent, Action> _prepare;
         private readonly bool _bonusStudentWins;
         private readonly int _hostSeat;
-        private readonly bool[] _dropped = new bool[GameState.PlayerCount];
-        private readonly long[] _nextDecision = new long[GameState.PlayerCount];
-        private readonly int[] _nextOption = new int[GameState.PlayerCount];
+        private readonly bool[] _dropped;
+        private readonly long[] _nextDecision;
+        private readonly int[] _nextOption;
         private readonly Queue<Action> _work = new Queue<Action>();
         private WindowGroup _collecting;
         private WindowGroup _open;
@@ -31,6 +31,7 @@ namespace ColdHer.Lan
         private bool _cancelled;
 
         public Guid RoundId { get; }
+        public int SeatCount => _identities.Length;
         public event Action<int, LanSeatView> ViewSent;
         public event Action<int, LanDecision> DecisionSent;
         public event Action<int, LanPrivateInfo> PrivateInfoSent;
@@ -64,21 +65,21 @@ namespace ColdHer.Lan
         }
 
         /// <param name="roundId">每局唯一编号。</param>
-        /// <param name="identities">按逻辑席 0 至 3 排列，包含房主和本局的角色分配。</param>
+        /// <param name="identities">按逻辑席 0 至 N-1（3 至 6 人）排列，包含房主和本局的角色分配。</param>
         /// <param name="nowMillis">单调递增的主机毫秒时钟。</param>
         /// <param name="prepare">公开视图发出后可暂缓规则推进。准备完毕时在主机线程调用续行。</param>
         /// <param name="bonusStudentWins">是否增加 AI 推演中的学生胜收益，与房间计分无关。</param>
-        /// <param name="hostSeat">房主本局所在的逻辑席位（0 至 3，默认 0）。</param>
+        /// <param name="hostSeat">房主本局所在的逻辑席位（0 至 N-1，默认 0）。</param>
         public LanMatchHost(Guid roundId, IReadOnlyList<MatchSeatIdentity> identities,
             Func<long> nowMillis, Action<LanPublicEvent, Action> prepare = null, bool bonusStudentWins = false, int hostSeat = 0)
         {
             if (roundId == Guid.Empty) throw new ArgumentException("牌局编号不能为空。", nameof(roundId));
             if (identities == null) throw new ArgumentNullException(nameof(identities));
             _identities = identities.ToArray();
-            if (_identities.Length != GameState.PlayerCount || _identities.Any(identity => identity == null)
+            if (!MatchRulePreset.IsSupported(_identities.Length) || _identities.Any(identity => identity == null)
                 || hostSeat < 0 || hostSeat >= _identities.Length || !_identities[hostSeat].IsHuman
                 || _identities.Count(identity => identity.IsHuman) < 2)
-                throw new ArgumentException("牌局须包含四个逻辑席，房主席为真人且至少有两名真人。", nameof(identities));
+                throw new ArgumentException("牌局须包含 3 至 6 个逻辑席，房主席为真人且至少有两名真人。", nameof(identities));
 
             RoundId = roundId;
             _wireRoundId = roundId.ToString("D");
@@ -86,6 +87,9 @@ namespace ColdHer.Lan
             _prepare = prepare;
             _bonusStudentWins = bonusStudentWins;
             _hostSeat = hostSeat;
+            _dropped = new bool[_identities.Length];
+            _nextDecision = new long[_identities.Length];
+            _nextOption = new int[_identities.Length];
             _engine.EnableReplayRecording(true);
             _engine.OnGameEventGate += OnGameEvent;
             _engine.DispatchHandChoiceBatch = CollectBatch;
@@ -98,10 +102,13 @@ namespace ColdHer.Lan
             Run(() =>
             {
                 var aiSeeds = new Random(seed);
-                var agents = new IPlayerAgent[GameState.PlayerCount];
-                for (int seat = 0; seat < agents.Length; seat++)
+                int seatCount = _identities.Length;
+                var agents = new IPlayerAgent[seatCount];
+                for (int seat = 0; seat < seatCount; seat++)
                 {
-                    var personality = seat == 0 ? AIPersonality.SteadyHarmonizer : (AIPersonality)seat;
+                    var personality = seat == 0
+                        ? AIPersonality.SteadyHarmonizer
+                        : (AIPersonality)(((seat - 1) % 3) + 1);
                     var ai = new MemoryAIPlayerAgent(seat, AIPersonalityProfile.CreateDefault(personality), aiSeeds.Next(),
                         bonusStudentWins: _bonusStudentWins);
                     agents[seat] = _identities[seat].IsHuman ? new LanRemotePlayerAgent(this, ai) : (IPlayerAgent)ai;
@@ -169,9 +176,10 @@ namespace ColdHer.Lan
 
             var group = _collecting ?? new WindowGroup(isBatch: false);
             // 每席各自递增，窗口与选项编号跨席互斥，也不会从编号空缺暴露他席操作。
-            long decisionId = ++_nextDecision[seat] * GameState.PlayerCount + seat;
+            int stride = _identities.Length;
+            long decisionId = ++_nextDecision[seat] * stride + seat;
             var window = new LanDecisionWindow(RoundId, decisionId, seat, kind, prompt, zonePickKind,
-                () => ++_nextOption[seat] * GameState.PlayerCount + seat, useAi);
+                () => ++_nextOption[seat] * stride + seat, useAi);
             addOptions(window);
             group.Windows.Add(window);
             if (!group.IsBatch) Open(group);

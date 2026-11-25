@@ -17,7 +17,7 @@ namespace ColdHer.Presentation
         private readonly Dictionary<int, CardView> _cards = new Dictionary<int, CardView>();
         private readonly Dictionary<int, int> _ownSlots = new Dictionary<int, int>();
         private readonly HashSet<int> _rendered = new HashSet<int>();
-        private readonly string[] _avatars = new string[4];
+        private readonly string[] _avatars = new string[GameState.MaxPlayerCount];
         private LanRoomConnection _session;
         private TabletopDirector _director;
         private TableSlotLayout _layout;
@@ -97,8 +97,11 @@ namespace ColdHer.Presentation
             _raycast.OnPlayerTargetClicked -= SelectDisplayTarget;
         }
 
+        private int SeatCount => _lastView?.Seats != null && _lastView.Seats.Length > 0
+            ? _lastView.Seats.Length
+            : (_session != null ? _session.ActiveSeatCount : GameState.DefaultPlayerCount);
         private int ActiveRoundSeat => _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
-        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + GameState.PlayerCount) % GameState.PlayerCount;
+        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + SeatCount) % SeatCount;
         private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
 
         private void BuildHud(Transform canvas)
@@ -143,7 +146,7 @@ namespace ColdHer.Presentation
                 _viewSeatInitialized = true;
                 SeatedStudentController.BroadcastCameraSeat(mySeat);
 
-                _names = GameState.CreateEmpty(view.PreservationThreshold);
+                _names = GameState.CreateEmpty(view.PreservationThreshold, playerCount: view.Seats.Length);
                 foreach (var seat in view.Seats)
                 {
                     var avatar = MatchAvatarCatalog.Find(seat.AvatarId);
@@ -153,13 +156,13 @@ namespace ColdHer.Presentation
                     player.AvatarId = seat.AvatarId;
                     for (int i = 0; i < seat.HandCount; i++) player.Hand.Add(null);
                     for (int i = 0; i < seat.Doubt.Length; i++) player.DoubtCards.Add(null);
-                    if (_avatars[seat.SeatId] == seat.AvatarId) continue;
-                    _avatars[seat.SeatId] = seat.AvatarId;
+                    if (seat.SeatId >= 0 && seat.SeatId < _avatars.Length && _avatars[seat.SeatId] == seat.AvatarId) continue;
+                    if (seat.SeatId >= 0 && seat.SeatId < _avatars.Length) _avatars[seat.SeatId] = seat.AvatarId;
                     MatchAvatarPresenter.ApplySeat(seat.SeatId, seat.AvatarId, _names.Players[seat.SeatId].SeatName);
                 }
                 foreach (var zone in _doubtZones)
                 {
-                    if (zone.TargetPlayerId >= 0 && zone.TargetPlayerId < GameState.PlayerCount)
+                    if (zone.TargetPlayerId >= 0 && zone.TargetPlayerId < _names.SeatCount)
                         zone.SetOwnerDisplayName(_names.Players[zone.TargetPlayerId].SeatName);
                 }
                 if (view.HasPublicEvent)
@@ -170,7 +173,7 @@ namespace ColdHer.Presentation
                 SeatedStudentController.BroadcastHoldingCards(-1, true);
                 SeatedStudentController.BroadcastActiveSeat(view.CurrentTurnSeat);
                 _gameHud?.RefreshLanProgress(view.Preservation.Length, view.PreservationThreshold,
-                    view.Seats.Sum(seat => seat.HandCount), view.HasEndgame);
+                    view.Seats.Sum(seat => seat.HandCount), view.HasEndgame, view.Seats.Length);
                 HoverStudent(_hoveredSeat);
                 RenderCards(view);
                 if (view.HasEndgame && view.Endgame != null) ShowEnding(view.Endgame);
@@ -298,7 +301,7 @@ namespace ColdHer.Presentation
         private void HoverStudent(int logicalSeat)
         {
             _hoveredSeat = logicalSeat;
-            if (_lastView == null || logicalSeat < 0 || logicalSeat >= GameState.PlayerCount || logicalSeat == ActiveRoundSeat
+            if (_lastView == null || logicalSeat < 0 || logicalSeat >= SeatCount || logicalSeat == ActiveRoundSeat
                 || _lastView.HasEndgame || _targetDecision != null)
             {
                 _gameHud?.HideStudentDossier();
@@ -365,7 +368,7 @@ namespace ColdHer.Presentation
 
         private void SelectDisplayTarget(int logicalSeat)
         {
-            if (logicalSeat >= 0 && logicalSeat < GameState.PlayerCount) SubmitTarget(logicalSeat);
+            if (logicalSeat >= 0 && logicalSeat < SeatCount) SubmitTarget(logicalSeat);
         }
 
         private void SubmitTarget(int logicalSeat)
@@ -402,7 +405,7 @@ namespace ColdHer.Presentation
                     BeginTargetSelection(prompt, options, prompt.Prompt, isDoubt: false);
                     break;
                 case LanDecisionKind.HandCard:
-                    var state = GameState.CreateEmpty();
+                    var state = GameState.CreateEmpty(playerCount: SeatCount);
                     foreach (var o in options) state.Players[ActiveRoundSeat].Hand.Add(CardInstance.Create(o.OptionId, (CardType)o.CardType));
                     _modal.ShowSelectHandCard(state, ActiveRoundSeat, prompt.Prompt, options.Select(o => o.OptionId).ToList(),
                         skip != null, cid => _session.SubmitChoice(cid < 0 && skip != null ? skip.OptionId : cid));

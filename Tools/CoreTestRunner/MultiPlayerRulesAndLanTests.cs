@@ -25,6 +25,12 @@ namespace CoreTestRunner
                 MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks);
             yield return (nameof(MultiPlayer_Replay_RecordsIsolatesAndRoundTripsFor3_5_6),
                 MultiPlayer_Replay_RecordsIsolatesAndRoundTripsFor3_5_6);
+            yield return (nameof(MultiPlayer_LanWire_SupportsCapacity3To6),
+                MultiPlayer_LanWire_SupportsCapacity3To6);
+            yield return (nameof(MultiPlayer_LanRoom_Supports3_5_6SeatCapacities),
+                MultiPlayer_LanRoom_Supports3_5_6SeatCapacities);
+            yield return (nameof(MultiPlayer_LanMatch_EndToEnd3P_5P_6P_WithRandomHostSeat),
+                MultiPlayer_LanMatch_EndToEnd3P_5P_6P_WithRandomHostSeat);
         }
 
         private static void MultiPlayer_Presets_MatchOfficialDecksThresholdsAndScenes()
@@ -318,6 +324,112 @@ namespace CoreTestRunner
             {
                 if (Directory.Exists(tempDir))
                     Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        private static void MultiPlayer_LanWire_SupportsCapacity3To6()
+        {
+            Require(LanWireCodec.ProtocolVersion == 2, $"联机协议应升级至 v2，当前为 {LanWireCodec.ProtocolVersion}。");
+            foreach (int cap in new[] { 3, 4, 5, 6 })
+            {
+                var ann = new LanRoomAnnouncement(Guid.NewGuid(), $"{cap}人测试房", "房主", LanRoomMode.Free,
+                    LanRoomState.Waiting, cap, cap, 39745, "coldher-multi-3to6-v2", "roles-v2");
+                byte[] pkt = LanWireCodec.EncodeAnnouncement(ann);
+                Require(LanWireCodec.TryDecodeAnnouncement(pkt, out var decoded)
+                    && decoded.Capacity == cap && decoded.PlayerCount == cap && decoded.ProtocolVersion == 2,
+                    $"{cap}人房间公告编解码往返失败。");
+            }
+
+            bool threwLow = false;
+            try { new LanRoomAnnouncement(Guid.NewGuid(), "非法", "房主", LanRoomMode.Free, LanRoomState.Waiting, 1, 0, 39745, "r", "c"); }
+            catch (ArgumentOutOfRangeException) { threwLow = true; }
+            bool threwHigh = false;
+            try { new LanRoomAnnouncement(Guid.NewGuid(), "非法", "房主", LanRoomMode.Free, LanRoomState.Waiting, 1, 7, 39745, "r", "c"); }
+            catch (ArgumentOutOfRangeException) { threwHigh = true; }
+            Require(threwLow && threwHigh, "容量超出 1..6 时应抛出 ArgumentOutOfRangeException。");
+        }
+
+        private static void MultiPlayer_LanRoom_Supports3_5_6SeatCapacities()
+        {
+            long connId = 1000;
+            foreach (int cap in new[] { 3, 5, 6 })
+            {
+                var hostId = Guid.NewGuid();
+                var room = new LanRoomSession(hostId, "房主", LanRoomPlayMode.Free,
+                    LanWireCodec.ProtocolVersion, "roles-v2", targetScore: 10, seatCount: cap);
+                Require(room.SeatCount == cap && room.GetLobbySeats().Count == cap, $"{cap}人房间大厅席位数不符。");
+
+                for (int i = 1; i < cap; i++)
+                {
+                    var res = room.TryJoin(++connId, Guid.NewGuid(), $"玩家{i}", LanWireCodec.ProtocolVersion, "roles-v2", out var seat);
+                    Require(res == LanRoomJoinResult.Joined && seat.SeatId == i, $"{cap}人房间第 {i} 位客机加入失败。");
+                }
+                Require(room.HumanCount == cap, $"{cap}人房间满员人数不符。");
+                var overflow = room.TryJoin(++connId, Guid.NewGuid(), "多余玩家", LanWireCodec.ProtocolVersion, "roles-v2", out _);
+                Require(overflow == LanRoomJoinResult.Full, $"{cap}人房间满员后应返回 Full。");
+
+                Require(room.TryStartRound(LanRoomSession.HostConnectionId, out var roundId), $"{cap}人房间开局失败。");
+                Require(room.GetRoundSeats().Count == cap, $"{cap}人房间对局席位数应为 {cap}。");
+                Require(room.TryCompleteRound(roundId, new EndgameResult
+                {
+                    Outcome = EndgameOutcomeType.StudentWin,
+                    WinnerPlayerIds = new List<int> { 0, cap - 1 }
+                }), $"{cap}人房间结案计分失败。");
+                Require(room.Phase == LanRoomPhase.Waiting, $"{cap}人房间结算后应返回 Waiting。");
+            }
+        }
+
+        private static void MultiPlayer_LanMatch_EndToEnd3P_5P_6P_WithRandomHostSeat()
+        {
+            foreach (int seats in new[] { 3, 5, 6 })
+            {
+                var preset = MatchRulePreset.ForPlayerCount(seats);
+                int hostSeat = seats - 1; // 非 0 号位房主，验证随机落座下全流程稳定
+                int secondHuman = seats == 3 ? 1 : 2;
+                var identities = new MatchSeatIdentity[seats];
+                for (int s = 0; s < seats; s++)
+                {
+                    bool isHuman = s == hostSeat || s == secondHuman;
+                    var av = MatchAvatarCatalog.All[s];
+                    identities[s] = new MatchSeatIdentity(isHuman, isHuman ? $"真人{s}" : av.DisplayName, av.Id);
+                }
+
+                long clock = 1_000;
+                int completions = 0;
+                int viewCount = 0;
+                MatchReplayRecord capturedReplay = null;
+                var host = new LanMatchHost(Guid.NewGuid(), identities, () => clock, hostSeat: hostSeat);
+                host.ViewSent += (viewer, view) =>
+                {
+                    viewCount++;
+                    Require(view.Seats.Length == seats, $"{seats}人联机视图席位数应为 {seats}。");
+                    int totalCards = view.Seats.Sum(x => x.HandCount + x.FaceUp.Length + x.Doubt.Length) + view.Preservation.Length;
+                    Require(totalCards == preset.DeckSize, $"{seats}人联机视图总牌数不守恒：{totalCards} != {preset.DeckSize}。");
+                };
+                host.DecisionSent += (seat, decision) =>
+                {
+                    Require(seat == hostSeat || seat == secondHuman, $"{seats}人联机仅真人席应收到决策。");
+                    var opt = decision.Kind == LanDecisionKind.TurnAction
+                        ? decision.Options.First(o => o.ActionType == (int)PlayActionType.Preservation)
+                        : decision.Options[0];
+                    Require(host.Submit(seat, Guid.Parse(decision.RoundId), decision.DecisionId, opt.OptionId),
+                        $"{seats}人联机提交决策失败。");
+                };
+                host.Completed += result =>
+                {
+                    completions++;
+                    Require(result != null && result.FinalIdentities.Length == seats, $"{seats}人联机终局结果席位数不符。");
+                };
+                host.ReplayReady += replay => capturedReplay = replay;
+
+                host.Start(seed: 700 + seats);
+
+                Require(completions == 1, $"{seats}人联机应准确结案 1 次。");
+                Require(viewCount > 0, $"{seats}人联机应成功广播视图。");
+                Require(capturedReplay != null && capturedReplay.IsLanMatch
+                    && capturedReplay.EffectivePlayerCount == seats
+                    && capturedReplay.LocalViewerSeat == hostSeat,
+                    $"{seats}人联机终局复盘记录不完整。");
             }
         }
 

@@ -56,7 +56,7 @@ namespace ColdHer.Lan
     {
         public const int HostSeatId = 0;
         public const long HostConnectionId = -1;
-        public const int SeatCount = GameState.PlayerCount;
+        public const int DefaultSeatCount = GameState.DefaultPlayerCount;
 
         private sealed class Member
         {
@@ -72,13 +72,14 @@ namespace ColdHer.Lan
             }
         }
 
-        private readonly Member[] _members = new Member[SeatCount];
+        private readonly Member[] _members;
         private readonly Dictionary<Guid, Guid> _participantIds = new Dictionary<Guid, Guid>();
         private readonly HashSet<Guid> _bannedClients = new HashSet<Guid>();
         private readonly HashSet<long> _usedConnections = new HashSet<long>();
         private Dictionary<Guid, int> _lockedRoster;
         private LanRoomSeat[] _roundSeats = Array.Empty<LanRoomSeat>();
 
+        public int SeatCount { get; }
         public LanRoomPlayMode Mode { get; }
         public LanRoomPhase Phase { get; private set; } = LanRoomPhase.Waiting;
         public ushort ProtocolVersion { get; }
@@ -90,7 +91,8 @@ namespace ColdHer.Lan
         public bool CanStart => Phase == LanRoomPhase.Waiting && HumanCount >= 2;
 
         public LanRoomSession(Guid hostClientId, string hostNickname, LanRoomPlayMode mode,
-            ushort protocolVersion, string roleCatalogVersion, int targetScore = LanRoomScoreboard.DefaultTargetScore)
+            ushort protocolVersion, string roleCatalogVersion, int targetScore = LanRoomScoreboard.DefaultTargetScore,
+            int seatCount = DefaultSeatCount)
         {
             if (hostClientId == Guid.Empty)
                 throw new ArgumentException("房主客户端标识不能为空。", nameof(hostClientId));
@@ -98,7 +100,11 @@ namespace ColdHer.Lan
                 throw new ArgumentOutOfRangeException(nameof(mode));
             if (string.IsNullOrWhiteSpace(roleCatalogVersion))
                 throw new ArgumentException("角色目录版本不能为空。", nameof(roleCatalogVersion));
+            if (!MatchRulePreset.IsSupported(seatCount))
+                throw new ArgumentOutOfRangeException(nameof(seatCount), "房间座位数须为 3 至 6 人。");
 
+            SeatCount = seatCount;
+            _members = new Member[seatCount];
             Mode = mode;
             ProtocolVersion = protocolVersion;
             RoleCatalogVersion = roleCatalogVersion;

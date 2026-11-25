@@ -27,6 +27,7 @@ namespace ColdHer.Presentation
         public int Mode;
         public int Phase;
         public int TargetScore;
+        public int SeatCount;
         public int HumanCount;
         public bool RosterLocked;
         public LanLobbySeatView[] Seats;
@@ -62,7 +63,7 @@ namespace ColdHer.Presentation
     /// <summary>跨场景的本机房间会话。传输仅在 Unity Update 线程派发。</summary>
     public sealed partial class LanRoomConnection : MonoBehaviour
     {
-        public const string RulesVersion = "coldher-four-seat-24-8-v1";
+        public const string RulesVersion = "coldher-multi-3to6-v2";
         private const string ClientPreference = "ColdHer.Lan.ClientId";
         private static LanRoomConnection _instance;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -145,21 +146,23 @@ namespace ColdHer.Presentation
             return true;
         }
 
-        public void CreateRoom(string roomName, string nickname, LanRoomPlayMode mode, int goal)
+        public void CreateRoom(string roomName, string nickname, LanRoomPlayMode mode, int goal,
+            int seatCount = GameState.DefaultPlayerCount)
         {
             if (HasRoom || IsJoining || !CheckCatalog()) return;
             try
             {
+                int resolvedSeats = MatchRulePreset.IsSupported(seatCount) ? seatCount : GameState.DefaultPlayerCount;
                 _roomName = CleanText(roomName, "旧校舍牌局");
                 _hostName = CleanText(nickname, "房主");
                 _roomId = Guid.NewGuid();
                 _transport = new LanTcpTransport();
                 _tcpPort = _transport.StartListening();
                 _advertiser = LanDiscovery.StartHost();
-                _room = new LanRoomSession(_clientId, _hostName, mode, LanWireCodec.ProtocolVersion, _catalog, goal);
+                _room = new LanRoomSession(_clientId, _hostName, mode, LanWireCodec.ProtocolVersion, _catalog, goal, resolvedSeats);
                 LocalSeat = 0;
                 CloseBrowser();
-                Status = "已创建房间，等待同一局域网的玩家加入。";
+                Status = $"已创建 {resolvedSeats} 人房间，等待同一局域网的玩家加入。";
                 PublishLobby();
             }
             catch (Exception ex) when (ex is ArgumentException || ex is System.Net.Sockets.SocketException || ex is InvalidOperationException)
@@ -347,7 +350,7 @@ namespace ColdHer.Presentation
             Lobby = new LanLobbyView
             {
                 Name = _roomName, Mode = (int)_room.Mode, Phase = (int)_room.Phase, TargetScore = _room.Scoreboard.TargetScore,
-                HumanCount = _room.HumanCount, RosterLocked = _room.IsRosterLocked,
+                SeatCount = _room.SeatCount, HumanCount = _room.HumanCount, RosterLocked = _room.IsRosterLocked,
                 Seats = _room.GetLobbySeats().Select(seat => new LanLobbySeatView
                 {
                     Seat = seat.SeatId,
@@ -365,7 +368,7 @@ namespace ColdHer.Presentation
             };
             var announcement = _room.Phase == LanRoomPhase.Waiting ? new LanRoomAnnouncement(_roomId, _roomName, _hostName,
                 _room.Mode == LanRoomPlayMode.Score ? LanRoomMode.Score : LanRoomMode.Free, LanRoomState.Waiting,
-                _room.HumanCount, 4, _tcpPort, RulesVersion, _catalog, _room.IsRosterLocked) : null;
+                _room.HumanCount, _room.SeatCount, _tcpPort, RulesVersion, _catalog, _room.IsRosterLocked) : null;
             _advertiser.SetAnnouncement(announcement);
             foreach (long peer in _admittedPeers)
                 Send(peer, new LanAppMessage { Kind = "lobby", Lobby = Lobby });

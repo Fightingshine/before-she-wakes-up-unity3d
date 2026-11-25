@@ -125,7 +125,7 @@ namespace ColdHer.Lan
                 CurrentTurnSeat = result == null ? state.CurrentTurnPlayerId : -1,
                 TurnCount = state.TurnCount,
                 PreservationThreshold = state.PreservationThreshold,
-                Seats = new LanSeatSnapshot[GameState.PlayerCount],
+                Seats = new LanSeatSnapshot[state.SeatCount],
                 Preservation = ProjectZone(state.PreservationZone, -1, CardZone.Preservation, viewer, knowledge, result != null),
                 HasPublicEvent = evt != null,
                 PublicEvent = evt?.Copy(),
@@ -274,7 +274,7 @@ namespace ColdHer.Lan
                 && evt.IntPayload is { Count: 2 } && evt.IntPayload[1] == evt.TargetPlayerId)
             {
                 int source = evt.IntPayload[0];
-                if (source >= 0 && source < GameState.PlayerCount)
+                if (source >= 0 && source < state.SeatCount)
                     return Public(LanPublicEventKind.CardTransferred,
                         $"{actor} 将 {state.Players[source].SeatName} 的 1 张怀疑牌转给了 {state.Players[evt.TargetPlayerId].SeatName}。",
                         evt.ActorPlayerId, evt.TargetPlayerId, from: CardZone.Doubt, to: CardZone.Doubt, source: source);

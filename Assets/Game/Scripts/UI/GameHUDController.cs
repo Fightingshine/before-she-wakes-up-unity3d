@@ -112,10 +112,12 @@ namespace ColdHer.UI
             _turnWaxSeal.color = canAct ? Color.white : new Color(0.86f, 0.80f, 0.76f, 0.95f);
         }
 
-        public void RefreshLanProgress(int preservationCount, int threshold, int handCount, bool ended)
+        public void RefreshLanProgress(int preservationCount, int threshold, int handCount, bool ended, int seatCount = GameState.DefaultPlayerCount)
         {
-            int remaining = Mathf.Max(0, handCount - GameState.PlayerCount);
-            int total = CardSpec.OfficialFourPlayerDeckSize - GameState.PlayerCount;
+            int resolvedSeats = MatchRulePreset.IsSupported(seatCount) ? seatCount : GameState.DefaultPlayerCount;
+            int deckSize = MatchRulePreset.ForPlayerCount(resolvedSeats).DeckSize;
+            int remaining = Mathf.Max(0, handCount - resolvedSeats);
+            int total = Mathf.Max(1, deckSize - resolvedSeats);
             _targetSerumFill = ended ? 1f : Mathf.Clamp01((total - remaining) / (float)total);
             _preservationCounterText.text = ended
                 ? $"牌局终结 · 调和区 {preservationCount} 张（目标 ≥ {threshold} 点）"

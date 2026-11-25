@@ -27,6 +27,7 @@ namespace ColdHer.Presentation
         private int[] _lobbyToRoundSeat;
         private int[] _roundToLobbySeat;
         public int RoundSeat { get; private set; } = -1;
+        public int ActiveSeatCount { get; private set; } = GameState.DefaultPlayerCount;
         public LanSeatView CurrentView { get; private set; }
         public LanDecision CurrentDecision { get; private set; }
         public MatchReplayRecord CurrentRoundReplay { get; private set; }
@@ -48,20 +49,22 @@ namespace ColdHer.Presentation
 
         partial void StartHostRound(ref bool accepted)
         {
-            var draw = MatchAvatarPresenter.DrawAvailable(Guid.NewGuid().GetHashCode());
+            int seatCount = _room != null ? _room.SeatCount : GameState.DefaultPlayerCount;
+            var draw = MatchAvatarPresenter.DrawAvailable(Guid.NewGuid().GetHashCode(), seatCount);
             if (draw == null || !_room.TryStartRound(LanRoomSession.HostConnectionId, out var round)) return;
             ResetRoundState();
+            ActiveSeatCount = seatCount;
             var lobbySeats = _room.GetRoundSeats();
 
-            // 每局随机打乱 4 名玩家（房主/客机/AI）在牌桌上的顺时针逻辑座次
-            _lobbyToRoundSeat = CreateRandomSeatPermutation(Guid.NewGuid().GetHashCode());
-            _roundToLobbySeat = new int[GameState.PlayerCount];
-            for (int lobby = 0; lobby < GameState.PlayerCount; lobby++)
+            // 每局随机打乱 N 名玩家（房主/客机/AI）在牌桌上的顺时针逻辑座次
+            _lobbyToRoundSeat = CreateRandomSeatPermutation(Guid.NewGuid().GetHashCode(), seatCount);
+            _roundToLobbySeat = new int[seatCount];
+            for (int lobby = 0; lobby < seatCount; lobby++)
                 _roundToLobbySeat[_lobbyToRoundSeat[lobby]] = lobby;
             RoundSeat = _lobbyToRoundSeat[0];
 
-            var identities = new MatchSeatIdentity[GameState.PlayerCount];
-            for (int rSeat = 0; rSeat < GameState.PlayerCount; rSeat++)
+            var identities = new MatchSeatIdentity[seatCount];
+            for (int rSeat = 0; rSeat < seatCount; rSeat++)
             {
                 var seat = lobbySeats[_roundToLobbySeat[rSeat]];
                 identities[rSeat] = new MatchSeatIdentity(
@@ -95,7 +98,7 @@ namespace ColdHer.Presentation
                 string payload = MatchReplayCodec.EncodeBase64(replay);
                 if (_room != null)
                 {
-                    for (int lobbySeat = 1; lobbySeat < GameState.PlayerCount; lobbySeat++)
+                    for (int lobbySeat = 1; lobbySeat < seatCount; lobbySeat++)
                     {
                         if (_room.TryGetRoundConnection(_roundId, lobbySeat, out long peer))
                             Send(peer, new LanAppMessage { Kind = "replay", Payload = payload });
@@ -109,12 +112,13 @@ namespace ColdHer.Presentation
             foreach (long peer in _admittedPeers)
                 Send(peer, new LanAppMessage { Kind = "round-start", Payload = startPayload });
             accepted = true;
-            EnterTable();
+            EnterTable(seatCount);
         }
 
-        private static int[] CreateRandomSeatPermutation(int seed)
+        private static int[] CreateRandomSeatPermutation(int seed, int seatCount)
         {
-            var perm = new[] { 0, 1, 2, 3 };
+            var perm = new int[seatCount];
+            for (int i = 0; i < seatCount; i++) perm[i] = i;
             var rng = new System.Random(seed);
             for (int i = perm.Length - 1; i > 0; i--)
             {
@@ -257,13 +261,19 @@ namespace ColdHer.Presentation
         partial void ReceiveClientRound(LanAppMessage message)
         {
             if (LocalSeat <= 0) return;
-            if (message.Kind == "round-start" && TryParseRoundStart(message.Payload, LocalSeat, out var round, out int assignedRoundSeat) && round != _roundId)
+            int fallbackSeats = Lobby != null && MatchRulePreset.IsSupported(Lobby.SeatCount)
+                ? Lobby.SeatCount
+                : GameState.DefaultPlayerCount;
+            if (message.Kind == "round-start"
+                && TryParseRoundStart(message.Payload, LocalSeat, fallbackSeats, out var round, out int assignedRoundSeat, out int parsedSeatCount)
+                && round != _roundId)
             {
                 ResetRoundState();
                 _roundId = round;
                 RoundSeat = assignedRoundSeat;
+                ActiveSeatCount = parsedSeatCount;
                 _expectTable = true;
-                EnterTable();
+                EnterTable(parsedSeatCount);
             }
             else if (_roundId != Guid.Empty && message.Kind == "view")
             {
@@ -296,20 +306,26 @@ namespace ColdHer.Presentation
             }
         }
 
-        private static bool TryParseRoundStart(string payload, int lobbySeat, out Guid round, out int roundSeat)
+        private static bool TryParseRoundStart(string payload, int lobbySeat, int fallbackSeatCount,
+            out Guid round, out int roundSeat, out int seatCount)
         {
             round = Guid.Empty;
             roundSeat = lobbySeat;
+            seatCount = MatchRulePreset.IsSupported(fallbackSeatCount) ? fallbackSeatCount : GameState.DefaultPlayerCount;
             if (string.IsNullOrEmpty(payload)) return false;
             var parts = payload.Split('|');
             if (!Guid.TryParse(parts[0], out round)) return false;
             if (parts.Length >= 2)
             {
                 var nums = parts[1].Split(',');
-                if (nums.Length == GameState.PlayerCount && lobbySeat >= 0 && lobbySeat < nums.Length
-                    && int.TryParse(nums[lobbySeat], out int parsed) && parsed >= 0 && parsed < GameState.PlayerCount)
+                if (MatchRulePreset.IsSupported(nums.Length))
                 {
-                    roundSeat = parsed;
+                    seatCount = nums.Length;
+                    if (lobbySeat >= 0 && lobbySeat < nums.Length
+                        && int.TryParse(nums[lobbySeat], out int parsed) && parsed >= 0 && parsed < seatCount)
+                    {
+                        roundSeat = parsed;
+                    }
                 }
             }
             return true;
@@ -340,10 +356,10 @@ namespace ColdHer.Presentation
             _nextScene = "MainMenuScene";
         }
 
-        private void EnterTable()
+        private void EnterTable(int seatCount)
         {
             ShowLobbyOnMain = false;
-            _nextScene = "TabletopScene";
+            _nextScene = MatchRulePreset.GetSceneName(seatCount);
         }
 
         partial void ResetRound()
@@ -366,6 +382,7 @@ namespace ColdHer.Presentation
             _nextScene = null;
             _readySeats.Clear(); _privateJournal.Clear();
             _lobbyToRoundSeat = null; _roundToLobbySeat = null; RoundSeat = -1;
+            ActiveSeatCount = GameState.DefaultPlayerCount;
             CurrentView = null; CurrentDecision = null; CurrentRoundReplay = null;
             _resumeGame = null;
         }

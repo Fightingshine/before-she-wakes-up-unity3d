@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using ColdHer.Core;
 using ColdHer.Lan;
 using ColdHer.Presentation;
 using TMPro;
@@ -15,10 +16,11 @@ namespace ColdHer.UI
         private TMP_Text _status, _title;
         private RectTransform _rows;
         private GameObject _browserActions, _lobbyActions, _kickDialog;
-        private TMP_Text _kickLabel, _banLabel, _modeLabel;
+        private TMP_Text _kickLabel, _banLabel, _modeLabel, _seatCountLabel;
         private Button _start;
         private string _kickTarget, _rowsKey;
         private bool _scoreMode, _ban;
+        private int _seatCount = GameState.DefaultPlayerCount;
         private float _nextRefresh;
 
         public static LanRoomPanel Create(Transform parent)
@@ -71,16 +73,22 @@ namespace ColdHer.UI
             var browser = UIStyleHelper.CreateRect("BrowserActions", frame);
             Span(browser, .05f, .66f, .95f, .875f);
             _browserActions = browser.gameObject;
-            _nickname = Field(browser, "昵称", "调查员", .0f, .55f, .24f, .97f, 24);
-            _roomName = Field(browser, "房间名", "旧校舍牌局", .26f, .55f, .59f, .97f, 24);
-            var mode = ActionButton("自由模式", browser, .61f, .55f, .82f, .97f, () =>
+            _nickname = Field(browser, "昵称", "调查员", .0f, .55f, .20f, .97f, 24);
+            _roomName = Field(browser, "房间名", "旧校舍牌局", .215f, .55f, .46f, .97f, 24);
+            var seatBtn = ActionButton(FormatSeatToggleLabel(_seatCount), browser, .475f, .55f, .675f, .97f, () =>
+            {
+                _seatCount = _seatCount >= GameState.MaxPlayerCount ? GameState.MinPlayerCount : _seatCount + 1;
+                _seatCountLabel.text = FormatSeatToggleLabel(_seatCount);
+            });
+            _seatCountLabel = seatBtn.GetComponentInChildren<TMP_Text>();
+            var mode = ActionButton("自由模式", browser, .69f, .55f, .855f, .97f, () =>
             {
                 _scoreMode = !_scoreMode;
                 _modeLabel.text = _scoreMode ? "积分模式" : "自由模式";
                 _goal.gameObject.SetActive(_scoreMode);
             });
             _modeLabel = mode.GetComponentInChildren<TMP_Text>();
-            _goal = Field(browser, "目标分", "10", .84f, .55f, 1f, .97f, 2);
+            _goal = Field(browser, "目标分", "10", .87f, .55f, 1f, .97f, 2);
             _goal.contentType = TMP_InputField.ContentType.IntegerNumber;
             _goal.gameObject.SetActive(false);
             ActionButton("创建房间", browser, .0f, .04f, .29f, .46f, () =>
@@ -88,7 +96,7 @@ namespace ColdHer.UI
                 int goal = 10;
                 if (_scoreMode && (!int.TryParse(_goal.text, out goal) || goal < 1 || goal > 99))
                 { _status.text = "积分模式的目标分须为 1～99。"; return; }
-                _connection.CreateRoom(_roomName.text, _nickname.text, _scoreMode ? LanRoomPlayMode.Score : LanRoomPlayMode.Free, goal);
+                _connection.CreateRoom(_roomName.text, _nickname.text, _scoreMode ? LanRoomPlayMode.Score : LanRoomPlayMode.Free, goal, _seatCount);
             });
             ActionButton("刷新列表", browser, .31f, .04f, .56f, .46f, () => _connection.RefreshRooms());
             TextBlock("Help", browser, "同一局域网 · 点击房间即可加入", 16, .59f, .06f, 1f, .44f);
@@ -144,16 +152,20 @@ namespace ColdHer.UI
             if (lobby != null)
             {
                 var stage = (LanRoomPhase)lobby.Phase;
-                _title.text = lobby.Name + (lobby.Mode == (int)LanRoomPlayMode.Score ? $" · 目标 {lobby.TargetScore} 分" : " · 自由模式");
+                int capacity = MatchRulePreset.IsSupported(lobby.SeatCount)
+                    ? lobby.SeatCount
+                    : (lobby.Seats != null && MatchRulePreset.IsSupported(lobby.Seats.Length) ? lobby.Seats.Length : GameState.DefaultPlayerCount);
+                var preset = MatchRulePreset.ForPlayerCount(capacity);
+                _title.text = $"{lobby.Name} · {capacity}人{preset.RoomTitle}" + (lobby.Mode == (int)LanRoomPlayMode.Score ? $" · 目标 {lobby.TargetScore} 分" : " · 自由模式");
                 _start.gameObject.SetActive(_connection.IsHost && stage == LanRoomPhase.Waiting);
                 _start.interactable = lobby.HumanCount >= 2;
                 var seatKey = string.Join(";", (lobby.Seats ?? Array.Empty<LanLobbySeatView>()).Select(seat =>
                     $"{seat.Seat},{seat.ParticipantId},{seat.IsAi},{seat.IsOnline},{seat.Nickname}"));
-                var key = "L:" + lobby.Phase + ":" + seatKey + ":" +
+                var key = "L:" + capacity + ":" + lobby.Phase + ":" + seatKey + ":" +
                     string.Join(";", lobby.People.Select(p => $"{p.Id},{p.Seat},{p.Points},{p.Champion},{p.Nickname}"));
                 if (_rowsKey == key) return;
                 ClearRows(key);
-                AddRow($"真人 {lobby.HumanCount}/4 · " + (stage == LanRoomPhase.Finished ? "本场已结束" :
+                AddRow($"真人 {lobby.HumanCount}/{capacity}（{preset.RoomSubtitle}） · " + (stage == LanRoomPhase.Finished ? "本场已结束" :
                     lobby.RosterLocked ? "积分赛仅原参赛者可加入" : "等待房主开局，空位由 AI 补齐"));
                 foreach (var seat in (lobby.Seats ?? Array.Empty<LanLobbySeatView>()).OrderBy(seat => seat.Seat))
                 {
@@ -186,7 +198,7 @@ namespace ColdHer.UI
             _title.text = "局域网联机";
             var rooms = _connection.Rooms;
             var listKey = "R:" + _connection.IsJoining + ":" + string.Join(";", rooms.Select(r =>
-                $"{r.Announcement.RoomId},{r.Announcement.PlayerCount},{r.Announcement.ReturningPlayersOnly},{r.Announcement.RoomName}"));
+                $"{r.Announcement.RoomId},{r.Announcement.PlayerCount},{r.Announcement.Capacity},{r.Announcement.ReturningPlayersOnly},{r.Announcement.RoomName}"));
             if (_rowsKey == listKey) return;
             ClearRows(listKey);
             if (rooms.Count == 0)
@@ -194,11 +206,23 @@ namespace ColdHer.UI
             foreach (var room in rooms)
             {
                 var entry = room.Announcement;
-                var row = AddRow($"{entry.RoomName} · {entry.HostName} · {(entry.Mode == LanRoomMode.Score ? "积分" : "自由")} · {entry.PlayerCount}/4"
+                int cap = Mathf.Clamp(entry.Capacity, 1, GameState.MaxPlayerCount);
+                var row = AddRow($"{entry.RoomName} · {entry.HostName} · {cap}人局 · {(entry.Mode == LanRoomMode.Score ? "积分" : "自由")} · {entry.PlayerCount}/{cap}"
                     + (entry.ReturningPlayersOnly ? " · 仅原参赛者" : ""));
-                var button = ActionButton(entry.PlayerCount >= 4 ? "已满" : "加入", row, .77f, .1f, .97f, .9f,
+                var button = ActionButton(entry.PlayerCount >= cap ? "已满" : "加入", row, .77f, .1f, .97f, .9f,
                     () => _connection.JoinRoom(room, _nickname.text));
-                button.interactable = entry.PlayerCount < 4 && !_connection.IsJoining;
+                button.interactable = entry.PlayerCount < cap && !_connection.IsJoining;
+            }
+        }
+
+        private static string FormatSeatToggleLabel(int seatCount)
+        {
+            switch (seatCount)
+            {
+                case 3: return "3人·保健暗室";
+                case 5: return "5人·图书室";
+                case 6: return "6人·档案厅";
+                default: return "4人·自习室";
             }
         }
 

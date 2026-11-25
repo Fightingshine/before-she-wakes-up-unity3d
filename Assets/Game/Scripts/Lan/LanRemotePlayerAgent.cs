@@ -29,7 +29,7 @@ namespace ColdHer.Lan
 
                     AddTurnOption(window, card, slot, PlayActionType.FaceUpSkill, -1, onChosen);
                     AddTurnOption(window, card, slot, PlayActionType.Preservation, -1, onChosen);
-                    for (int target = 0; target < GameState.PlayerCount; target++)
+                    for (int target = 0; target < state.SeatCount; target++)
                         if (target != PlayerId)
                             AddTurnOption(window, card, slot, PlayActionType.Doubt, target, onChosen);
                 }

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ColdHer.Core;
 
 namespace ColdHer.Lan
 {
@@ -52,7 +53,7 @@ namespace ColdHer.Lan
                 throw new ArgumentOutOfRangeException(nameof(mode));
             if (state < LanRoomState.Waiting || state > LanRoomState.Closed)
                 throw new ArgumentOutOfRangeException(nameof(state));
-            if (capacity < 1 || capacity > 4)
+            if (capacity < 1 || capacity > GameState.MaxPlayerCount)
                 throw new ArgumentOutOfRangeException(nameof(capacity));
             if (playerCount < 1 || playerCount > capacity)
                 throw new ArgumentOutOfRangeException(nameof(playerCount));
@@ -96,7 +97,7 @@ namespace ColdHer.Lan
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
         // 小端序：4 字节魔数、2 字节版本、1 字节类型、4 字节 payload 长度。
-        public const ushort ProtocolVersion = 1;
+        public const ushort ProtocolVersion = 2;
         public const int HeaderBytes = 11;
         public const int MaxFrameBytes = 64 * 1024;
         public const int MaxPayloadBytes = MaxFrameBytes - HeaderBytes;
