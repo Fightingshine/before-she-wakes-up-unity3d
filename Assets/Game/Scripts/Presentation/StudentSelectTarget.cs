@@ -27,6 +27,7 @@ namespace ColdHer.Presentation
         private bool _isHovered;
         private bool _isInspectHovered;
         private bool _isDoubtStyle;
+        private bool _isHiddenByFirstPerson;
 
         private static readonly Color SkillIdleBg = new Color(0.16f, 0.13f, 0.08f, 0.90f);
         private static readonly Color SkillHoverBg = new Color(0.46f, 0.34f, 0.12f, 0.98f);
@@ -51,7 +52,7 @@ namespace ColdHer.Presentation
         {
             seatId = seatIndex;
             _student = controller;
-            seatDisplayName = seatIndex == 1 ? "林浅" : (seatIndex == 2 ? "苏砚" : "夏弥");
+            seatDisplayName = seatIndex == 0 ? "1号席" : (seatIndex == 1 ? "林浅" : (seatIndex == 2 ? "苏砚" : "夏弥"));
 
             int zoneLayer = LayerMask.NameToLayer("InteractiveZone");
             if (zoneLayer < 0) zoneLayer = 9;
@@ -75,8 +76,34 @@ namespace ColdHer.Presentation
             SetSelectionState(false, false);
         }
 
+        public void SetFirstPersonHidden(bool hidden)
+        {
+            _isHiddenByFirstPerson = hidden;
+            if (hidden)
+            {
+                _isSelectable = false;
+                _isHovered = false;
+                _isInspectHovered = false;
+                if (_hitCollider != null) _hitCollider.enabled = false;
+                if (_labelRoot != null) _labelRoot.SetActive(false);
+            }
+            else if (_hitCollider != null)
+            {
+                _hitCollider.enabled = true;
+                SyncHitboxToHead();
+            }
+        }
+
         public void SetSelectionState(bool selectable, bool isDoubtMode)
         {
+            if (_isHiddenByFirstPerson)
+            {
+                _isSelectable = false;
+                _isHovered = false;
+                if (_hitCollider != null) _hitCollider.enabled = false;
+                if (_labelRoot != null) _labelRoot.SetActive(false);
+                return;
+            }
             _isSelectable = selectable;
             _isDoubtStyle = isDoubtMode;
             if (!selectable) _isHovered = false;

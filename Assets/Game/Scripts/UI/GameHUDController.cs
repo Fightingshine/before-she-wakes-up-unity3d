@@ -41,6 +41,7 @@ namespace ColdHer.UI
         private TMP_Text _dossierQuoteText;
         private int _hoveredDossierSeat = -1;
         private int _displayedDossierSeat = -1;
+        private int _displayedDossierWorldSeat = -1;
         private float _dossierAlpha;
         private int _activeTurnSeat = -1;
 
@@ -298,7 +299,7 @@ namespace ColdHer.UI
             // 2. 移除不搭的常驻名牌，改为「鼠标悬停 3D 人物浮现的人物档案卡」+ 共犯选自己时的临时底部胶囊
             BuildStudentDossierCard();
 
-            var selfBtn = UIStyleHelper.CreatePillButton("SelectSelfTargetBtn", transform, "选择自己（移至我面前）", 17f, new Color(0.46f, 0.34f, 0.14f, 0.96f), () => _director?.OnHumanClickSeatBadge(0), useBrassStyle: false);
+            var selfBtn = UIStyleHelper.CreatePillButton("SelectSelfTargetBtn", transform, "选择自己（移至我面前）", 17f, new Color(0.46f, 0.34f, 0.14f, 0.96f), () => _director?.OnHumanClickSelfTarget(), useBrassStyle: false);
             var selfRt = selfBtn.GetComponent<RectTransform>();
             selfRt.anchorMin = new Vector2(0.5f, 0.055f);
             selfRt.anchorMax = new Vector2(0.5f, 0.055f);
@@ -813,20 +814,27 @@ namespace ColdHer.UI
             }
         }
 
-        public void ShowStudentDossier(int seatId, string lastSpokenLine, bool isActiveTurn,
-            string avatarId = null, string participantName = null, bool isAiControlled = false)
+        public void ShowStudentDossier(int screenSlot, string lastSpokenLine, bool isActiveTurn,
+            string avatarId = null, string participantName = null, bool isAiControlled = false, int worldSeatId = -1)
         {
-            if (_studentDossierRoot == null || seatId < 1 || seatId > 3)
+            if (_studentDossierRoot == null || screenSlot < 1 || screenSlot > 3)
             {
                 HideStudentDossier();
                 return;
             }
 
-            _hoveredDossierSeat = seatId;
-            _displayedDossierSeat = seatId;
+            int headSeat = worldSeatId >= 0 ? worldSeatId : screenSlot;
+            _hoveredDossierSeat = screenSlot;
+            _displayedDossierSeat = screenSlot;
+            _displayedDossierWorldSeat = headSeat;
 
-            string resolvedAvatarId = avatarId ?? _director?.Engine?.State?.Players[seatId].AvatarId;
-            var profile = ResolveStudentDossier(resolvedAvatarId, seatId);
+            string resolvedAvatarId = avatarId;
+            if (string.IsNullOrEmpty(resolvedAvatarId) && _director != null && _director.Engine != null && _director.Engine.State != null
+                && headSeat >= 0 && headSeat < GameState.PlayerCount)
+            {
+                resolvedAvatarId = _director.Engine.State.Players[headSeat].AvatarId;
+            }
+            var profile = ResolveStudentDossier(resolvedAvatarId, screenSlot);
 
             Color accent = profile.Accent;
             string nameLine = $"{profile.DisplayName}   <size=13><color={profile.TagColorHex}>{profile.ArchiveTag}</color></size>";
@@ -862,7 +870,7 @@ namespace ColdHer.UI
             }
 
             if (!_studentDossierRoot.activeSelf) _studentDossierRoot.SetActive(true);
-            UpdateStudentDossierPosition(seatId, Mathf.Max(_dossierAlpha, 0.01f));
+            UpdateStudentDossierPosition(screenSlot, Mathf.Max(_dossierAlpha, 0.01f));
         }
 
         public void HideStudentDossier()
@@ -877,7 +885,8 @@ namespace ColdHer.UI
             var parentRect = transform as RectTransform;
             if (cam == null || parentRect == null) return;
 
-            if (!SeatedStudentController.TryGetStudentHeadWorldPosition(seatId, out Vector3 headWorld)) return;
+            int worldSeat = _displayedDossierWorldSeat >= 0 ? _displayedDossierWorldSeat : seatId;
+            if (!SeatedStudentController.TryGetStudentHeadWorldPosition(worldSeat, out Vector3 headWorld)) return;
             Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
             if (screenPos.z <= 0.05f) return;
 

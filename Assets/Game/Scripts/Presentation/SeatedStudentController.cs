@@ -16,6 +16,7 @@ namespace ColdHer.Presentation
     public class SeatedStudentController : MonoBehaviour
     {
         private static readonly List<SeatedStudentController> ActiveStudents = new List<SeatedStudentController>();
+        private static int _activeCameraSeat = -1;
 
         [Header("席位配置（1=林浅左 / 2=苏砚顶 / 3=夏弥右）")]
         [SerializeField] private int seatId = 1;
@@ -53,6 +54,7 @@ namespace ColdHer.Presentation
         private string _matchDisplayName;
         private bool _suppressAdditiveReflection;
         private float _matchNightTintScale = 1f;
+        private bool _isFirstPersonHidden;
 
         // 裙摆骨骼缓存（按层级深度与父骨骼归属精准整理，避免腿穿出裙面或裙摆顶穿桌沿）
         private struct SkirtBoneEntry
@@ -102,6 +104,30 @@ namespace ColdHer.Presentation
             startHoldingCards = holdCardsOnStart;
             _isHoldingHandCards = holdCardsOnStart;
             _holdHandBlend = holdCardsOnStart ? 1f : 0f;
+        }
+
+        public static void BroadcastCameraSeat(int activeCameraSeat)
+        {
+            _activeCameraSeat = activeCameraSeat;
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                var st = ActiveStudents[i];
+                if (st != null)
+                {
+                    st.SetFirstPersonHidden(st.seatId == activeCameraSeat);
+                }
+            }
+        }
+
+        public void SetFirstPersonHidden(bool hidden)
+        {
+            _isFirstPersonHidden = hidden;
+            var renderers = GetComponentsInChildren<Renderer>(includeInactive: true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null) renderers[i].enabled = !hidden;
+            }
+            if (_selectTarget != null) _selectTarget.SetFirstPersonHidden(hidden);
         }
 
         public static void BroadcastActiveSeat(int activeSeatId)
@@ -155,7 +181,7 @@ namespace ColdHer.Presentation
                 Destroy(avatar);
                 return false;
             }
-            float standingHeight = seatId == 2 ? 1.96f : seatId == 3 ? 1.88f : 1.92f;
+            float standingHeight = 1.92f;
             Vector3 position = avatar.transform.position;
             float scale = standingHeight / bounds.size.y;
             Transform hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
@@ -165,7 +191,7 @@ namespace ColdHer.Presentation
                 float rawTorso = shoulderBone.position.y - hipsBone.position.y;
                 if (rawTorso > 0.05f)
                 {
-                    float targetTorso = seatId == 2 ? 0.455f : 0.440f;
+                    const float targetTorso = 0.442f;
                     float torsoScale = targetTorso / rawTorso;
                     scale = Mathf.Clamp(torsoScale, scale * 0.94f, scale * 1.16f);
                 }
@@ -188,6 +214,7 @@ namespace ColdHer.Presentation
             {
                 RefreshAvatarRig();
                 _selectTarget?.SetDisplayName(displayName);
+                SetFirstPersonHidden(_activeCameraSeat == seatId);
                 LateUpdate();
             }
             return true;
@@ -361,6 +388,7 @@ namespace ColdHer.Presentation
             }
 
             _nextBlinkTime = Time.time + UnityEngine.Random.Range(1.2f, 4.2f);
+            SetFirstPersonHidden(_activeCameraSeat == seatId);
             // 首帧立即落座，彻底消除进入场景第 1 帧出现短暂 T-Pose 闪烁
             LateUpdate();
         }
@@ -1035,8 +1063,9 @@ namespace ColdHer.Presentation
         {
             if (!_bones.TryGetValue(HumanBodyBones.Head, out var headTf) || headTf == null) return;
 
+            Vector3 cameraPos = Camera.main != null ? Camera.main.transform.position : new Vector3(0f, 0.90f, -2.14f);
             Vector3 lookTarget = (_isSelectionHovered || _isInspectHovered)
-                ? new Vector3(0f, 0.86f, -1.98f)
+                ? cameraPos
                 : (_isPlayingCard ? _playTargetWorldPos : GetFocusWorldPosition(_currentActiveSeat));
 
             Vector3 toTarget = lookTarget - headTf.position;
@@ -1066,19 +1095,17 @@ namespace ColdHer.Presentation
 
         private Vector3 GetFocusWorldPosition(int activeSeat)
         {
-            if (activeSeat == seatId)
+            if (activeSeat == seatId || activeSeat < 0 || activeSeat > 3)
             {
-                return new Vector3(0f, 0.08f, 0.02f);
+                return new Vector3(0f, 0.08f, 0f);
             }
 
-            switch (activeSeat)
+            if (TryGetStudentHeadWorldPosition(activeSeat, out Vector3 headWorld))
             {
-                case 0: return new Vector3(0f, 0.84f, -1.96f);
-                case 1: return new Vector3(-1.66f, 0.54f, 0.22f);
-                case 2: return new Vector3(0.02f, 0.54f, 1.24f);
-                case 3: return new Vector3(1.66f, 0.54f, 0.22f);
-                default: return new Vector3(0f, 0.08f, 0.05f);
+                return headWorld;
             }
+
+            return Quaternion.Euler(0f, activeSeat * 90f, 0f) * new Vector3(0f, 0.54f, -1.48f);
         }
 
         private void UpdateBlink(float dt)

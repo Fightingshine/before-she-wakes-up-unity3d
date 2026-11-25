@@ -353,7 +353,7 @@ namespace ColdHer.Presentation
             AudioManager.EnsureInstance().PlayUiClick();
             if (slotLayout != null) slotLayout.SetActionPreviewZone(0);
             if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(true);
-            SeatedStudentController.BroadcastSelectableTargets(new[] { 1, 2, 3 }, isDoubtMode: true);
+            SeatedStudentController.BroadcastSelectableTargets(GetOpponentLogicalSeats(), isDoubtMode: true);
             if (hudController != null)
             {
                 hudController.HideActionChoiceBar();
@@ -362,22 +362,21 @@ namespace ColdHer.Presentation
             }
         }
 
+        private List<int> GetOpponentLogicalSeats()
+        {
+            var list = new List<int>(3);
+            for (int s = 0; s < GameState.PlayerCount; s++)
+                if (s != HumanSeat) list.Add(s);
+            return list;
+        }
+
         /// <summary>
         /// 开启 3D 人物直接点选模式（供风纪委员/大小姐/班长/共犯等选人技能使用，不弹全屏遮罩框）。
         /// </summary>
         public void BeginHumanPlayerTargetSelection(string prompt, List<int> candidatePlayerIds, Action<int> onChosen)
         {
             _pendingPlayerTargetCallback = onChosen;
-            if (candidatePlayerIds != null)
-            {
-                _pendingPlayerTargetCandidates = new List<int>(candidatePlayerIds);
-            }
-            else
-            {
-                _pendingPlayerTargetCandidates = new List<int>(3);
-                for (int s = 0; s < GameState.PlayerCount; s++)
-                    if (s != HumanSeat) _pendingPlayerTargetCandidates.Add(s);
-            }
+            _pendingPlayerTargetCandidates = candidatePlayerIds != null ? new List<int>(candidatePlayerIds) : GetOpponentLogicalSeats();
 
             ClearCardSelection();
 
@@ -387,48 +386,49 @@ namespace ColdHer.Presentation
                 raycastController.SetPlayerTargetSelectionMode(true);
             }
 
-            var displayCandidates = new List<int>(_pendingPlayerTargetCandidates.Count);
-            for (int i = 0; i < _pendingPlayerTargetCandidates.Count; i++)
-            {
-                displayCandidates.Add(ToDisplaySeat(_pendingPlayerTargetCandidates[i]));
-            }
-
-            SeatedStudentController.BroadcastSelectableTargets(displayCandidates, isDoubtMode: false);
+            SeatedStudentController.BroadcastSelectableTargets(_pendingPlayerTargetCandidates, isDoubtMode: false);
 
             if (hudController != null)
             {
-                hudController.SetPlayerTargetSelectionMode(true, displayCandidates, isDoubtStyle: false);
                 bool canSelectSelf = _pendingPlayerTargetCandidates.Contains(HumanSeat);
+                hudController.SetPlayerTargetSelectionMode(true, canSelectSelf ? new[] { 0 } : Array.Empty<int>(), isDoubtStyle: false);
                 string suffix = canSelectSelf ? "（直接点击人物，或点击下方按钮选择自己）" : "（请直接点击画面中的人物进行选择）";
                 hudController.ShowToast(prompt + suffix);
             }
         }
 
         /// <summary>
-        /// 兼容点击任意学生证铭牌提交目标（同时支持技能选人与怀疑选人；传入参数为显示席位 0..3）。
+        /// 点击底部「选择自己」按钮时直接提交当前玩家真实逻辑席位。
         /// </summary>
-        public void OnHumanClickSeatBadge(int displaySeat)
+        public void OnHumanClickSelfTarget()
+        {
+            OnHumanClickSeatBadge(HumanSeat);
+        }
+
+        /// <summary>
+        /// 兼容点击任意学生证铭牌提交目标（参数为真实逻辑席位 0..3）。
+        /// </summary>
+        public void OnHumanClickSeatBadge(int logicalSeat)
         {
             if (_pendingPlayerTargetCallback != null)
             {
-                HandlePlayerTargetClicked(displaySeat);
+                HandlePlayerTargetClicked(logicalSeat);
                 return;
             }
             if (raycastController != null && raycastController.IsSelectingDoubtZone)
             {
-                HandleDoubtZoneClicked(displaySeat);
+                HandleDoubtZoneClicked(logicalSeat);
             }
         }
 
-        public void OnHumanClickOpponentBadgeForDoubt(int displaySeat)
+        public void OnHumanClickOpponentBadgeForDoubt(int logicalSeat)
         {
-            OnHumanClickSeatBadge(displaySeat);
+            OnHumanClickSeatBadge(logicalSeat);
         }
 
-        private void HandlePlayerTargetClicked(int displaySeat)
+        private void HandlePlayerTargetClicked(int logicalTarget)
         {
             if (_pendingPlayerTargetCallback == null) return;
-            int logicalTarget = ToLogicalSeat(displaySeat);
             if (_pendingPlayerTargetCandidates != null && !_pendingPlayerTargetCandidates.Contains(logicalTarget)) return;
 
             AudioManager.EnsureInstance().PlayUiClick();
@@ -460,7 +460,7 @@ namespace ColdHer.Presentation
             if (raycastController != null && (raycastController.IsSelectingDoubtZone || raycastController.IsSelectingPlayerTarget)) return;
             if (_selectedHandCard == null || _selectedHandCard.CardType == CardType.Prisoner) mode = 0;
             if (slotLayout != null) slotLayout.SetActionPreviewZone(mode == 3 ? 0 : mode);
-            SeatedStudentController.BroadcastSelectableTargets(mode == 3 ? new[] { 1, 2, 3 } : null, isDoubtMode: true);
+            SeatedStudentController.BroadcastSelectableTargets(mode == 3 ? GetOpponentLogicalSeats() : null, isDoubtMode: true);
         }
 
         public void SetHumanTurnInteractive(bool interactive)
@@ -477,22 +477,22 @@ namespace ColdHer.Presentation
             RefreshAllCardVisualStates();
         }
 
-        private void HandleStudentHovered(int displaySeat)
+        private void HandleStudentHovered(int logicalSeat)
         {
-            _hoveredStudentSeat = displaySeat;
+            _hoveredStudentSeat = logicalSeat;
             if (hudController == null) return;
-            if (displaySeat < 1 || displaySeat > 3)
+            if (logicalSeat < 0 || logicalSeat >= GameState.PlayerCount || logicalSeat == HumanSeat)
             {
                 hudController.HideStudentDossier();
                 return;
             }
 
-            int logicalSeat = ToLogicalSeat(displaySeat);
+            int screenSlot = ToDisplaySeat(logicalSeat);
             bool isActiveTurn = Engine != null
                 && Engine.State.Phase == GamePhase.InProgress
                 && Engine.State.CurrentTurnPlayerId == logicalSeat;
             string avatarId = Engine != null && Engine.State != null ? Engine.State.Players[logicalSeat].AvatarId : null;
-            hudController.ShowStudentDossier(displaySeat, _lastSpokenLines[logicalSeat], isActiveTurn, avatarId);
+            hudController.ShowStudentDossier(screenSlot, _lastSpokenLines[logicalSeat], isActiveTurn, avatarId, worldSeatId: logicalSeat);
         }
 
         private void HandleCardHovered(CardView card)
@@ -505,9 +505,9 @@ namespace ColdHer.Presentation
             }
             hudController.HideStudentDossier();
 
-            // 人类手牌（显示席位 0）、场上正面牌、或透视开启时可查看完整卡面详情
+            // 人类手牌（真实逻辑席位 HumanSeat）、场上正面牌、或透视开启时可查看完整卡面详情
             bool canReveal = card.IsFaceUp
-                || (card.CurrentZone == CardZone.Hand && card.OwnerPlayerId == 0)
+                || (card.CurrentZone == CardZone.Hand && card.OwnerPlayerId == HumanSeat)
                 || DemoXrayMode;
 
             if (canReveal)
@@ -530,7 +530,7 @@ namespace ColdHer.Presentation
         private void HandleCardClicked(CardView card)
         {
             if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
-            if (card == null || card.CurrentZone != CardZone.Hand || card.OwnerPlayerId != 0) return;
+            if (card == null || card.CurrentZone != CardZone.Hand || card.OwnerPlayerId != HumanSeat) return;
 
             AudioManager.EnsureInstance().PlayUiClick();
 
@@ -551,11 +551,10 @@ namespace ColdHer.Presentation
             }
         }
 
-        private void HandleDoubtZoneClicked(int displaySeat)
+        private void HandleDoubtZoneClicked(int logicalTarget)
         {
             if (_selectedHandCard == null || _humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
-            int logicalTarget = ToLogicalSeat(displaySeat);
-            if (logicalTarget == HumanSeat) return;
+            if (logicalTarget < 0 || logicalTarget >= GameState.PlayerCount || logicalTarget == HumanSeat) return;
             int cardId = _selectedHandCard.InstanceId;
             ClearCardSelection();
             _humanAgent.SubmitTurnAction(new TurnActionChoice
@@ -620,7 +619,7 @@ namespace ColdHer.Presentation
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: false);
                     SyncAllHUD();
-                    SeatedStudentController.BroadcastActiveSeat(ToDisplaySeat(Engine.State.CurrentTurnPlayerId));
+                    SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null)
                     {
                         actionLogPanel.AppendLog(
@@ -634,7 +633,7 @@ namespace ColdHer.Presentation
                     SeatedStudentController.BroadcastHoldingCards(-1, true);
                     yield return SpawnAndDealCardsRoutine(instant: true);
                     SyncAllHUD();
-                    SeatedStudentController.BroadcastActiveSeat(ToDisplaySeat(Engine.State.CurrentTurnPlayerId));
+                    SeatedStudentController.BroadcastActiveSeat(Engine.State.CurrentTurnPlayerId);
                     if (actionLogPanel != null)
                     {
                         actionLogPanel.SetLogs(Engine.State.ActionLogs);
@@ -644,7 +643,7 @@ namespace ColdHer.Presentation
 
                 case GameEventType.TurnStarted:
                     SyncAllHUD();
-                    SeatedStudentController.BroadcastActiveSeat(ToDisplaySeat(evt.ActorPlayerId));
+                    SeatedStudentController.BroadcastActiveSeat(evt.ActorPlayerId);
                     RefreshDemoReasoningOverlay();
                     if (evt.ActorPlayerId != HumanSeat)
                     {
@@ -662,19 +661,19 @@ namespace ColdHer.Presentation
 
                 case GameEventType.DialogueBubble:
                 {
-                    int bubbleDisplaySeat = ToDisplaySeat(evt.ActorPlayerId);
+                    int bubbleScreenSlot = ToDisplaySeat(evt.ActorPlayerId);
                     if (evt.ActorPlayerId >= 0 && evt.ActorPlayerId < GameState.PlayerCount && evt.ActorPlayerId != HumanSeat)
                     {
                         _lastSpokenLines[evt.ActorPlayerId] = evt.Message;
-                        if (_hoveredStudentSeat == bubbleDisplaySeat && hudController != null)
+                        if (_hoveredStudentSeat == evt.ActorPlayerId && hudController != null)
                         {
                             bool isTurn = Engine.State.Phase == GamePhase.InProgress && Engine.State.CurrentTurnPlayerId == evt.ActorPlayerId;
-                            hudController.ShowStudentDossier(bubbleDisplaySeat, evt.Message, isTurn, Engine.State.Players[evt.ActorPlayerId].AvatarId);
+                            hudController.ShowStudentDossier(bubbleScreenSlot, evt.Message, isTurn, Engine.State.Players[evt.ActorPlayerId].AvatarId, worldSeatId: evt.ActorPlayerId);
                         }
                     }
-                    if (actionLogPanel != null && bubbleDisplaySeat >= 1 && bubbleDisplaySeat <= 3)
+                    if (actionLogPanel != null && bubbleScreenSlot >= 1 && bubbleScreenSlot <= 3)
                     {
-                        actionLogPanel.ShowBubble(bubbleDisplaySeat, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message);
+                        actionLogPanel.ShowBubble(bubbleScreenSlot, Engine.State.Players[evt.ActorPlayerId].SeatName, evt.Message);
                     }
                     RefreshDemoReasoningOverlay();
                     yield return new WaitForSeconds(0.28f / SpeedDivisor);
@@ -683,12 +682,11 @@ namespace ColdHer.Presentation
 
                 case GameEventType.CardPlayed:
                 {
-                    int actorDisplay = ToDisplaySeat(evt.ActorPlayerId);
-                    if (actorDisplay > 0)
+                    if (evt.ActorPlayerId != HumanSeat)
                     {
                         Vector3 dropWorldPos = ResolvePlayedCardDropPosition(evt);
                         float gestureDur = 0.94f / SpeedDivisor;
-                        SeatedStudentController.TriggerPlayCardGesture(actorDisplay, dropWorldPos, gestureDur);
+                        SeatedStudentController.TriggerPlayCardGesture(evt.ActorPlayerId, dropWorldPos, gestureDur);
                         // 留出 0.22s 抽牌前置动作，让人物先抬右手去左手牌扇抽牌，随后牌随手势飞落桌面
                         yield return new WaitForSeconds(0.22f / SpeedDivisor);
                     }
@@ -699,9 +697,9 @@ namespace ColdHer.Presentation
                         AudioManager.EnsureInstance().PlayCardPlace();
 
                     if (evt.ActionType == PlayActionType.Doubt)
-                        SeatedStudentController.BroadcastDoubtEvent(actorDisplay, ToDisplaySeat(evt.TargetPlayerId));
+                        SeatedStudentController.BroadcastDoubtEvent(evt.ActorPlayerId, evt.TargetPlayerId);
                     else
-                        SeatedStudentController.BroadcastActiveSeat(actorDisplay);
+                        SeatedStudentController.BroadcastActiveSeat(evt.ActorPlayerId);
 
                     yield return SyncAllCardPositionsAnimatedRoutine();
                     SyncAllHUD();
@@ -784,13 +782,17 @@ namespace ColdHer.Presentation
 
         private void ApplyMatchAvatars()
         {
+            if (slotLayout != null) slotLayout.SetActiveViewSeat(HumanSeat);
+            if (atmosphereController != null) atmosphereController.SetViewSeat(HumanSeat, instant: true);
+            SeatedStudentController.BroadcastCameraSeat(HumanSeat);
+
+            // 四席人物全部实体入座（含主视角人物，仅对当前第一人称相机隐身，切视角时立即现身）
             foreach (var seat in Engine.State.Players)
-                MatchAvatarPresenter.ApplySeat(ToDisplaySeat(seat.PlayerId), seat.AvatarId, seat.SeatName);
+                MatchAvatarPresenter.ApplySeat(seat.PlayerId, seat.AvatarId, seat.SeatName);
             foreach (var target in FindObjectsOfType<DoubtZoneTarget>(true))
             {
-                int logicalSeat = ToLogicalSeat(target.TargetPlayerId);
-                if (logicalSeat >= 0 && logicalSeat < Engine.State.Players.Length)
-                    target.SetOwnerDisplayName(Engine.State.Players[logicalSeat].SeatName);
+                if (target.TargetPlayerId >= 0 && target.TargetPlayerId < Engine.State.Players.Length)
+                    target.SetOwnerDisplayName(Engine.State.Players[target.TargetPlayerId].SeatName);
             }
         }
 
@@ -840,12 +842,11 @@ namespace ColdHer.Presentation
                     var card = hand[round];
                     if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
 
-                    int dSeat = ToDisplaySeat(p);
                     bool showFront = (p == HumanSeat);
                     view.CurrentZone = CardZone.Hand;
-                    view.OwnerPlayerId = dSeat;
-                    slotLayout.GetCardTransform(CardZone.Hand, dSeat, round, hand.Count, showFront, out var pos, out var rot);
-                    float targetScale = slotLayout.GetCardScale(CardZone.Hand, dSeat, showFront);
+                    view.OwnerPlayerId = p;
+                    slotLayout.GetCardTransform(CardZone.Hand, p, round, hand.Count, showFront, out var pos, out var rot);
+                    float targetScale = slotLayout.GetCardScale(CardZone.Hand, p, showFront);
                     AudioManager.EnsureInstance().PlayCardDeal();
                     StartCoroutine(view.AnimateTo(pos, rot, showFront, dealDur, Config.MoveArcHeight * 0.7f, Config.MoveArcCurve, targetScale));
                     yield return new WaitForSeconds(0.048f / SpeedDivisor);
@@ -860,7 +861,7 @@ namespace ColdHer.Presentation
         {
             if (slotLayout == null || Engine == null || Engine.State == null)
             {
-                return new Vector3(0f, 0.02f, 0.06f);
+                return new Vector3(0f, 0.02f, 0f);
             }
 
             if (evt.ActionType == PlayActionType.Preservation)
@@ -874,18 +875,16 @@ namespace ColdHer.Presentation
             if (evt.ActionType == PlayActionType.Doubt)
             {
                 int targetSeat = evt.TargetPlayerId >= 0 && evt.TargetPlayerId < GameState.PlayerCount ? evt.TargetPlayerId : HumanSeat;
-                int targetDisplay = ToDisplaySeat(targetSeat);
                 var list = Engine.State.Players[targetSeat].DoubtCards;
                 int idx = Mathf.Max(0, list.FindIndex(c => c.InstanceId == evt.CardInstanceId));
-                slotLayout.GetCardTransform(CardZone.Doubt, targetDisplay, idx, Mathf.Max(1, list.Count), false, out var pos, out _);
+                slotLayout.GetCardTransform(CardZone.Doubt, targetSeat, idx, Mathf.Max(1, list.Count), false, out var pos, out _);
                 return pos;
             }
 
             int actorSeat = evt.ActorPlayerId >= 0 && evt.ActorPlayerId < GameState.PlayerCount ? evt.ActorPlayerId : HumanSeat;
-            int actorDisplay = ToDisplaySeat(actorSeat);
             var faceList = Engine.State.Players[actorSeat].FaceUpCards;
             int faceIdx = Mathf.Max(0, faceList.FindIndex(c => c.InstanceId == evt.CardInstanceId));
-            slotLayout.GetCardTransform(CardZone.FaceUp, actorDisplay, faceIdx, Mathf.Max(1, faceList.Count), true, out var facePos, out _);
+            slotLayout.GetCardTransform(CardZone.FaceUp, actorSeat, faceIdx, Mathf.Max(1, faceList.Count), true, out var facePos, out _);
             return facePos;
         }
 
@@ -897,10 +896,9 @@ namespace ColdHer.Presentation
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
                 var seat = Engine.State.Players[p];
-                int dSeat = ToDisplaySeat(p);
-                anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, dSeat, faceUpOverride: p == HumanSeat, dur);
-                anyMoved |= AnimateCardList(seat.FaceUpCards, CardZone.FaceUp, dSeat, faceUpOverride: true, dur);
-                anyMoved |= AnimateCardList(seat.DoubtCards, CardZone.Doubt, dSeat, faceUpOverride: false, dur);
+                anyMoved |= AnimateCardList(seat.Hand, CardZone.Hand, p, faceUpOverride: p == HumanSeat, dur);
+                anyMoved |= AnimateCardList(seat.FaceUpCards, CardZone.FaceUp, p, faceUpOverride: true, dur);
+                anyMoved |= AnimateCardList(seat.DoubtCards, CardZone.Doubt, p, faceUpOverride: false, dur);
             }
 
             anyMoved |= AnimateCardList(Engine.State.PreservationZone, CardZone.Preservation, -1, faceUpOverride: false, dur);
@@ -912,7 +910,7 @@ namespace ColdHer.Presentation
             RefreshAllCardVisualStates();
         }
 
-        private bool AnimateCardList(List<CardInstance> list, CardZone zone, int displaySeat, bool faceUpOverride, float duration)
+        private bool AnimateCardList(List<CardInstance> list, CardZone zone, int ownerSeat, bool faceUpOverride, float duration)
         {
             bool moved = false;
             for (int i = 0; i < list.Count; i++)
@@ -921,9 +919,9 @@ namespace ColdHer.Presentation
                 if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
 
                 view.CurrentZone = zone;
-                view.OwnerPlayerId = displaySeat;
-                slotLayout.GetCardTransform(zone, displaySeat, i, list.Count, faceUpOverride, out var targetPos, out var targetRot);
-                float targetScale = slotLayout.GetCardScale(zone, displaySeat, faceUpOverride);
+                view.OwnerPlayerId = ownerSeat;
+                slotLayout.GetCardTransform(zone, ownerSeat, i, list.Count, faceUpOverride, out var targetPos, out var targetRot);
+                float targetScale = slotLayout.GetCardScale(zone, ownerSeat, faceUpOverride);
 
                 if ((view.transform.position - targetPos).sqrMagnitude > 0.0004f
                     || view.IsFaceUp != faceUpOverride
@@ -941,24 +939,23 @@ namespace ColdHer.Presentation
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
                 var seat = Engine.State.Players[p];
-                int dSeat = ToDisplaySeat(p);
-                SnapCardList(seat.Hand, CardZone.Hand, dSeat, p == HumanSeat);
-                SnapCardList(seat.FaceUpCards, CardZone.FaceUp, dSeat, true);
-                SnapCardList(seat.DoubtCards, CardZone.Doubt, dSeat, false);
+                SnapCardList(seat.Hand, CardZone.Hand, p, p == HumanSeat);
+                SnapCardList(seat.FaceUpCards, CardZone.FaceUp, p, true);
+                SnapCardList(seat.DoubtCards, CardZone.Doubt, p, false);
             }
             SnapCardList(Engine.State.PreservationZone, CardZone.Preservation, -1, false);
         }
 
-        private void SnapCardList(List<CardInstance> list, CardZone zone, int displaySeat, bool faceUp)
+        private void SnapCardList(List<CardInstance> list, CardZone zone, int ownerSeat, bool faceUp)
         {
             for (int i = 0; i < list.Count; i++)
             {
                 var card = list[i];
                 if (!_cardViews.TryGetValue(card.InstanceId, out var view)) continue;
                 view.CurrentZone = zone;
-                view.OwnerPlayerId = displaySeat;
-                slotLayout.GetCardTransform(zone, displaySeat, i, list.Count, faceUp, out var pos, out var rot);
-                float targetScale = slotLayout.GetCardScale(zone, displaySeat, faceUp);
+                view.OwnerPlayerId = ownerSeat;
+                slotLayout.GetCardTransform(zone, ownerSeat, i, list.Count, faceUp, out var pos, out var rot);
+                float targetScale = slotLayout.GetCardScale(zone, ownerSeat, faceUp);
                 view.SnapTo(pos, rot, faceUp, targetScale);
             }
         }
@@ -998,14 +995,13 @@ namespace ColdHer.Presentation
             // 2. 翻开全部怀疑区
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
-                int dSeat = ToDisplaySeat(p);
                 var doubts = Engine.State.Players[p].DoubtCards;
                 for (int i = 0; i < doubts.Count; i++)
                 {
                     if (_cardViews.TryGetValue(doubts[i].InstanceId, out var view))
                     {
-                        slotLayout.GetCardTransform(CardZone.Doubt, dSeat, i, doubts.Count, true, out var pos, out var rot);
-                        float s = slotLayout.GetCardScale(CardZone.Doubt, dSeat, true);
+                        slotLayout.GetCardTransform(CardZone.Doubt, p, i, doubts.Count, true, out var pos, out var rot);
+                        float s = slotLayout.GetCardScale(CardZone.Doubt, p, true);
                         if (_skipEndgameAnimRequested) view.SnapTo(pos, rot, true, s);
                         else
                         {
@@ -1017,25 +1013,25 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 3. 翻开 3 位 AI 最终底牌（配合人物亲手把最后一张底牌摊放到桌面上的动作）
-            for (int dSeat = 1; dSeat < GameState.PlayerCount; dSeat++)
+            // 3. 按顺时针（左→对面→右）翻开 3 位 AI 最终底牌
+            for (int offset = 1; offset < GameState.PlayerCount; offset++)
             {
-                int logicalSeat = ToLogicalSeat(dSeat);
+                int logicalSeat = ToLogicalSeat(offset);
                 var hand = Engine.State.Players[logicalSeat].Hand;
                 for (int i = 0; i < hand.Count; i++)
                 {
                     if (_cardViews.TryGetValue(hand[i].InstanceId, out var view))
                     {
-                        slotLayout.GetCardTransform(CardZone.Hand, dSeat, i, hand.Count, true, out var pos, out var rot);
-                        float s = slotLayout.GetCardScale(CardZone.Hand, dSeat, true);
-                        SeatedStudentController.BroadcastHoldingCards(dSeat, false);
+                        slotLayout.GetCardTransform(CardZone.Hand, logicalSeat, i, hand.Count, true, out var pos, out var rot);
+                        float s = slotLayout.GetCardScale(CardZone.Hand, logicalSeat, true);
+                        SeatedStudentController.BroadcastHoldingCards(logicalSeat, false);
                         if (_skipEndgameAnimRequested)
                         {
                             view.SnapTo(pos, rot, true, s);
                         }
                         else
                         {
-                            SeatedStudentController.TriggerPlayCardGesture(dSeat, pos, 0.86f / SpeedDivisor);
+                            SeatedStudentController.TriggerPlayCardGesture(logicalSeat, pos, 0.86f / SpeedDivisor);
                             yield return WaitSkippable(0.20f / SpeedDivisor);
                             AudioManager.EnsureInstance().PlayReveal();
                             StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve, s));
@@ -1115,7 +1111,7 @@ namespace ColdHer.Presentation
                 view.IsInteractable = true;
                 bool isUnplayablePrisoner = humanCanPlayNow
                     && view.CurrentZone == CardZone.Hand
-                    && view.OwnerPlayerId == 0
+                    && view.OwnerPlayerId == HumanSeat
                     && view.CardType == CardType.Prisoner;
                 view.SetDisabledVisual(isUnplayablePrisoner);
 

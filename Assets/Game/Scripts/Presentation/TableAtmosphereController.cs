@@ -18,23 +18,28 @@ namespace ColdHer.Presentation
         [SerializeField] private Animator cameraAnimator;
         [SerializeField] private Transform peekCameraTransform;
 
-        [Header("视角参数（Inspector 可调）")]
-        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.88f, -2.02f);
-        [SerializeField] private Vector3 normalCamEuler = new Vector3(16f, 0f, 0f);
-        [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.38f, -1.18f);
-        [SerializeField] private Vector3 endgameCamEuler = new Vector3(46f, 0f, 0f);
+        [Header("视角参数（Inspector 可调，基于南席本地基准自动旋转至四席）")]
+        [SerializeField] private Vector3 normalCamPos = new Vector3(0f, 0.90f, -2.14f);
+        [SerializeField] private Vector3 normalCamEuler = new Vector3(17.5f, 0f, 0f);
+        [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.54f, -1.32f);
+        [SerializeField] private Vector3 endgameCamEuler = new Vector3(47f, 0f, 0f);
         [SerializeField] private float cameraLerpSpeed = 2.4f;
         [SerializeField] private float subtleBreathAmp = 0.010f;
 
         [Header("对局按住 Tab 俯身鸟瞰全局牌桌")]
         [SerializeField] private bool enableTabPeek = false;
-        [SerializeField] private Vector3 peekWorldPos = new Vector3(0f, 1.82f, -1.52f);
+        [SerializeField] private Vector3 peekWorldPos = new Vector3(0f, 1.88f, -1.62f);
         [SerializeField] private float peekPitch = 48f;
         [SerializeField] private float peekMaxYaw = 10f;
         [SerializeField] private float peekBlendSpeed = 4.6f;
 
         private GameConfigSO _config;
         private bool _isEndgameFocus;
+        private int _activeViewSeat;
+        private float _currentSeatYaw;
+        private float _targetSeatYaw;
+        private float _seatYawVelocity;
+        private float _endgameBlend;
         private float _baseLampIntensity = 2.8f;
         private float _oilBaseIntensity = 1.6f;
         private float _candleBaseIntensity = 1.35f;
@@ -46,6 +51,7 @@ namespace ColdHer.Presentation
 
         public bool IsPeekingRoom => _peekBlend > 0.05f;
         public bool IsEndgameFocus => _isEndgameFocus;
+        public int ActiveViewSeat => _activeViewSeat;
 
         public void BindReferences(Light deskLamp, Light oilLamp, Transform camTf, Animator camAnim = null)
         {
@@ -88,15 +94,50 @@ namespace ColdHer.Presentation
                 _branchBaseLocalRot = windowBranchPivot.localRotation;
                 _hasBranchBaseRot = true;
             }
+
+            // 兼容旧场景序列化默认参数，自动升级至四面方桌环绕机位
+            if (Mathf.Abs(normalCamPos.z - (-2.02f)) < 0.04f)
+            {
+                normalCamPos = new Vector3(0f, 0.90f, -2.14f);
+                normalCamEuler = new Vector3(17.5f, 0f, 0f);
+                endgameCamPos = new Vector3(0f, 1.54f, -1.32f);
+                endgameCamEuler = new Vector3(47f, 0f, 0f);
+                peekWorldPos = new Vector3(0f, 1.88f, -1.62f);
+            }
+
+            // 交由本控制器统一驱动四席 360° 环绕轨道 + 终局焦距平滑过渡
+            if (cameraTransform != null && cameraAnimator != null)
+            {
+                cameraAnimator.enabled = false;
+            }
+            ApplyCameraPoseImmediate();
+        }
+
+        public void SetViewSeat(int seatIndex, bool instant = false)
+        {
+            _activeViewSeat = ((seatIndex % 4) + 4) % 4;
+            _targetSeatYaw = _activeViewSeat * 90f;
+            if (instant)
+            {
+                _currentSeatYaw = _targetSeatYaw;
+                _seatYawVelocity = 0f;
+                ApplyCameraPoseImmediate();
+            }
         }
 
         public void SetEndgameFocus(bool endgame)
         {
             _isEndgameFocus = endgame;
-            if (cameraAnimator != null && cameraAnimator.runtimeAnimatorController != null)
-            {
-                cameraAnimator.SetBool("IsEndgame", endgame);
-            }
+        }
+
+        private void ApplyCameraPoseImmediate()
+        {
+            if (cameraTransform == null) return;
+            float eg = _endgameBlend * _endgameBlend * (3f - 2f * _endgameBlend);
+            Quaternion orbit = Quaternion.Euler(0f, _currentSeatYaw, 0f);
+            Vector3 localPos = Vector3.Lerp(normalCamPos, endgameCamPos, eg);
+            Quaternion localRot = Quaternion.Slerp(Quaternion.Euler(normalCamEuler), Quaternion.Euler(endgameCamEuler), eg);
+            cameraTransform.SetPositionAndRotation(orbit * localPos, orbit * localRot);
         }
 
         private void Update()
@@ -130,14 +171,20 @@ namespace ColdHer.Presentation
                 windowBranchPivot.localRotation = _branchBaseLocalRot * Quaternion.Euler(swayX, 0f, swayZ);
             }
 
-            if (cameraTransform != null && (cameraAnimator == null || cameraAnimator.runtimeAnimatorController == null))
+            if (cameraTransform != null)
             {
-                Vector3 targetPos = _isEndgameFocus ? endgameCamPos : normalCamPos;
-                targetPos.y += Mathf.Sin(t * 0.65f) * subtleBreathAmp;
-                Quaternion targetRot = Quaternion.Euler(_isEndgameFocus ? endgameCamEuler : normalCamEuler);
+                float udt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                _currentSeatYaw = Mathf.SmoothDampAngle(_currentSeatYaw, _targetSeatYaw, ref _seatYawVelocity, 0.24f, 420f, udt);
+                _endgameBlend = Mathf.MoveTowards(_endgameBlend, _isEndgameFocus ? 1f : 0f, udt * 2.2f);
+                float eg = _endgameBlend * _endgameBlend * (3f - 2f * _endgameBlend);
 
-                cameraTransform.position = Vector3.Lerp(cameraTransform.position, targetPos, Time.deltaTime * cameraLerpSpeed);
-                cameraTransform.rotation = Quaternion.Slerp(cameraTransform.rotation, targetRot, Time.deltaTime * cameraLerpSpeed);
+                Quaternion orbit = Quaternion.Euler(0f, _currentSeatYaw, 0f);
+                Vector3 localPos = Vector3.Lerp(normalCamPos, endgameCamPos, eg);
+                localPos.y += Mathf.Sin(t * 0.65f) * subtleBreathAmp;
+                Quaternion localRot = Quaternion.Slerp(Quaternion.Euler(normalCamEuler), Quaternion.Euler(endgameCamEuler), eg);
+
+                cameraTransform.position = orbit * localPos;
+                cameraTransform.rotation = orbit * localRot;
             }
         }
 
@@ -167,14 +214,16 @@ namespace ColdHer.Presentation
             float targetYaw = wantPeek ? normMouseX * peekMaxYaw : 0f;
             _peekYaw = Mathf.Lerp(_peekYaw, targetYaw, Time.unscaledDeltaTime * 6.5f);
 
-            // 使用 SmoothStep 实现丝滑起落，并在 LateUpdate 中覆盖子相机世界位姿而不干扰父级 CameraRig Animator
+            // 使用 SmoothStep 沿当前主视角方位角平滑抬升鸟瞰全局方桌
             float smooth = _peekBlend * _peekBlend * (3f - 2f * _peekBlend);
+            Quaternion orbit = Quaternion.Euler(0f, _currentSeatYaw, 0f);
             Transform parent = peekCameraTransform.parent;
-            Vector3 basePos = parent != null ? parent.position : normalCamPos;
-            Quaternion baseRot = parent != null ? parent.rotation : Quaternion.Euler(normalCamEuler);
+            Vector3 basePos = parent != null ? parent.position : (orbit * normalCamPos);
+            Quaternion baseRot = parent != null ? parent.rotation : (orbit * Quaternion.Euler(normalCamEuler));
 
-            Quaternion peekRot = Quaternion.Euler(peekPitch, _peekYaw, 0f);
-            peekCameraTransform.position = Vector3.Lerp(basePos, peekWorldPos, smooth);
+            Vector3 peekWorld = orbit * peekWorldPos;
+            Quaternion peekRot = orbit * Quaternion.Euler(peekPitch, _peekYaw, 0f);
+            peekCameraTransform.position = Vector3.Lerp(basePos, peekWorld, smooth);
             peekCameraTransform.rotation = Quaternion.Slerp(baseRot, peekRot, smooth);
         }
     }

@@ -30,14 +30,14 @@ namespace ColdHer.Editor
 
         private const float FloorY = -0.82f;
         private const float CeilingY = 2.95f;
-        private const float RoomMinX = -3.20f;
-        private const float RoomMaxX = 3.20f;
-        private const float RoomMinZ = -3.05f;
-        private const float RoomMaxZ = 2.55f;
+        private const float RoomMinX = -3.40f;
+        private const float RoomMaxX = 3.40f;
+        private const float RoomMinZ = -3.40f;
+        private const float RoomMaxZ = 3.40f;
 
         // 后墙偏右高大木格月光窗开洞区间
-        private const float WinMinX = 0.15f;
-        private const float WinMaxX = 1.75f;
+        private const float WinMinX = 0.25f;
+        private const float WinMaxX = 1.85f;
         private const float WinMinY = 0.12f;
         private const float WinMaxY = 2.38f;
 
@@ -110,28 +110,28 @@ namespace ColdHer.Editor
                 table.transform.SetParent(parent, false);
                 StripAllColliders(table);
                 ApplyMaterialRecursive(table, tableMat);
-                NormalizeModelToTargetWidthAndTopY(table, targetWidthX: 2.68f, targetTopY: 0.0f, centerXZ: Vector2.zero);
+                NormalizeModelToBoxFootprint(table, targetSizeX: 2.20f, targetSizeZ: 2.20f, targetTopY: 0.0f, targetBottomY: FloorY, centerXZ: Vector2.zero);
             }
             else
             {
                 GameObject fallbackDesk = CreateNoColliderPrimitive(PrimitiveType.Cube, "WoodenTable_Fallback", parent);
                 fallbackDesk.transform.position = new Vector3(0f, -0.05f, 0f);
-                fallbackDesk.transform.localScale = new Vector3(2.68f, 0.10f, 1.75f);
+                fallbackDesk.transform.localScale = new Vector3(2.20f, 0.10f, 2.20f);
                 fallbackDesk.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
             }
 
-            // 桌面暗纹桌垫板
+            // 桌面正方形暗纹桌垫板（严格四向对称，支撑四面旋转视角）
             Material clothMat = CreatePbrMaterial(
                 MaterialsDir + "/TableFeltMat.mat",
                 TexturesDir + "/wood_table_worn/wood_table_worn_diff_1k.jpg",
                 TexturesDir + "/wood_table_worn/wood_table_worn_nor_gl_1k.jpg",
                 new Color(0.22f, 0.24f, 0.28f, 1f), 0.18f, 0.02f);
             GameObject tabletopPad = CreateNoColliderPrimitive(PrimitiveType.Cube, "TableSurfacePad", parent);
-            tabletopPad.transform.position = new Vector3(0f, -0.002f, 0.02f);
-            tabletopPad.transform.localScale = new Vector3(2.42f, 0.006f, 1.58f);
+            tabletopPad.transform.position = new Vector3(0f, -0.002f, 0f);
+            tabletopPad.transform.localScale = new Vector3(2.00f, 0.006f, 2.00f);
             tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
 
-            // 中央“沉睡的她”调和阵垫
+            // 中央“沉睡的她”调和阵垫（居于桌心 (0,0)）
             if (includePreservationMat)
             {
                 Texture2D presTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Resources/CardArt/preservation_mat.png");
@@ -146,13 +146,13 @@ namespace ColdHer.Editor
                 }
 
                 GameObject matQuad = CreateNoColliderPrimitive(PrimitiveType.Quad, "PreservationRitualMat", parent);
-                matQuad.transform.position = new Vector3(0f, 0.004f, 0.06f);
+                matQuad.transform.position = new Vector3(0f, 0.004f, 0f);
                 matQuad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                matQuad.transform.localScale = new Vector3(0.42f, 0.63f, 1f);
+                matQuad.transform.localScale = new Vector3(0.42f, 0.60f, 1f);
                 matQuad.GetComponent<MeshRenderer>().sharedMaterial = presMat;
             }
 
-            // 复古折臂台灯（左后桌角）
+            // 复古折臂台灯（西北桌角，避开四面所有牌区）
             GameObject lampFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/desk_lamp_arm_01/desk_lamp_arm_01_1k.fbx");
             Material lampMat = CreatePbrMaterial(
                 MaterialsDir + "/PolyHaven_DeskLamp.mat",
@@ -168,14 +168,14 @@ namespace ColdHer.Editor
                 StripAllColliders(lamp);
                 lamp.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
                 ApplyMaterialRecursive(lamp, lampMat);
-                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.56f, targetBottomY: 0.0f, centerXZ: new Vector2(-1.08f, 0.62f));
+                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.54f, targetBottomY: 0.0f, centerXZ: new Vector2(-0.92f, 0.92f));
             }
 
             // 台灯主暖光
             GameObject lampLightGo = new GameObject("DeskLampSpotLight");
             lampLightGo.transform.SetParent(parent, false);
-            lampLightGo.transform.position = new Vector3(-0.82f, 1.05f, 0.42f);
-            lampLightGo.transform.LookAt(new Vector3(0f, 0f, -0.05f));
+            lampLightGo.transform.position = new Vector3(-0.76f, 1.08f, 0.76f);
+            lampLightGo.transform.LookAt(Vector3.zero);
             deskLampLight = lampLightGo.AddComponent<Light>();
             deskLampLight.type = LightType.Spot;
             deskLampLight.color = new Color(1.0f, 0.80f, 0.56f, 1f);
@@ -185,18 +185,18 @@ namespace ColdHer.Editor
             deskLampLight.shadows = LightShadows.Soft;
             deskLampLight.shadowStrength = 0.72f;
 
-            // 人类玩家近景柔和暖白补光（精准照亮前排手牌，避免过曝对座苏砚面部）
-            GameObject handFillGo = new GameObject("HandWarmFillLight");
-            handFillGo.transform.SetParent(parent, false);
-            handFillGo.transform.position = new Vector3(0f, 1.04f, -0.94f);
-            var handFill = handFillGo.AddComponent<Light>();
-            handFill.type = LightType.Point;
-            handFill.color = new Color(1.0f, 0.89f, 0.76f, 1f);
-            handFill.intensity = 0.76f;
-            handFill.range = 3.6f;
-            handFill.shadows = LightShadows.None;
+            // 中央吊灯均匀暖白主补光（四面方位落座时皆可清晰柔和照亮前排手牌与同桌面部）
+            GameObject centerFillGo = new GameObject("TableCenterWarmLight");
+            centerFillGo.transform.SetParent(parent, false);
+            centerFillGo.transform.position = new Vector3(0f, 1.38f, 0f);
+            var centerFill = centerFillGo.AddComponent<Light>();
+            centerFill.type = LightType.Point;
+            centerFill.color = new Color(1.0f, 0.88f, 0.74f, 1f);
+            centerFill.intensity = 1.15f;
+            centerFill.range = 5.4f;
+            centerFill.shadows = LightShadows.None;
 
-            // 复古油灯（右后桌角）
+            // 复古油灯（东北桌角）
             GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
             Material oilMat = CreatePbrMaterial(
                 MaterialsDir + "/PolyHaven_OilLamp.mat",
@@ -211,17 +211,17 @@ namespace ColdHer.Editor
                 oil.transform.SetParent(parent, false);
                 StripAllColliders(oil);
                 ApplyMaterialRecursive(oil, oilMat);
-                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(1.08f, 0.62f));
+                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(0.92f, 0.92f));
             }
 
             GameObject oilLightGo = new GameObject("OilLampPointLight");
             oilLightGo.transform.SetParent(parent, false);
-            oilLightGo.transform.position = new Vector3(1.04f, 0.34f, 0.58f);
+            oilLightGo.transform.position = new Vector3(0.88f, 0.36f, 0.88f);
             oilLampLight = oilLightGo.AddComponent<Light>();
             oilLampLight.type = LightType.Point;
             oilLampLight.color = new Color(1.0f, 0.62f, 0.28f, 1f);
-            oilLampLight.intensity = 1.6f;
-            oilLampLight.range = 4.0f;
+            oilLampLight.intensity = 1.55f;
+            oilLampLight.range = 4.2f;
             oilLampLight.shadows = LightShadows.None;
 
             // 全局极轻冷蓝轮廓补光（不抢主光，柔和分离暗处家具剪影）
@@ -306,14 +306,14 @@ namespace ColdHer.Editor
                 new Vector3(roomW + 0.6f, 0.10f, roomD + 0.6f),
                 woodFloorMat);
 
-            // 2. 桌下暗红古董提花地毯 + 暗金滚边
+            // 2. 桌下正方形暗红古董提花地毯 + 暗金滚边（四向对称围合四把木椅）
             CreateBox("AntiqueRugBase", archRoot.transform,
-                new Vector3(0f, FloorY + 0.004f, 0.06f),
-                new Vector3(3.84f, 0.008f, 2.98f),
+                new Vector3(0f, FloorY + 0.004f, 0f),
+                new Vector3(3.96f, 0.008f, 3.96f),
                 rugTrimMat);
             CreateBox("AntiqueRugCenter", archRoot.transform,
-                new Vector3(0f, FloorY + 0.007f, 0.06f),
-                new Vector3(3.66f, 0.008f, 2.80f),
+                new Vector3(0f, FloorY + 0.007f, 0f),
+                new Vector3(3.78f, 0.008f, 3.78f),
                 rugMat);
 
             // 3. 后墙（Z = +2.55，精准留出高大木格月光窗开洞 [WinMinX..WinMaxX, WinMinY..WinMaxY]）
@@ -391,25 +391,41 @@ namespace ColdHer.Editor
                 new Vector3(RoomMaxX - 0.02f, FloorY + 0.075f, midZ),
                 new Vector3(0.045f, 0.15f, roomD), trimWoodMat);
 
-            // 5. 前墙（镜头背后，防止光线漏出并围合空间）与天花板
-            CreateBox("FrontWall", archRoot.transform,
-                new Vector3(midX, (FloorY + CeilingY) * 0.5f, RoomMinZ - wallT * 0.5f),
-                new Vector3(roomW + 0.4f, CeilingY - FloorY, wallT), wainscotMat);
+            // 5. 南墙（完整护墙板 + 上部复古灰蓝抹灰 + 腰线 + 踢脚线 + 双开旧校舍长廊木门）与天花板
+            float frontZ = RoomMinZ - wallT * 0.5f;
+            CreateBox("FrontWall_Wainscot", archRoot.transform,
+                new Vector3(midX, FloorY + wainscotH * 0.5f, frontZ),
+                new Vector3(roomW + 0.4f, wainscotH, wallT), wainscotMat);
+            CreateBox("FrontWall_Upper", archRoot.transform,
+                new Vector3(midX, wainscotTopY + upperH * 0.5f, frontZ),
+                new Vector3(roomW + 0.4f, upperH, wallT), upperWallMat);
+            CreateBox("FrontChairRail", archRoot.transform,
+                new Vector3(midX, wainscotTopY, RoomMinZ + 0.025f),
+                new Vector3(roomW, 0.065f, 0.055f), trimWoodMat);
+            CreateBox("FrontBaseboard", archRoot.transform,
+                new Vector3(midX, FloorY + 0.075f, RoomMinZ + 0.02f),
+                new Vector3(roomW, 0.15f, 0.045f), trimWoodMat);
+
+            BuildSouthHallwayDoor(archRoot.transform, trimWoodMat, wainscotMat);
 
             CreateBox("RoomCeiling", archRoot.transform,
                 new Vector3(midX, CeilingY + 0.06f, midZ),
                 new Vector3(roomW + 0.6f, 0.12f, roomD + 0.6f), ceilingMat);
 
-            // 6. 旧校舍木立柱与顶棚横梁（赋予老建筑厚重纵深）
+            // 6. 四面均衡旧校舍木立柱、顶棚横梁与四墙顶角阴角线（360° 任一朝向皆具厚重老建筑纵深）
             float fullH = CeilingY - FloorY;
             float pilasterY = (FloorY + CeilingY) * 0.5f;
             Vector3[] pilasterPositions =
             {
                 new Vector3(RoomMinX + 0.08f, pilasterY, RoomMaxZ - 0.08f),
                 new Vector3(RoomMaxX - 0.08f, pilasterY, RoomMaxZ - 0.08f),
-                new Vector3(-1.26f, pilasterY, RoomMaxZ - 0.05f),
-                new Vector3(RoomMinX + 0.06f, pilasterY, 0.25f),
-                new Vector3(RoomMaxX - 0.06f, pilasterY, 0.25f),
+                new Vector3(RoomMinX + 0.08f, pilasterY, RoomMinZ + 0.08f),
+                new Vector3(RoomMaxX - 0.08f, pilasterY, RoomMinZ + 0.08f),
+                new Vector3(-1.35f, pilasterY, RoomMaxZ - 0.05f),
+                new Vector3(-1.18f, pilasterY, RoomMinZ + 0.05f),
+                new Vector3( 1.18f, pilasterY, RoomMinZ + 0.05f),
+                new Vector3(RoomMinX + 0.06f, pilasterY, 0.0f),
+                new Vector3(RoomMaxX - 0.06f, pilasterY, 0.0f),
             };
             for (int i = 0; i < pilasterPositions.Length; i++)
             {
@@ -417,17 +433,95 @@ namespace ColdHer.Editor
                     pilasterPositions[i], new Vector3(0.15f, fullH, 0.15f), trimWoodMat);
             }
 
-            float[] beamZs = { -1.20f, 0.30f, 1.80f };
+            float[] beamZs = { -2.05f, -0.68f, 0.68f, 2.05f };
             for (int i = 0; i < beamZs.Length; i++)
             {
                 CreateBox($"CeilingBeam_{i}", archRoot.transform,
                     new Vector3(midX, CeilingY - 0.11f, beamZs[i]),
                     new Vector3(roomW, 0.22f, 0.18f), trimWoodMat);
             }
-            // 顶角阴角线
-            CreateBox("CrownMolding_Back", archRoot.transform,
+            // 四墙顶角阴角线
+            CreateBox("CrownMolding_North", archRoot.transform,
                 new Vector3(midX, CeilingY - 0.06f, RoomMaxZ - 0.06f),
                 new Vector3(roomW, 0.12f, 0.12f), trimWoodMat);
+            CreateBox("CrownMolding_South", archRoot.transform,
+                new Vector3(midX, CeilingY - 0.06f, RoomMinZ + 0.06f),
+                new Vector3(roomW, 0.12f, 0.12f), trimWoodMat);
+            CreateBox("CrownMolding_West", archRoot.transform,
+                new Vector3(RoomMinX + 0.06f, CeilingY - 0.06f, midZ),
+                new Vector3(0.12f, 0.12f, roomD), trimWoodMat);
+            CreateBox("CrownMolding_East", archRoot.transform,
+                new Vector3(RoomMaxX - 0.06f, CeilingY - 0.06f, midZ),
+                new Vector3(0.12f, 0.12f, roomD), trimWoodMat);
+        }
+
+        /// <summary>
+        /// 南墙中央双开旧校舍长廊木门（带立框、门扇镶板、做旧黄铜拉手与顶部亮窗格栅），北席视角正对南墙时空间感饱满真实。
+        /// </summary>
+        private static void BuildSouthHallwayDoor(Transform parent, Material trimWoodMat, Material panelWoodMat)
+        {
+            GameObject doorRoot = new GameObject("SouthHallwayDoor");
+            doorRoot.transform.SetParent(parent, false);
+
+            Material brassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/DoorBrassHardware.mat", "Standard",
+                new Color(0.76f, 0.62f, 0.34f, 1f), 0.72f, 0.85f);
+            Material transomGlassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/DoorTransomGlass.mat", "Standard",
+                new Color(0.18f, 0.24f, 0.32f, 1f), 0.78f, 0.12f);
+
+            const float doorW = 1.38f;
+            const float doorH = 2.18f;
+            const float transomH = 0.42f;
+            float zWall = RoomMinZ + 0.03f;
+
+            // 外门套与门楣
+            CreateBox("DoorJamb_L", doorRoot.transform,
+                new Vector3(-doorW * 0.5f - 0.05f, FloorY + (doorH + transomH) * 0.5f, zWall + 0.02f),
+                new Vector3(0.11f, doorH + transomH, 0.11f), trimWoodMat);
+            CreateBox("DoorJamb_R", doorRoot.transform,
+                new Vector3(doorW * 0.5f + 0.05f, FloorY + (doorH + transomH) * 0.5f, zWall + 0.02f),
+                new Vector3(0.11f, doorH + transomH, 0.11f), trimWoodMat);
+            CreateBox("DoorHeader", doorRoot.transform,
+                new Vector3(0f, FloorY + doorH + transomH + 0.05f, zWall + 0.03f),
+                new Vector3(doorW + 0.28f, 0.12f, 0.13f), trimWoodMat);
+            CreateBox("DoorMidTransomBar", doorRoot.transform,
+                new Vector3(0f, FloorY + doorH, zWall + 0.02f),
+                new Vector3(doorW + 0.08f, 0.08f, 0.10f), trimWoodMat);
+
+            // 左右双开门扇 + 凹凸镶板 + 黄铜执手
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float leafX = side * (doorW * 0.25f);
+                float leafW = doorW * 0.485f;
+                CreateBox($"DoorLeaf_{side}", doorRoot.transform,
+                    new Vector3(leafX, FloorY + doorH * 0.5f, zWall),
+                    new Vector3(leafW, doorH - 0.04f, 0.06f), panelWoodMat);
+                CreateBox($"DoorPanelTop_{side}", doorRoot.transform,
+                    new Vector3(leafX, FloorY + 1.54f, zWall + 0.028f),
+                    new Vector3(leafW - 0.16f, 0.78f, 0.025f), trimWoodMat);
+                CreateBox($"DoorPanelBot_{side}", doorRoot.transform,
+                    new Vector3(leafX, FloorY + 0.62f, zWall + 0.028f),
+                    new Vector3(leafW - 0.16f, 0.74f, 0.025f), trimWoodMat);
+                CreateBox($"DoorKnobPlate_{side}", doorRoot.transform,
+                    new Vector3(side * 0.075f, FloorY + 0.98f, zWall + 0.042f),
+                    new Vector3(0.036f, 0.14f, 0.014f), brassMat);
+                CreateBox($"DoorKnob_{side}", doorRoot.transform,
+                    new Vector3(side * 0.075f, FloorY + 0.98f, zWall + 0.072f),
+                    new Vector3(0.032f, 0.032f, 0.046f), brassMat);
+            }
+
+            // 门楣气窗磨砂玻璃与木棂
+            float transomY = FloorY + doorH + transomH * 0.5f;
+            CreateBox("DoorTransomGlass", doorRoot.transform,
+                new Vector3(0f, transomY, zWall - 0.005f),
+                new Vector3(doorW - 0.04f, transomH - 0.06f, 0.02f), transomGlassMat);
+            for (int c = -1; c <= 1; c++)
+            {
+                CreateBox($"DoorTransomMullion_{c}", doorRoot.transform,
+                    new Vector3(c * 0.34f, transomY, zWall + 0.015f),
+                    new Vector3(0.032f, transomH - 0.04f, 0.04f), trimWoodMat);
+            }
         }
 
         #endregion
@@ -647,131 +741,181 @@ namespace ColdHer.Editor
             GameObject propRoot = new GameObject("RoomFurnitureAndProps");
             propRoot.transform.SetParent(parent, false);
 
-            // --- A. 三把围桌复古木椅 + 可选落座校园同学（封面主菜单仅展示空桌静物氛围，牌局场景再入座） ---
+            // --- A. 四把四向对称围桌复古木椅 + 可选四席完整落座校园同学（封面主菜单仅展示空桌静物，牌局四席齐备） ---
             const float chairHeight = 1.06f;
             const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.311m
+            const float chairRadius = 1.48f;
 
-            Vector2 chair1Pos = new Vector2(-1.77f, 0.22f);
-            Vector2 chair2Pos = new Vector2(0.02f, 1.28f);
-            Vector2 chair3Pos = new Vector2(1.77f, 0.22f);
+            Vector2 chair0Pos = new Vector2(0f, -chairRadius);
+            Vector2 chair1Pos = new Vector2(-chairRadius, 0f);
+            Vector2 chair2Pos = new Vector2(0f, chairRadius);
+            Vector2 chair3Pos = new Vector2(chairRadius, 0f);
 
-            PlaceModelByHeight(propRoot.transform, "Chair_Seat1_LinQian", "WoodenChair_01",
-                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 96f,
+            PlaceModelByHeight(propRoot.transform, "Chair_Seat0_South", "WoodenChair_01",
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair0Pos, yawDeg: 0f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
-            PlaceModelByHeight(propRoot.transform, "Chair_Seat2_SuYan", "WoodenChair_01",
-                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair2Pos, yawDeg: 176f,
+            PlaceModelByHeight(propRoot.transform, "Chair_Seat1_West", "WoodenChair_01",
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair1Pos, yawDeg: 90f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
-            PlaceModelByHeight(propRoot.transform, "Chair_Seat3_XiaMi", "WoodenChair_01",
-                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -96f,
+            PlaceModelByHeight(propRoot.transform, "Chair_Seat2_North", "WoodenChair_01",
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair2Pos, yawDeg: 180f,
+                tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
+
+            PlaceModelByHeight(propRoot.transform, "Chair_Seat3_East", "WoodenChair_01",
+                targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -90f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
             if (includeSeatedStudents)
             {
-                BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f, holdCardsOnStart);
+                BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair0Pos, 0f, chair1Pos, 90f, chair2Pos, 180f, chair3Pos, -90f, holdCardsOnStart);
             }
 
-            // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 满架复古精装古籍/百科全书/档案活页夹/药剂瓶 + 远角旧课桌椅） ---
-            var bookshelfBackLeft = PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",
-                targetHeight: 2.15f, bottomY: FloorY, centerXZ: new Vector2(-2.00f, 2.20f), yawDeg: 180f,
+            // --- B. 北墙与西墙：旧书库书架、哥特秘柜、落地摆钟与古画框 ---
+            var bookshelfNorthWest = PlaceModelByHeight(propRoot.transform, "Bookshelf_NorthWest", "wooden_bookshelf_worn",
+                targetHeight: 2.15f, bottomY: FloorY, centerXZ: new Vector2(-2.35f, 2.98f), yawDeg: 180f,
                 tint: new Color(0.74f, 0.66f, 0.58f, 1f), smoothness: 0.20f);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfNorthWest, "Bookshelf_NorthWest_Books", yawDeg: 180f, seed: 202611, isBackShelf: true);
 
-            var bookshelfSideLeft = PlaceModelByHeight(propRoot.transform, "Bookshelf_SideLeft", "wooden_bookshelf_worn",
-                targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(-2.62f, 0.55f), yawDeg: 90f,
+            var bookshelfWestNorth = PlaceModelByHeight(propRoot.transform, "Bookshelf_WestNorth", "wooden_bookshelf_worn",
+                targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(-2.98f, 1.18f), yawDeg: 90f,
                 tint: new Color(0.72f, 0.64f, 0.56f, 1f), smoothness: 0.20f);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfWestNorth, "Bookshelf_WestNorth_Books", yawDeg: 90f, seed: 202689, isBackShelf: false);
 
-            PopulateBookshelfShelves(propRoot.transform, bookshelfBackLeft, "Bookshelf_BackLeft_Books", yawDeg: 180f, seed: 202611, isBackShelf: true);
-            PopulateBookshelfShelves(propRoot.transform, bookshelfSideLeft, "Bookshelf_SideLeft_Books", yawDeg: 90f,  seed: 202689, isBackShelf: false);
+            var bookshelfWestSouth = PlaceModelByHeight(propRoot.transform, "Bookshelf_WestSouth", "wooden_bookshelf_worn",
+                targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(-2.98f, -1.18f), yawDeg: 90f,
+                tint: new Color(0.72f, 0.64f, 0.56f, 1f), smoothness: 0.20f);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfWestSouth, "Bookshelf_WestSouth_Books", yawDeg: 90f, seed: 202697, isBackShelf: false);
 
-            // 书架与地板上的精装古籍堆
-            PlaceModelByHeight(propRoot.transform, "Encyclopedia_FloorLeft", "book_encyclopedia_set_01",
-                targetHeight: 0.28f, bottomY: FloorY, centerXZ: new Vector2(-2.06f, -0.42f), yawDeg: 38f,
-                tint: new Color(0.82f, 0.76f, 0.68f, 1f), smoothness: 0.18f);
-            PlaceModelByHeight(propRoot.transform, "Encyclopedia_BackFloor", "book_encyclopedia_set_01",
-                targetHeight: 0.26f, bottomY: FloorY, centerXZ: new Vector2(-1.35f, 1.92f), yawDeg: 154f,
+            // 西南远角旧校舍课桌椅与地面积书
+            PlaceModelByHeight(propRoot.transform, "OldSchoolDesk_SWCorner", "SchoolDesk_01",
+                targetHeight: 0.74f, bottomY: FloorY, centerXZ: new Vector2(-2.74f, -2.56f), yawDeg: 42f,
+                tint: new Color(0.70f, 0.64f, 0.58f, 1f), smoothness: 0.22f);
+            PlaceModelByHeight(propRoot.transform, "OldSchoolChair_SWCorner", "SchoolChair_01",
+                targetHeight: 0.80f, bottomY: FloorY, centerXZ: new Vector2(-2.46f, -2.18f), yawDeg: 222f,
+                tint: new Color(0.70f, 0.64f, 0.58f, 1f), smoothness: 0.22f);
+            PlaceModelByHeight(propRoot.transform, "Encyclopedia_FloorNW", "book_encyclopedia_set_01",
+                targetHeight: 0.26f, bottomY: FloorY, centerXZ: new Vector2(-1.62f, 2.72f), yawDeg: 154f,
                 tint: new Color(0.80f, 0.74f, 0.66f, 1f), smoothness: 0.18f);
 
-            // 远角旧校舍课桌椅（点题圣莉莉旧校舍）
-            PlaceModelByHeight(propRoot.transform, "OldSchoolDesk_LeftCorner", "SchoolDesk_01",
-                targetHeight: 0.74f, bottomY: FloorY, centerXZ: new Vector2(-2.45f, -1.08f), yawDeg: 78f,
-                tint: new Color(0.70f, 0.64f, 0.58f, 1f), smoothness: 0.22f);
-            PlaceModelByHeight(propRoot.transform, "OldSchoolChair_LeftCorner", "SchoolChair_01",
-                targetHeight: 0.80f, bottomY: FloorY, centerXZ: new Vector2(-2.12f, -1.36f), yawDeg: 22f,
-                tint: new Color(0.70f, 0.64f, 0.58f, 1f), smoothness: 0.22f);
-
-            // --- C. 秘密药剂与哥特档案区（哥特木柜 + 落地摆钟 + 右侧药剂边桌 + 医疗箱 + 药瓶） ---
+            // --- C. 北墙哥特柜 + 东北落地摆钟 + 东墙药剂标本边桌与东侧药典书架 ---
             var gothicCab = PlaceModelByHeight(propRoot.transform, "GothicArchiveCabinet", "GothicCabinet_01",
-                targetHeight: 2.02f, bottomY: FloorY, centerXZ: new Vector2(-0.62f, 2.16f), yawDeg: 180f,
+                targetHeight: 2.02f, bottomY: FloorY, centerXZ: new Vector2(-0.85f, 2.96f), yawDeg: 180f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.28f);
             float cabinetTopY = gothicCab != null && TryComputeBounds(gothicCab, out Bounds cabBounds) ? cabBounds.max.y : (FloorY + 2.02f);
 
-            PlaceModelByHeight(propRoot.transform, "GrandfatherClock_BackRight", "vintage_grandfather_clock_01",
-                targetHeight: 2.28f, bottomY: FloorY, centerXZ: new Vector2(2.30f, 2.12f), yawDeg: 154f,
+            PlaceModelByHeight(propRoot.transform, "GrandfatherClock_NorthEast", "vintage_grandfather_clock_01",
+                targetHeight: 2.28f, bottomY: FloorY, centerXZ: new Vector2(2.54f, 2.92f), yawDeg: 158f,
                 tint: new Color(0.80f, 0.72f, 0.64f, 1f), smoothness: 0.34f);
 
-            // 右侧药剂边桌（后撤并靠右摆放，与夏弥木椅留足 55cm 净空，彻底杜绝穿模）
-            var sideTable = PlaceModelByHeight(propRoot.transform, "ApothecarySideTable", "side_table_01",
-                targetHeight: 0.78f, bottomY: FloorY, centerXZ: new Vector2(2.38f, 0.96f), yawDeg: -90f,
+            var sideTableEast = PlaceModelByHeight(propRoot.transform, "ApothecarySideTable_East", "side_table_01",
+                targetHeight: 0.78f, bottomY: FloorY, centerXZ: new Vector2(2.92f, 1.15f), yawDeg: -90f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.26f);
-            float sideTableTopY = sideTable != null && TryComputeBounds(sideTable, out Bounds stBounds) ? stBounds.max.y : (FloorY + 0.78f);
+            float sideTableTopY = sideTableEast != null && TryComputeBounds(sideTableEast, out Bounds stBounds) ? stBounds.max.y : (FloorY + 0.78f);
 
-            // 边桌上的旧医疗箱（改按最大外形尺寸 34cm 归一化，杜绝扁盒按高度放大成巨箱穿模！）
             PlaceModelByMaxExtent(propRoot.transform, "ApothecaryMedicalBox", "medical_box",
-                targetMaxExtent: 0.34f, bottomY: sideTableTopY, centerXZ: new Vector2(2.34f, 0.80f), eulerDeg: new Vector3(0f, -112f, 0f),
+                targetMaxExtent: 0.34f, bottomY: sideTableTopY, centerXZ: new Vector2(2.88f, 0.96f), eulerDeg: new Vector3(0f, -112f, 0f),
                 tint: new Color(0.72f, 0.68f, 0.62f, 1f), smoothness: 0.24f);
-
-            PlaceModelByHeight(propRoot.transform, "ApothecaryBottles_SideTable", "wine_bottles_01",
-                targetHeight: 0.26f, bottomY: sideTableTopY, centerXZ: new Vector2(2.42f, 1.14f), yawDeg: -68f,
+            PlaceModelByHeight(propRoot.transform, "ApothecaryBottles_East", "wine_bottles_01",
+                targetHeight: 0.26f, bottomY: sideTableTopY, centerXZ: new Vector2(2.96f, 1.34f), yawDeg: -68f,
                 tint: new Color(0.46f, 0.62f, 0.48f, 1f), smoothness: 0.72f);
-
-            PlaceModelByHeight(propRoot.transform, "Encyclopedia_SideTableFloor", "book_encyclopedia_set_01",
-                targetHeight: 0.24f, bottomY: FloorY, centerXZ: new Vector2(2.32f, 0.96f), yawDeg: -82f,
+            PlaceModelByHeight(propRoot.transform, "Encyclopedia_EastFloor", "book_encyclopedia_set_01",
+                targetHeight: 0.24f, bottomY: FloorY, centerXZ: new Vector2(2.86f, 1.15f), yawDeg: -82f,
                 tint: new Color(0.82f, 0.76f, 0.68f, 1f), smoothness: 0.18f);
 
-            BuildGlowingApothecaryVials(propRoot.transform, "SideTableSpecimenVials", new Vector3(2.22f, sideTableTopY, 1.02f), scale: 0.95f);
-            BuildGlowingApothecaryVials(propRoot.transform, "CabinetTopSpecimenVials", new Vector3(-0.34f, cabinetTopY, 2.12f), scale: 1.15f);
-            BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials", new Vector3(0.42f, WinMinY + 0.06f, RoomMaxZ + 0.01f), scale: 0.92f);
+            var bookshelfEastSouth = PlaceModelByHeight(propRoot.transform, "Bookshelf_EastSouth", "wooden_bookshelf_worn",
+                targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(2.98f, -1.15f), yawDeg: -90f,
+                tint: new Color(0.74f, 0.66f, 0.58f, 1f), smoothness: 0.20f);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfEastSouth, "Bookshelf_EastSouth_Books", yawDeg: -90f, seed: 202703, isBackShelf: false);
 
-            // --- D. 古铜烛台与第 5 盏室内暖橙点光源（勾勒后景书架/哥特柜/落地钟） ---
-            PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles", "brass_candleholders",
-                targetHeight: 0.30f, bottomY: cabinetTopY, centerXZ: new Vector2(-0.76f, 2.12f), yawDeg: 170f,
+            // --- C2. 南墙完整实景家具：西南哥特秘柜 + 东南档案边桌 + 东南书架（北席落座正对南墙时质感齐平） ---
+            var gothicCabSouth = PlaceModelByHeight(propRoot.transform, "GothicCabinet_SouthWest", "GothicCabinet_01",
+                targetHeight: 2.00f, bottomY: FloorY, centerXZ: new Vector2(-1.72f, -2.96f), yawDeg: 0f,
+                tint: new Color(0.75f, 0.67f, 0.59f, 1f), smoothness: 0.28f);
+            float southCabTopY = gothicCabSouth != null && TryComputeBounds(gothicCabSouth, out Bounds scBounds) ? scBounds.max.y : (FloorY + 2.00f);
+
+            var sideTableSouth = PlaceModelByHeight(propRoot.transform, "SideTable_SouthEast", "side_table_01",
+                targetHeight: 0.78f, bottomY: FloorY, centerXZ: new Vector2(1.26f, -2.96f), yawDeg: 0f,
+                tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.26f);
+            float southSideTopY = sideTableSouth != null && TryComputeBounds(sideTableSouth, out Bounds sstBounds) ? sstBounds.max.y : (FloorY + 0.78f);
+
+            PlaceModelByMaxExtent(propRoot.transform, "SouthTable_Binder", "binder_notebook",
+                targetMaxExtent: 0.30f, bottomY: southSideTopY, centerXZ: new Vector2(1.16f, -2.92f), eulerDeg: new Vector3(0f, 22f, 0f),
+                tint: new Color(0.78f, 0.70f, 0.62f, 1f), smoothness: 0.22f);
+            PlaceModelByHeight(propRoot.transform, "SouthTable_Bottles", "wine_bottles_01",
+                targetHeight: 0.25f, bottomY: southSideTopY, centerXZ: new Vector2(1.42f, -2.98f), yawDeg: 18f,
+                tint: new Color(0.50f, 0.62f, 0.46f, 1f), smoothness: 0.72f);
+
+            var bookshelfSouthEast = PlaceModelByHeight(propRoot.transform, "Bookshelf_SouthEast", "wooden_bookshelf_worn",
+                targetHeight: 2.12f, bottomY: FloorY, centerXZ: new Vector2(2.38f, -2.98f), yawDeg: 0f,
+                tint: new Color(0.74f, 0.66f, 0.58f, 1f), smoothness: 0.20f);
+            PopulateBookshelfShelves(propRoot.transform, bookshelfSouthEast, "Bookshelf_SouthEast_Books", yawDeg: 0f, seed: 202719, isBackShelf: true);
+
+            // 发光药剂标本瓶群（分布于北柜顶、窗台、东边桌与南柜顶，四面皆有幽光点缀）
+            BuildGlowingApothecaryVials(propRoot.transform, "SideTableSpecimenVials_East", new Vector3(2.74f, sideTableTopY, 1.20f), scale: 0.95f);
+            BuildGlowingApothecaryVials(propRoot.transform, "CabinetTopSpecimenVials_North", new Vector3(-0.56f, cabinetTopY, 2.90f), scale: 1.15f);
+            BuildGlowingApothecaryVials(propRoot.transform, "CabinetTopSpecimenVials_South", new Vector3(-1.46f, southCabTopY, -2.90f), scale: 1.05f);
+            BuildGlowingApothecaryVials(propRoot.transform, "WindowSillVials", new Vector3(0.52f, WinMinY + 0.06f, RoomMaxZ + 0.01f), scale: 0.92f);
+
+            // --- D. 古铜烛台与南北呼应暖橙点光源（保证 360° 四面柜壁与走廊木门轮廓温润可见） ---
+            PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_North", "brass_candleholders",
+                targetHeight: 0.30f, bottomY: cabinetTopY, centerXZ: new Vector2(-1.02f, 2.90f), yawDeg: 170f,
                 tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
 
-            PlaceModelByHeight(propRoot.transform, "SideTableBrassCandles", "brass_candleholders",
-                targetHeight: 0.24f, bottomY: sideTableTopY, centerXZ: new Vector2(2.46f, 0.78f), yawDeg: -75f,
+            PlaceModelByHeight(propRoot.transform, "SideTableBrassCandles_East", "brass_candleholders",
+                targetHeight: 0.24f, bottomY: sideTableTopY, centerXZ: new Vector2(2.98f, 0.96f), yawDeg: -75f,
+                tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
+
+            PlaceModelByHeight(propRoot.transform, "CabinetBrassCandles_South", "brass_candleholders",
+                targetHeight: 0.28f, bottomY: southCabTopY, centerXZ: new Vector2(-1.90f, -2.90f), yawDeg: 14f,
                 tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
 
             GameObject candleLightGo = new GameObject("CabinetCandlePointLight");
             candleLightGo.transform.SetParent(propRoot.transform, false);
-            candleLightGo.transform.position = new Vector3(-0.62f, cabinetTopY + 0.36f, 1.88f);
+            candleLightGo.transform.position = new Vector3(-0.85f, cabinetTopY + 0.36f, 2.66f);
             cabinetCandleLight = candleLightGo.AddComponent<Light>();
             cabinetCandleLight.type = LightType.Point;
             cabinetCandleLight.color = new Color(1.0f, 0.64f, 0.30f, 1f);
             cabinetCandleLight.intensity = 1.45f;
-            cabinetCandleLight.range = 4.6f;
+            cabinetCandleLight.range = 4.8f;
             cabinetCandleLight.shadows = LightShadows.None;
 
-            // --- E. 墙面古画框与高悬复古吊灯（封面与 Tab 抬头环顾时可见） ---
-            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_Right", "fancy_picture_frame_01",
-                targetHeight: 0.72f, bottomY: 1.08f, centerXZ: new Vector2(RoomMaxX - 0.05f, 1.05f), yawDeg: -90f,
+            GameObject southCandleLightGo = new GameObject("SouthCabinetCandlePointLight");
+            southCandleLightGo.transform.SetParent(propRoot.transform, false);
+            southCandleLightGo.transform.position = new Vector3(-1.35f, southCabTopY + 0.36f, -2.62f);
+            var southCandle = southCandleLightGo.AddComponent<Light>();
+            southCandle.type = LightType.Point;
+            southCandle.color = new Color(1.0f, 0.66f, 0.34f, 1f);
+            southCandle.intensity = 1.35f;
+            southCandle.range = 5.2f;
+            southCandle.shadows = LightShadows.None;
+
+            // --- E. 三面墙古画框与正中复古吊灯 ---
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_East", "fancy_picture_frame_01",
+                targetHeight: 0.72f, bottomY: 1.08f, centerXZ: new Vector2(RoomMaxX - 0.05f, 0.0f), yawDeg: -90f,
                 tint: new Color(0.84f, 0.78f, 0.68f, 1f), smoothness: 0.32f);
 
-            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_Left", "fancy_picture_frame_01",
-                targetHeight: 0.72f, bottomY: 1.08f, centerXZ: new Vector2(RoomMinX + 0.05f, 1.48f), yawDeg: 90f,
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_West", "fancy_picture_frame_01",
+                targetHeight: 0.72f, bottomY: 1.08f, centerXZ: new Vector2(RoomMinX + 0.05f, 0.0f), yawDeg: 90f,
+                tint: new Color(0.84f, 0.78f, 0.68f, 1f), smoothness: 0.32f);
+
+            PlaceModelByHeight(propRoot.transform, "WallPictureFrame_South", "fancy_picture_frame_01",
+                targetHeight: 0.68f, bottomY: 1.12f, centerXZ: new Vector2(1.26f, RoomMinZ + 0.05f), yawDeg: 0f,
                 tint: new Color(0.84f, 0.78f, 0.68f, 1f), smoothness: 0.32f);
 
             PlaceModelByHeight(propRoot.transform, "HangingLanternChandelier", "lantern_chandelier_01",
-                targetHeight: 0.86f, bottomY: CeilingY - 0.86f, centerXZ: new Vector2(0.08f, 0.35f), yawDeg: 18f,
+                targetHeight: 0.86f, bottomY: CeilingY - 0.86f, centerXZ: Vector2.zero, yawDeg: 18f,
                 tint: new Color(0.82f, 0.76f, 0.68f, 1f), smoothness: 0.45f, metallic: 0.55f);
 
-            // --- F. 三席桌角微叙事小物（严格避开 12 牌区 >= 24cm，且移除所有 Collider） ---
+            // --- F. 四角桌缘微叙事小物（严格避开四面 16 牌区，且移除所有 Collider） ---
             BuildSeatTrinkets(propRoot.transform);
         }
 
         private static void BuildSeatedStudents(
             Transform parent,
             float chairSeatSurfaceY,
+            Vector2 chair0Pos, float yaw0,
             Vector2 chair1Pos, float yaw1,
             Vector2 chair2Pos, float yaw2,
             Vector2 chair3Pos, float yaw3,
@@ -780,10 +924,11 @@ namespace ColdHer.Editor
             GameObject group = new GameObject("SeatedStudents");
             group.transform.SetParent(parent, false);
 
-            // 与 2.68m 大木桌按 1.23x 协调比例放大人物（1.88~1.96m），上身与面容在平视镜头下舒展立体、不被桌面压小
-            PlaceSeatedVrmStudent(group.transform, 1, "Student_Seat1_LinQian", "Assets/Game/Characters/Seat1_LinQian", chair1Pos, yaw1, 1.92f, chairSeatSurfaceY, 0.0f, holdCardsOnStart);
-            PlaceSeatedVrmStudent(group.transform, 2, "Student_Seat2_SuYan",   "Assets/Game/Characters/Seat2_SuYan",   chair2Pos, yaw2, 1.96f, chairSeatSurfaceY, 2.1f, holdCardsOnStart);
-            PlaceSeatedVrmStudent(group.transform, 3, "Student_Seat3_XiaMi",   "Assets/Game/Characters/Seat3_XiaMi",   chair3Pos, yaw3, 1.88f, chairSeatSurfaceY, 4.3f, holdCardsOnStart);
+            // 四席全员齐备（南=0 / 西=1 / 北=2 / 东=3），运行时按实际角色池替换模型，并仅隐藏当前第一人称镜头席
+            PlaceSeatedVrmStudent(group.transform, 0, "Student_Seat0_South", "Assets/Game/Characters/Pool_WeiQi",   chair0Pos, yaw0, 1.92f, chairSeatSurfaceY, 1.1f, holdCardsOnStart);
+            PlaceSeatedVrmStudent(group.transform, 1, "Student_Seat1_West",  "Assets/Game/Characters/Seat1_LinQian", chair1Pos, yaw1, 1.92f, chairSeatSurfaceY, 0.0f, holdCardsOnStart);
+            PlaceSeatedVrmStudent(group.transform, 2, "Student_Seat2_North", "Assets/Game/Characters/Seat2_SuYan",   chair2Pos, yaw2, 1.92f, chairSeatSurfaceY, 2.1f, holdCardsOnStart);
+            PlaceSeatedVrmStudent(group.transform, 3, "Student_Seat3_East",  "Assets/Game/Characters/Seat3_XiaMi",   chair3Pos, yaw3, 1.92f, chairSeatSurfaceY, 4.3f, holdCardsOnStart);
         }
 
         private static void PlaceSeatedVrmStudent(
@@ -836,22 +981,22 @@ namespace ColdHer.Editor
             GameObject trinketRoot = new GameObject("SeatStoryTrinkets");
             trinketRoot.transform.SetParent(parent, false);
 
-            // 林浅席（左前桌角）：调查记录夹板（平放于桌面外缘）
-            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_Seat1_Clipboard", "clipboard",
-                targetMaxExtent: 0.17f, bottomY: 0.002f, centerXZ: new Vector2(-1.14f, -0.64f), eulerDeg: new Vector3(0f, 28f, 0f),
+            // 西南桌角：调查记录夹板 + 怀表 + 放大镜（位于四席牌区外侧角落）
+            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_Clipboard", "clipboard",
+                targetMaxExtent: 0.17f, bottomY: 0.002f, centerXZ: new Vector2(-0.92f, -0.92f), eulerDeg: new Vector3(0f, 34f, 0f),
                 tint: new Color(0.84f, 0.78f, 0.70f, 1f), smoothness: 0.25f);
-
-            // 苏砚席（顶左桌缘）：复古怀表 + 放大镜
-            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_Seat2_PocketWatch", "vintage_pocket_watch",
-                targetMaxExtent: 0.085f, bottomY: 0.002f, centerXZ: new Vector2(-0.76f, 0.73f), eulerDeg: new Vector3(0f, 145f, 0f),
+            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_PocketWatch", "vintage_pocket_watch",
+                targetMaxExtent: 0.085f, bottomY: 0.002f, centerXZ: new Vector2(-0.74f, -0.96f), eulerDeg: new Vector3(0f, 145f, 0f),
                 tint: new Color(0.92f, 0.82f, 0.62f, 1f), smoothness: 0.62f, metallic: 0.70f);
-
-            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_Seat2_MagnifyingGlass", "magnifying_glass_01",
-                targetMaxExtent: 0.15f, bottomY: 0.002f, centerXZ: new Vector2(-0.56f, 0.74f), eulerDeg: new Vector3(90f, -32f, 0f),
+            PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_MagnifyingGlass", "magnifying_glass_01",
+                targetMaxExtent: 0.14f, bottomY: 0.002f, centerXZ: new Vector2(-0.96f, -0.74f), eulerDeg: new Vector3(90f, -32f, 0f),
                 tint: new Color(0.88f, 0.82f, 0.72f, 1f), smoothness: 0.55f, metallic: 0.45f);
 
-            // 夏弥席（右前桌角）：迷你带塞发光防腐小药瓶 + 铜蜡印章座
-            BuildGlowingApothecaryVials(trinketRoot.transform, "Trinket_Seat3_MiniVials", new Vector3(1.14f, 0.002f, -0.64f), scale: 0.56f);
+            // 东南桌角：迷你带塞发光防腐小药瓶 + 复古铜烛台
+            BuildGlowingApothecaryVials(trinketRoot.transform, "Trinket_SE_MiniVials", new Vector3(0.92f, 0.002f, -0.92f), scale: 0.56f);
+            PlaceModelByHeight(trinketRoot.transform, "Trinket_SE_Candle", "brass_candleholders",
+                targetHeight: 0.20f, bottomY: 0.002f, centerXZ: new Vector2(0.82f, -0.96f), yawDeg: -24f,
+                tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
         }
 
         private static void BuildGlowingApothecaryVials(Transform parent, string groupName, Vector3 baseWorldPos, float scale)
@@ -1846,6 +1991,20 @@ namespace ColdHer.Editor
             {
                 UnityEngine.Object.DestroyImmediate(cols[i]);
             }
+        }
+
+        private static void NormalizeModelToBoxFootprint(GameObject go, float targetSizeX, float targetSizeZ, float targetTopY, float targetBottomY, Vector2 centerXZ)
+        {
+            if (!TryComputeBounds(go, out Bounds b) || b.size.x <= 0.0001f || b.size.y <= 0.0001f || b.size.z <= 0.0001f) return;
+            float sx = targetSizeX / b.size.x;
+            float sy = (targetTopY - targetBottomY) / b.size.y;
+            float sz = targetSizeZ / b.size.z;
+            Vector3 ls = go.transform.localScale;
+            go.transform.localScale = new Vector3(ls.x * sx, ls.y * sy, ls.z * sz);
+
+            TryComputeBounds(go, out b);
+            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetTopY - b.max.y, centerXZ.y - b.center.z);
+            go.transform.position += shift;
         }
 
         private static void NormalizeModelToTargetWidthAndTopY(GameObject go, float targetWidthX, float targetTopY, Vector2 centerXZ)

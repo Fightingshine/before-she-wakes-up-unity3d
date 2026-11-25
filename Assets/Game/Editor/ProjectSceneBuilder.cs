@@ -158,6 +158,21 @@ namespace ColdHer.Editor
         /// <summary>
         /// 供批处理命令行调用：Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ProjectSceneBuilder.BuildAllFromCli
         /// </summary>
+        [MenuItem("冰冷的她/1b. 快速重建四面实景双场景", false, 2)]
+        public static void RebuildScenesOnlyMenu()
+        {
+            TMP_FontAsset chineseFont = BuildChineseTmpFont();
+            AnimatorController camController = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimationsDir + "/TableCameraController.controller")
+                ?? BuildCameraAnimatorController();
+            BuildMainMenuScene(chineseFont);
+            BuildTabletopScene(chineseFont, camController);
+            UpdateBuildSettings();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            EditorSceneManager.OpenScene(ScenesDir + "/TabletopScene.unity", OpenSceneMode.Single);
+            Debug.Log("[ProjectSceneBuilder] 四面实景双场景（MainMenuScene + TabletopScene）重建完成！");
+        }
+
         public static void BuildAllFromCli()
         {
             BuildAllInternal(interactive: false);
@@ -410,7 +425,7 @@ namespace ColdHer.Editor
 
                     int targetSize = (fileName == "title_logo.png" || fileName == "ui_ribbon_scroll.png" || fileName == "ui_syringe_gauge.png")
                         ? 2048
-                        : ((fileName == "ui_dossier_page.png" || fileName == "ui_journal_page.png" || fileName == "ui_paper_tag.png") ? 1024 : 512);
+                        : ((fileName == "ui_dossier_page.png" || fileName == "ui_journal_page.png" || fileName == "ui_paper_tag.png" || fileName == "ui_obsidian_modal.png" || fileName.StartsWith("ui_arttitle_")) ? 1024 : 512);
                     if (ti.maxTextureSize != targetSize) { ti.maxTextureSize = targetSize; changed = true; }
                     if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
                     if (ti.filterMode != FilterMode.Bilinear) { ti.filterMode = FilterMode.Bilinear; changed = true; }
@@ -422,6 +437,12 @@ namespace ColdHer.Editor
                     else if (fileName == "ui_dossier_page.png" || fileName == "ui_journal_page.png") border = new Vector4(48f, 48f, 48f, 48f);
                     else if (fileName == "ui_dossier_subcard.png") border = new Vector4(24f, 24f, 24f, 24f);
                     else if (fileName == "ui_torn_note.png") border = new Vector4(36f, 24f, 36f, 24f);
+                    else if (fileName == "ui_comic_bubble_body.png") border = new Vector4(56f, 42f, 56f, 42f);
+                    else if (fileName == "ui_comic_name_tag.png") border = new Vector4(24f, 14f, 24f, 14f);
+                    else if (fileName == "ui_obsidian_modal.png") border = new Vector4(56f, 56f, 56f, 56f);
+                    else if (fileName == "ui_velvet_tray.png") border = new Vector4(32f, 32f, 32f, 32f);
+                    else if (fileName == "ui_suspect_plate.png") border = new Vector4(36f, 36f, 36f, 36f);
+                    else if (fileName == "ui_chunky_btn.png") border = new Vector4(36f, 26f, 36f, 26f);
                     else if (fileName == "ui_paper_tag.png") border = new Vector4(86f, 22f, 92f, 22f);
                     else if (fileName == "ui_glass_panel.png" || fileName == "ui_panel_rounded.png") border = new Vector4(28f, 28f, 28f, 28f);
                     else if (fileName == "ui_pill.png" || fileName == "ui_pill_white.png") border = new Vector4(34f, 16f, 34f, 16f);
@@ -909,35 +930,24 @@ namespace ColdHer.Editor
             atmosphere.BindReferences(room.DeskLampLight, room.OilLampLight, camRig.transform, camAnim);
             atmosphere.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, camGo.transform, allowTabPeek: true);
 
-            // 创建 3 个对手的 3D 怀疑区碰撞标靶（与防重叠新分区坐标严格对齐）
-            var doubtTargets = new DoubtZoneTarget[3];
-            Vector3[] zonePositions =
+            // 创建 4 席全向对称的 3D 怀疑区碰撞标靶（南=0 / 西=1 / 北=2 / 东=3）
+            var doubtTargets = new DoubtZoneTarget[4];
+            for (int seatId = 0; seatId < 4; seatId++)
             {
-                new Vector3(-0.68f, 0.010f, 0.30f), // 座位 1：林浅怀疑区（左）
-                new Vector3( 0.28f, 0.010f, 0.45f), // 座位 2：苏砚怀疑区（顶右，距夏弥 18cm 净空）
-                new Vector3( 0.72f, 0.010f, 0.28f)  // 座位 3：夏弥怀疑区（右）
-            };
-            Vector3[] zoneScales =
-            {
-                new Vector3(0.32f, 0.012f, 0.30f),
-                new Vector3(0.28f, 0.012f, 0.28f),
-                new Vector3(0.32f, 0.012f, 0.30f)
-            };
+                Quaternion rot = Quaternion.Euler(0f, seatId * 90f, 0f);
+                Vector3 pos = rot * new Vector3(-0.32f, 0.010f, -0.68f);
 
-            for (int i = 0; i < 3; i++)
-            {
-                int seatId = i + 1;
                 GameObject zoneGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 zoneGo.name = $"DoubtZoneHitbox_Seat{seatId}";
                 zoneGo.layer = LayerInteractiveZone;
                 zoneGo.transform.SetParent(systems.transform, false);
-                zoneGo.transform.position = zonePositions[i];
-                zoneGo.transform.localScale = zoneScales[i];
+                zoneGo.transform.SetPositionAndRotation(pos, rot);
+                zoneGo.transform.localScale = new Vector3(0.32f, 0.012f, 0.28f);
 
                 var targetComp = zoneGo.AddComponent<DoubtZoneTarget>();
                 targetComp.Configure(seatId, zoneGo.GetComponent<MeshRenderer>());
                 zoneGo.SetActive(false);
-                doubtTargets[i] = targetComp;
+                doubtTargets[seatId] = targetComp;
             }
             slotLayout.SetDoubtTargets(doubtTargets);
 

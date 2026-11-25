@@ -42,8 +42,10 @@ namespace ColdHer.Presentation
         private int _hoveredSeat = -1;
         private string _lastStatus;
         private GameState _names;
+        private TableAtmosphereController _atmosphere;
         private TabletopReplayController _replay;
         private bool _raycastSubscribed;
+        private bool _viewSeatInitialized;
 
         public void Bind(LanRoomConnection session, TabletopDirector director, GameConfigSO config,
             TableSlotLayout layout, TableRaycastController raycast, GameHUDController hud, SkillPromptModal modal,
@@ -58,6 +60,7 @@ namespace ColdHer.Presentation
             _modal = modal;
             _ending = ending;
             _logs = logs;
+            _atmosphere = FindObjectOfType<TableAtmosphereController>();
             _doubtZones = FindObjectsOfType<DoubtZoneTarget>(true);
             _cardPrefab = ResourceLoader.LoadCardViewPrefab();
             Transform canvas = hud != null ? hud.transform : FindObjectOfType<Canvas>().transform;
@@ -96,7 +99,6 @@ namespace ColdHer.Presentation
 
         private int ActiveRoundSeat => _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
         private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + GameState.PlayerCount) % GameState.PlayerCount;
-        private int LogicalSeat(int displaySeat) => (displaySeat + ActiveRoundSeat) % GameState.PlayerCount;
         private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
 
         private void BuildHud(Transform canvas)
@@ -135,6 +137,12 @@ namespace ColdHer.Presentation
                     SubscribeRaycast();
                 }
                 _lastView = view;
+                int mySeat = ActiveRoundSeat;
+                if (_layout != null) _layout.SetActiveViewSeat(mySeat);
+                if (_atmosphere != null) _atmosphere.SetViewSeat(mySeat, instant: !_viewSeatInitialized);
+                _viewSeatInitialized = true;
+                SeatedStudentController.BroadcastCameraSeat(mySeat);
+
                 _names = GameState.CreateEmpty(view.PreservationThreshold);
                 foreach (var seat in view.Seats)
                 {
@@ -147,17 +155,20 @@ namespace ColdHer.Presentation
                     for (int i = 0; i < seat.Doubt.Length; i++) player.DoubtCards.Add(null);
                     if (_avatars[seat.SeatId] == seat.AvatarId) continue;
                     _avatars[seat.SeatId] = seat.AvatarId;
-                    MatchAvatarPresenter.ApplySeat(DisplaySeat(seat.SeatId), seat.AvatarId, _names.Players[seat.SeatId].SeatName);
+                    MatchAvatarPresenter.ApplySeat(seat.SeatId, seat.AvatarId, _names.Players[seat.SeatId].SeatName);
                 }
                 foreach (var zone in _doubtZones)
-                    zone.SetOwnerDisplayName(_names.Players[LogicalSeat(zone.TargetPlayerId)].SeatName);
+                {
+                    if (zone.TargetPlayerId >= 0 && zone.TargetPlayerId < GameState.PlayerCount)
+                        zone.SetOwnerDisplayName(_names.Players[zone.TargetPlayerId].SeatName);
+                }
                 if (view.HasPublicEvent)
                 {
                     _logs?.AppendLog(view.PublicEvent.Message);
                     PlayGesture(view.PublicEvent);
                 }
                 SeatedStudentController.BroadcastHoldingCards(-1, true);
-                SeatedStudentController.BroadcastActiveSeat(DisplaySeat(view.CurrentTurnSeat));
+                SeatedStudentController.BroadcastActiveSeat(view.CurrentTurnSeat);
                 _gameHud?.RefreshLanProgress(view.Preservation.Length, view.PreservationThreshold,
                     view.Seats.Sum(seat => seat.HandCount), view.HasEndgame);
                 HoverStudent(_hoveredSeat);
@@ -208,13 +219,14 @@ namespace ColdHer.Presentation
 
         private void RenderZone(LanCardSlot[] slots, bool endgame)
         {
+            int mySeat = ActiveRoundSeat;
             foreach (var slot in slots)
             {
                 int key = SlotKey(slot);
-                int owner = DisplaySeat(slot.OwnerSeat);
+                int ownerSeat = (CardZone)slot.Zone == CardZone.Preservation ? -1 : slot.OwnerSeat;
                 bool canSee = slot.CardType >= 0 && Enum.IsDefined(typeof(CardType), slot.CardType);
                 var type = canSee ? (CardType)slot.CardType : CardType.HomeGoer;
-                bool localHand = owner == 0 && slot.Zone == (int)CardZone.Hand;
+                bool localHand = ownerSeat == mySeat && slot.Zone == (int)CardZone.Hand;
                 bool faceUp = canSee && (slot.IsFaceUp || localHand || endgame);
                 _rendered.Add(key);
                 if (!_cards.TryGetValue(key, out var card) || card.CardType != type)
@@ -222,14 +234,17 @@ namespace ColdHer.Presentation
                     if (card != null) Destroy(card.gameObject);
                     card = Instantiate(_cardPrefab, transform).GetComponent<CardView>();
                     var model = CardInstance.Create(key, type);
-                    model.OwnerPlayerId = owner;
+                    model.OwnerPlayerId = ownerSeat;
                     model.Zone = (CardZone)slot.Zone;
                     model.IsFaceUp = faceUp;
                     card.Initialize(model, _config);
                     _cards[key] = card;
                 }
-                _layout.GetCardTransform((CardZone)slot.Zone, owner, slot.SlotIndex, slots.Length, faceUp, out var pos, out var rot);
-                card.SnapTo(pos, rot, faceUp);
+                card.CurrentZone = (CardZone)slot.Zone;
+                card.OwnerPlayerId = ownerSeat;
+                _layout.GetCardTransform((CardZone)slot.Zone, ownerSeat, slot.SlotIndex, slots.Length, faceUp, out var pos, out var rot);
+                float targetScale = _layout.GetCardScale((CardZone)slot.Zone, ownerSeat, faceUp);
+                card.SnapTo(pos, rot, faceUp, targetScale);
                 card.IsInteractable = localHand && canSee && !endgame;
                 card.RefreshBackBadge(canSee ? (CardType?)type : null, false);
                 if (localHand) _ownSlots[key] = slot.SlotIndex;
@@ -238,15 +253,14 @@ namespace ColdHer.Presentation
 
         private void PlayGesture(LanPublicEvent evt)
         {
-            int actor = DisplaySeat(evt.ActorSeat);
-            if (evt.Kind == LanPublicEventKind.CardPlayed && _layout != null)
+            if (evt.Kind == LanPublicEventKind.CardPlayed && _layout != null && evt.ActorSeat != ActiveRoundSeat)
             {
-                int target = DisplaySeat(evt.TargetSeat);
-                _layout.GetCardTransform((CardZone)evt.ToZone, target >= 0 ? target : actor,
+                int targetSeat = evt.TargetSeat >= 0 ? evt.TargetSeat : evt.ActorSeat;
+                _layout.GetCardTransform((CardZone)evt.ToZone, (CardZone)evt.ToZone == CardZone.Preservation ? -1 : targetSeat,
                     0, 1, false, out var point, out _);
-                SeatedStudentController.TriggerPlayCardGesture(actor, point, .45f);
+                SeatedStudentController.TriggerPlayCardGesture(evt.ActorSeat, point, .45f);
                 if (evt.ActionType == (int)PlayActionType.Doubt)
-                    SeatedStudentController.BroadcastDoubtEvent(actor, target);
+                    SeatedStudentController.BroadcastDoubtEvent(evt.ActorSeat, evt.TargetSeat);
             }
         }
 
@@ -281,18 +295,19 @@ namespace ColdHer.Presentation
             UpdateButtons();
         }
 
-        private void HoverStudent(int displaySeat)
+        private void HoverStudent(int logicalSeat)
         {
-            _hoveredSeat = displaySeat;
-            if (_lastView == null || displaySeat <= 0 || _lastView.HasEndgame || _targetDecision != null)
+            _hoveredSeat = logicalSeat;
+            if (_lastView == null || logicalSeat < 0 || logicalSeat >= GameState.PlayerCount || logicalSeat == ActiveRoundSeat
+                || _lastView.HasEndgame || _targetDecision != null)
             {
                 _gameHud?.HideStudentDossier();
                 return;
             }
-            int logicalSeat = LogicalSeat(displaySeat);
+            int screenSlot = DisplaySeat(logicalSeat);
             var seat = _lastView.Seats[logicalSeat];
-            _gameHud?.ShowStudentDossier(displaySeat, null, _lastView.CurrentTurnSeat == logicalSeat,
-                seat.AvatarId, seat.DisplayName, seat.IsAiControlled);
+            _gameHud?.ShowStudentDossier(screenSlot, null, _lastView.CurrentTurnSeat == logicalSeat,
+                seat.AvatarId, seat.DisplayName, seat.IsAiControlled, worldSeatId: logicalSeat);
         }
 
         private void UpdateButtons()
@@ -323,9 +338,9 @@ namespace ColdHer.Presentation
             _targetOptions = options;
             _targetIsDoubt = isDoubt;
             _targetPrompt = prompt;
-            var seats = options.Select(option => DisplaySeat(option.TargetSeat)).ToList();
-            SeatedStudentController.BroadcastSelectableTargets(seats, isDoubt);
-            foreach (var zone in _doubtZones) zone.SetSelectable(isDoubt && seats.Contains(zone.TargetPlayerId));
+            var logicalSeats = options.Select(option => option.TargetSeat).ToList();
+            SeatedStudentController.BroadcastSelectableTargets(logicalSeats, isDoubt);
+            foreach (var zone in _doubtZones) zone.SetSelectable(isDoubt && logicalSeats.Contains(zone.TargetPlayerId));
             if (_raycast != null)
             {
                 _raycast.InputEnabled = true;
@@ -337,7 +352,7 @@ namespace ColdHer.Presentation
             _cancelTarget.gameObject.SetActive(isDoubt);
             _targetActions.gameObject.SetActive(true);
             UpdateButtons();
-            if (_raycast == null || seats.All(seat => seat == 0)) OpenTargetList();
+            if (_raycast == null || logicalSeats.All(seat => seat == ActiveRoundSeat)) OpenTargetList();
         }
 
         private void OpenTargetList()
@@ -348,9 +363,9 @@ namespace ColdHer.Presentation
                 seat => { if (ReferenceEquals(decision, _targetDecision)) SubmitTarget(seat); });
         }
 
-        private void SelectDisplayTarget(int displaySeat)
+        private void SelectDisplayTarget(int logicalSeat)
         {
-            if (displaySeat >= 0 && displaySeat < GameState.PlayerCount) SubmitTarget(LogicalSeat(displaySeat));
+            if (logicalSeat >= 0 && logicalSeat < GameState.PlayerCount) SubmitTarget(logicalSeat);
         }
 
         private void SubmitTarget(int logicalSeat)

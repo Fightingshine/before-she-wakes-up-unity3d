@@ -37,16 +37,16 @@ namespace ColdHer.Presentation
                 id)).ToArray();
         }
 
-        public static void ApplySeat(int displaySeat, string avatarId, string displayName)
+        public static void ApplySeat(int physicalSeat, string avatarId, string displayName)
         {
-            if (displaySeat == 0 || string.IsNullOrEmpty(avatarId)) return;
+            if (physicalSeat < 0 || physicalSeat >= GameState.PlayerCount || string.IsNullOrEmpty(avatarId)) return;
             var model = Load(avatarId);
             // 仅对暗夜牌桌中确认过曝的三个旧版模型抑制加色反光。
             bool suppressAdditiveReflection = avatarId == "shen-wen" || avatarId == "wei-qi" || avatarId == "bai-qi";
             float nightTintScale = avatarId == "wei-qi" ? .75f : 1f;
-            if (model == null || !SeatedStudentController.TryApplyMatchAvatar(displaySeat, model, displayName,
+            if (model == null || !SeatedStudentController.TryApplyMatchAvatar(physicalSeat, model, displayName,
                 suppressAdditiveReflection, nightTintScale))
-                Debug.LogWarning($"[角色池] 座位 {displaySeat} 的 {avatarId} 未能落座，保留场景角色。");
+                Debug.LogWarning($"[角色池] 座位 {physicalSeat} 的 {avatarId} 未能落座，保留场景角色。");
         }
     }
 }
