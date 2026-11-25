@@ -26,7 +26,6 @@ namespace ColdHer.Presentation
         [SerializeField] private Vector3 normalCamEuler = new Vector3(17.5f, 0f, 0f);
         [SerializeField] private Vector3 endgameCamPos = new Vector3(0f, 1.54f, -1.32f);
         [SerializeField] private Vector3 endgameCamEuler = new Vector3(47f, 0f, 0f);
-        [SerializeField] private float cameraLerpSpeed = 2.4f;
         [SerializeField] private float subtleBreathAmp = 0.010f;
 
         [Header("对局按住 Tab 俯身鸟瞰全局牌桌")]

@@ -211,7 +211,7 @@ namespace ColdHer.Presentation
         private void UpdateSceneTransition()
         {
             if (SceneTransitionOverlay.Instance?.IsLoading == true) return;
-            if (_nextScene != null)
+            if (!string.IsNullOrWhiteSpace(_nextScene))
             {
                 string scene = _nextScene;
                 _nextScene = null;

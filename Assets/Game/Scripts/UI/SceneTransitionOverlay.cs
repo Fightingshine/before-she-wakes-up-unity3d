@@ -97,21 +97,30 @@ namespace ColdHer.UI
 
         public void LoadSceneAsync(string sceneName)
         {
-            if (_isLoading) return;
+            if (_isLoading || string.IsNullOrWhiteSpace(sceneName)) return;
             StartCoroutine(LoadSceneRoutine(sceneName));
         }
 
         private IEnumerator LoadSceneRoutine(string sceneName)
         {
+            if (string.IsNullOrWhiteSpace(sceneName)) yield break;
             _isLoading = true;
             _canvasGroup.blocksRaycasts = true;
             if (_statusText != null)
             {
-                _statusText.text = sceneName == "TabletopScene" ? "正在步入暗夜旧校舍…" : "正在返回主菜单…";
+                _statusText.text = ResolveLoadingCaption(sceneName);
             }
             if (_progressFill != null) _progressFill.fillAmount = 0f;
 
             yield return FadeRoutine(0f, 1f, 0.28f);
+
+            if (string.IsNullOrWhiteSpace(sceneName))
+            {
+                yield return FadeRoutine(1f, 0f, 0.20f);
+                _canvasGroup.blocksRaycasts = false;
+                _isLoading = false;
+                yield break;
+            }
 
             AsyncOperation op = SceneManager.LoadSceneAsync(sceneName);
             if (op == null)
@@ -141,6 +150,19 @@ namespace ColdHer.UI
             yield return FadeRoutine(1f, 0f, 0.30f);
             _canvasGroup.blocksRaycasts = false;
             _isLoading = false;
+        }
+
+        private static string ResolveLoadingCaption(string sceneName)
+        {
+            switch (sceneName)
+            {
+                case "TabletopScene_3P": return "正在步入旧校舍保健暗室…";
+                case "TabletopScene": return "正在步入暗夜旧校舍…";
+                case "TabletopScene_5P": return "正在步入钟楼图书阅览室…";
+                case "TabletopScene_6P": return "正在步入学生会档案礼堂…";
+                case "MainMenuScene": return "正在返回主菜单…";
+                default: return "正在步入圣莉莉旧校舍…";
+            }
         }
 
         private IEnumerator FadeRoutine(float from, float to, float duration)
