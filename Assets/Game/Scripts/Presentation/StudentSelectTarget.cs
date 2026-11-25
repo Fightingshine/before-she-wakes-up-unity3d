@@ -143,7 +143,7 @@ namespace ColdHer.Presentation
             canvas.sortingOrder = 25;
 
             _labelRect = _labelRoot.GetComponent<RectTransform>();
-            _labelRect.sizeDelta = new Vector2(210f, 52f);
+            _labelRect.sizeDelta = new Vector2(236f, 52f);
 
             var bgGo = new GameObject("Bg", typeof(RectTransform), typeof(Image));
             bgGo.transform.SetParent(_labelRoot.transform, false);

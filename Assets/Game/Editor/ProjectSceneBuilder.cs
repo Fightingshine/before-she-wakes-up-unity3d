@@ -828,8 +828,8 @@ namespace ColdHer.Editor
             camGo.transform.position = new Vector3(-0.36f, 0.86f, -1.96f);
             camGo.transform.LookAt(new Vector3(0.20f, 0.44f, 0.65f));
 
-            // 封面场景中人物安静垂手入座，绝不空举左手
-            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true, holdCardsOnStart: false);
+            // 封面主菜单呈现深夜空桌静物氛围，不放置落座人物
+            var room = SchoolhouseRoomBuilder.BuildRoom(includePreservationMat: true, holdCardsOnStart: false, includeSeatedStudents: false);
             var envAtmo = new GameObject("AtmosphereController").AddComponent<TableAtmosphereController>();
             envAtmo.BindReferences(room.DeskLampLight, room.OilLampLight, null, null);
             envAtmo.BindRoomAtmosphere(room.CabinetCandleLight, room.WindowBranchPivot, null, allowTabPeek: false);

@@ -402,6 +402,11 @@ namespace ColdHer.UI
                     TextAlignmentOptions.Center,
                     bold: true,
                     useSerif: true);
+                nameTxt.enableWordWrapping = false;
+                nameTxt.enableAutoSizing = true;
+                nameTxt.fontSizeMin = 17f;
+                nameTxt.fontSizeMax = 24f;
+                nameTxt.overflowMode = TextOverflowModes.Ellipsis;
                 nameTxt.rectTransform.anchorMin = new Vector2(0.08f, 0.58f);
                 nameTxt.rectTransform.anchorMax = new Vector2(0.92f, 0.88f);
                 nameTxt.rectTransform.offsetMin = Vector2.zero;

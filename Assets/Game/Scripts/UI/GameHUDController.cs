@@ -183,6 +183,10 @@ namespace ColdHer.UI
 
             _turnStatusText = UIStyleHelper.CreateText("TurnStatus", turnTag.transform, "正在准备牌局…", 18.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _turnStatusText.enableWordWrapping = false;
+            _turnStatusText.enableAutoSizing = true;
+            _turnStatusText.fontSizeMin = 14f;
+            _turnStatusText.fontSizeMax = 18.5f;
+            _turnStatusText.overflowMode = TextOverflowModes.Ellipsis;
             _turnStatusText.rectTransform.anchorMin = Vector2.zero;
             _turnStatusText.rectTransform.anchorMax = Vector2.one;
             _turnStatusText.rectTransform.offsetMin = new Vector2(44f, 2f);
@@ -595,6 +599,10 @@ namespace ColdHer.UI
             // 姓名 + 档案编号与校内身份标签
             _dossierNameText = UIStyleHelper.CreateText("DossierName", _studentDossierRect, "", 22f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _dossierNameText.enableWordWrapping = false;
+            _dossierNameText.enableAutoSizing = true;
+            _dossierNameText.fontSizeMin = 15f;
+            _dossierNameText.fontSizeMax = 22f;
+            _dossierNameText.overflowMode = TextOverflowModes.Ellipsis;
             _dossierNameText.rectTransform.anchorMin = new Vector2(0f, 1f);
             _dossierNameText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _dossierNameText.rectTransform.pivot = new Vector2(0.5f, 1f);

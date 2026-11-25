@@ -37,6 +37,7 @@ namespace ColdHer.UI
         // 3 名 AI 同学的日式漫画风格对话框（粗墨圆角气泡 + 无缝指向尾巴 + 顶部角色铭签）
         private GameObject[] _bubbleRoots = new GameObject[3];
         private RectTransform[] _bubbleRects = new RectTransform[3];
+        private RectTransform[] _bubbleNameTagRects = new RectTransform[3];
         private UIMotionJuice[] _bubbleJuices = new UIMotionJuice[3];
         private TMP_Text[] _bubbleNameTexts = new TMP_Text[3];
         private TMP_Text[] _bubbleTexts = new TMP_Text[3];
@@ -256,10 +257,12 @@ namespace ColdHer.UI
                     nrt.pivot = new Vector2(0f, 0.5f);
                     nrt.anchoredPosition = new Vector2(24f, 2f);
                 }
-                nrt.sizeDelta = new Vector2(96f, 32f);
+                nrt.sizeDelta = new Vector2(116f, 32f);
 
                 var nameTxt = UIStyleHelper.CreateText("SpeakerName", nrt, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: true);
-                UIStyleHelper.StretchFull(nameTxt.rectTransform, 8f, 2f);
+                nameTxt.enableWordWrapping = false;
+                nameTxt.overflowMode = TextOverflowModes.Ellipsis;
+                UIStyleHelper.StretchFull(nameTxt.rectTransform, 12f, 2f);
 
                 var juice = rt.gameObject.AddComponent<UIMotionJuice>();
                 juice.HoverScale = 1f;
@@ -275,6 +278,7 @@ namespace ColdHer.UI
 
                 _bubbleRoots[i] = body.gameObject;
                 _bubbleRects[i] = rt;
+                _bubbleNameTagRects[i] = nrt;
                 _bubbleNameTexts[i] = nameTxt;
                 _bubbleTexts[i] = txt;
                 _bubbleRoots[i].SetActive(false);
@@ -461,15 +465,23 @@ namespace ColdHer.UI
 
             if (_bubbleRoutines[idx] != null) StopCoroutine(_bubbleRoutines[idx]);
             _bubbleRoots[idx].SetActive(true);
+            float nameTagW = 104f;
             if (_bubbleNameTexts[idx] != null)
             {
                 _bubbleNameTexts[idx].text = $"<color=#D6423A>◆</color> {seatName}";
+                Vector2 namePref = _bubbleNameTexts[idx].GetPreferredValues();
+                nameTagW = Mathf.Clamp(namePref.x + 30f, 96f, 224f);
+                if (_bubbleNameTagRects[idx] != null)
+                {
+                    _bubbleNameTagRects[idx].sizeDelta = new Vector2(nameTagW, 32f);
+                }
             }
             _bubbleTexts[idx].text = message;
 
-            // 根据台词长度自适应漫画气泡尺寸，短句干脆紧凑、长句舒展不挤边
+            // 根据台词长度自适应漫画气泡尺寸，短句干脆紧凑、长句舒展不挤边，同时保证能完整承托角色铭牌
             Vector2 pref = _bubbleTexts[idx].GetPreferredValues(message, 252f, 0f);
-            float targetW = Mathf.Clamp(pref.x + 62f, 224f, 320f);
+            float minBubbleW = Mathf.Max(224f, nameTagW + 64f);
+            float targetW = Mathf.Clamp(pref.x + 62f, minBubbleW, 328f);
             float targetH = Mathf.Clamp(pref.y + 44f, 86f, 128f);
             if (_bubbleRects[idx] != null)
             {

@@ -41,7 +41,7 @@ namespace ColdHer.Editor
         private const float WinMinY = 0.12f;
         private const float WinMaxY = 2.38f;
 
-        public static RoomAtmosphereBindings BuildRoom(bool includePreservationMat, bool holdCardsOnStart = false)
+        public static RoomAtmosphereBindings BuildRoom(bool includePreservationMat, bool holdCardsOnStart = false, bool includeSeatedStudents = true)
         {
             EnsureRoomMaterialFolder();
             ConfigureRoomLightingGlobals();
@@ -59,7 +59,7 @@ namespace ColdHer.Editor
             BuildMoonlightWindowAndExterior(envRoot.transform, out bindings.WindowBranchPivot);
 
             // 4. Poly Haven CC0 写实家具、药剂标本瓶集群、柜顶暖烛与三席桌角微叙事小物
-            BuildFurnitureAndProps(envRoot.transform, holdCardsOnStart, out bindings.CabinetCandleLight);
+            BuildFurnitureAndProps(envRoot.transform, holdCardsOnStart, includeSeatedStudents, out bindings.CabinetCandleLight);
 
             // 5. 室内轻柔空气微尘（横跨台灯暖区与窗口冷月区）
             BuildFloatingDustParticles(envRoot.transform);
@@ -642,12 +642,12 @@ namespace ColdHer.Editor
 
         #region 4. CC0 写实家具、发光药剂标本瓶与三席桌角小物
 
-        private static void BuildFurnitureAndProps(Transform parent, bool holdCardsOnStart, out Light cabinetCandleLight)
+        private static void BuildFurnitureAndProps(Transform parent, bool holdCardsOnStart, bool includeSeatedStudents, out Light cabinetCandleLight)
         {
             GameObject propRoot = new GameObject("RoomFurnitureAndProps");
             propRoot.transform.SetParent(parent, false);
 
-            // --- A. 三把围桌复古木椅 + 自适应放大比例的三位落座校园同学（匹配 2.68m 大木桌体量，舒展大气） ---
+            // --- A. 三把围桌复古木椅 + 可选落座校园同学（封面主菜单仅展示空桌静物氛围，牌局场景再入座） ---
             const float chairHeight = 1.06f;
             const float chairSeatSurfaceY = FloorY + chairHeight * 0.48f; // 约 -0.311m
 
@@ -667,7 +667,10 @@ namespace ColdHer.Editor
                 targetHeight: chairHeight, bottomY: FloorY, centerXZ: chair3Pos, yawDeg: -96f,
                 tint: new Color(0.76f, 0.68f, 0.60f, 1f), smoothness: 0.24f);
 
-            BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f, holdCardsOnStart);
+            if (includeSeatedStudents)
+            {
+                BuildSeatedStudents(propRoot.transform, chairSeatSurfaceY, chair1Pos, 96f, chair2Pos, 176f, chair3Pos, -96f, holdCardsOnStart);
+            }
 
             // --- B. 图书档案区（左后 & 左侧靠墙做旧书架 + 满架复古精装古籍/百科全书/档案活页夹/药剂瓶 + 远角旧课桌椅） ---
             var bookshelfBackLeft = PlaceModelByHeight(propRoot.transform, "Bookshelf_BackLeft", "wooden_bookshelf_worn",

@@ -45,11 +45,27 @@ namespace ColdHer.UI
             if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
 
+            RemoveCoverCharacters();
+
             _config = ResourceLoader.LoadGameConfig();
             AudioManager.EnsureInstance().PlayBgm();
             BuildMenuUI();
             RefreshMenuState();
             if (LanRoomConnection.Existing is LanRoomConnection lan && (lan.HasRoom || lan.ShowLobbyOnMain)) OpenLanRooms();
+        }
+
+        private static void RemoveCoverCharacters()
+        {
+            var studentsGroup = GameObject.Find("SeatedStudents");
+            if (studentsGroup != null)
+            {
+                Destroy(studentsGroup);
+            }
+            var seated = FindObjectsOfType<SeatedStudentController>(includeInactive: true);
+            for (int i = 0; i < seated.Length; i++)
+            {
+                if (seated[i] != null) Destroy(seated[i].gameObject);
+            }
         }
 
         private void Update()
