@@ -22,6 +22,7 @@ namespace ColdHer.Core
         public CardZone Zone { get; }
         public bool IsFaceUp => Zone == CardZone.FaceUp;
         public bool HasTriggeredInfection { get; }
+        public bool IsExposedPrisoner { get; }
 
         public ObservedCard(int selectionToken, CardType? type, int ownerPlayerId, int slotIndex, CardZone zone)
             : this(selectionToken, type, ownerPlayerId, slotIndex, zone, false)
@@ -29,7 +30,7 @@ namespace ColdHer.Core
         }
 
         public ObservedCard(int selectionToken, CardType? type, int ownerPlayerId, int slotIndex, CardZone zone,
-            bool hasTriggeredInfection)
+            bool hasTriggeredInfection, bool isExposedPrisoner = false)
         {
             SelectionToken = selectionToken;
             Type = type;
@@ -37,6 +38,7 @@ namespace ColdHer.Core
             SlotIndex = slotIndex;
             Zone = zone;
             HasTriggeredInfection = zone == CardZone.FaceUp && hasTriggeredInfection;
+            IsExposedPrisoner = zone == CardZone.Hand && type == CardType.Prisoner && isExposedPrisoner;
         }
     }
 

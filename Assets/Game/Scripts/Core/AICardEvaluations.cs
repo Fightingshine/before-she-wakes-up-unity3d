@@ -104,6 +104,7 @@ namespace ColdHer.Core
         {
             double total = 0;
             foreach (var card in observation.PreservationCards) total += card.Value ?? unknownValue;
+            double current = total;
 
             foreach (var seat in observation.Players)
             {
@@ -130,7 +131,7 @@ namespace ColdHer.Core
                 double average = (knownValue + Math.Max(0, seat.HandCount - knownCount) * unknownValue) / seat.HandCount;
                 total += remainingPlays * chance * average;
             }
-            return total;
+            return AIMultiSeatTactics.AdjustProjectedHarmony(observation, current, total);
         }
 
         internal static double OwnInvestment(PlayerObservation observation, int reservedActions)
@@ -178,6 +179,10 @@ namespace ColdHer.Core
                 && plan.HarmonyBeforeOwnInvestment + spec.Value >= observation.PreservationThreshold)
                 points += 1.25;
             if (!HasNextTurn(observation) || !AIStrategyRules.CanUseFaceUpSkill(observation, type.Value)) return points;
+            // 下一回合才可能发动；只余两张的对手通常会先行动并锁定，不能按现有目标预支该收益。
+            if (AIMultiSeatTactics.HasExposedPrisoner(observation) && AIMultiSeatTactics.IsTransferSkill(type)
+                && AIMultiSeatTactics.HasLikelyRecipientNextTurn(observation))
+                return points + 4.0;
             if (laterPlays < 2 && (type == CardType.Discipline || type == CardType.TopStudent || type == CardType.Book))
                 return points; // 最后一个行动拿查牌不能兑现结果。
             switch (type.Value)

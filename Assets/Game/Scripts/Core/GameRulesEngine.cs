@@ -1014,6 +1014,8 @@ namespace ColdHer.Core
                     if (State.Players[p].HasHandCardType(CardType.Prisoner))
                     {
                         responders.Add(p);
+                        foreach (var card in State.Players[p].Hand)
+                            Knowledge.MarkPrisonerExposed(p, card);
                     }
                     else if (State.Players[p].HasHandCardType(CardType.Alien))
                     {
@@ -1456,6 +1458,7 @@ namespace ColdHer.Core
                     if (!others.Contains(targetId)) targetId = others[0];
                     var targetHand = State.Players[targetId].Hand;
                     Knowledge.ObserveAll(actorId, targetHand);
+                    foreach (var card in targetHand) Knowledge.MarkPrisonerExposed(targetId, card);
 
                     var copies = new List<CardInstance>(targetHand.Count);
                     for (int i = 0; i < targetHand.Count; i++) copies.Add(targetHand[i].Clone());

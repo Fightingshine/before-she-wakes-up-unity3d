@@ -57,6 +57,7 @@ namespace ColdHer.Core
         public List<TopStudentCheckDto> TopStudentChecks = new List<TopStudentCheckDto>();
         public List<KnownCardEntryDto> UnlocatedKnownCards = new List<KnownCardEntryDto>();
         public List<TopStudentMemoryDto> ActiveTopStudentResponders = new List<TopStudentMemoryDto>();
+        public List<KnownCardEntryDto> ExposedPrisoners = new List<KnownCardEntryDto>();
     }
 
     public sealed class PlayerKnowledgeTracker
@@ -68,6 +69,8 @@ namespace ColdHer.Core
         private readonly HashSet<int>[] _unlocatedCards;
         private readonly List<TopStudentCheckRecord>[] _topStudentChecks;
         private readonly HashSet<int>[] _activeResponders;
+        // 物理牌编号只在裁定及存档中使用。人机观察只收到自己手牌上的标记。
+        private readonly Dictionary<int, int> _exposedPrisonerOwners = new Dictionary<int, int>();
 
         public PlayerKnowledgeTracker(int seatCount = GameState.DefaultPlayerCount)
         {
@@ -89,6 +92,7 @@ namespace ColdHer.Core
 
         public void Clear()
         {
+            _exposedPrisonerOwners.Clear();
             for (int i = 0; i < SeatCount; i++)
             {
                 _knownCards[i].Clear();
@@ -102,9 +106,23 @@ namespace ColdHer.Core
         public void ObserveCard(int viewerId, CardInstance card)
         {
             if (viewerId < 0 || viewerId >= SeatCount || card == null) return;
+            if (_exposedPrisonerOwners.TryGetValue(card.InstanceId, out int exposedOwner)
+                && (card.OwnerPlayerId != exposedOwner || card.Zone != CardZone.Hand))
+                _exposedPrisonerOwners.Remove(card.InstanceId);
             _knownCards[viewerId][card.InstanceId] = card.Type;
             _unlocatedCards[viewerId].Remove(card.InstanceId);
         }
+
+        internal void MarkPrisonerExposed(int playerId, CardInstance card)
+        {
+            if (playerId >= 0 && playerId < SeatCount && card != null && card.Type == CardType.Prisoner
+                && card.Zone == CardZone.Hand && card.OwnerPlayerId == playerId)
+                _exposedPrisonerOwners[card.InstanceId] = playerId;
+        }
+
+        internal bool IsOwnPrisonerExposed(int playerId, CardInstance card) =>
+            card != null && card.Type == CardType.Prisoner && card.Zone == CardZone.Hand && card.OwnerPlayerId == playerId
+            && _exposedPrisonerOwners.TryGetValue(card.InstanceId, out int exposedOwner) && exposedOwner == playerId;
 
         public void ObserveUnlocatedCard(int viewerId, CardInstance card)
         {
@@ -286,6 +304,9 @@ namespace ColdHer.Core
         public KnowledgeTrackerDto ExportDto()
         {
             var dto = new KnowledgeTrackerDto();
+            foreach (var item in _exposedPrisonerOwners)
+                dto.ExposedPrisoners.Add(new KnownCardEntryDto
+                    { ViewerId = item.Value, CardInstanceId = item.Key, KnownType = CardType.Prisoner });
             for (int v = 0; v < SeatCount; v++)
             {
                 foreach (var kv in _knownCards[v])
@@ -338,6 +359,10 @@ namespace ColdHer.Core
         {
             Clear();
             if (dto == null) return;
+            if (dto.ExposedPrisoners != null)
+                foreach (var item in dto.ExposedPrisoners)
+                    if (item != null && item.ViewerId >= 0 && item.ViewerId < SeatCount && item.KnownType == CardType.Prisoner)
+                        _exposedPrisonerOwners[item.CardInstanceId] = item.ViewerId;
 
             if (dto.KnownCards != null)
             {

@@ -21,7 +21,9 @@ namespace ColdHer.Core
             if (prisonerCopies == 0) return 0;
             var knownHand = player.KnownCards.Where(card => card.Zone == CardZone.Hand && card.Type.HasValue);
             if (knownHand.Any(card => card.Type == CardType.Prisoner)) return 2;
-            if (knownHand.Count() >= player.HandCount || !observation.DeckTypes.Contains(CardType.TopStudent)
+            if (knownHand.Count() >= player.HandCount) return 0;
+            if (AIMultiSeatTactics.DeducesOnlyPrisonerSeat(observation, player)) return 2;
+            if (!observation.DeckTypes.Contains(CardType.TopStudent)
                 || !observation.ActiveTopStudentResponders.Contains(player.PlayerId)) return 0;
             int checkTurn = LatestPrivateCheckTurn(observation);
             if (observation.PublicHistory.Any(action => action.TurnCount > checkTurn

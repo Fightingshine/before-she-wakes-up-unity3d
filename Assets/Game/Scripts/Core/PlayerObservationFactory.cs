@@ -128,7 +128,8 @@ namespace ColdHer.Core
             {
                 var card = ownHandCards[i];
                 int token = tokenMap.TryGetValue(card.InstanceId, out int candidateToken) ? candidateToken : -1;
-                ownHand.Add(new ObservedCard(token, card.Type, viewerPlayerId, i, CardZone.Hand));
+                ownHand.Add(new ObservedCard(token, card.Type, viewerPlayerId, i, CardZone.Hand,
+                    hasTriggeredInfection: false, isExposedPrisoner: knowledge.IsOwnPrisonerExposed(viewerPlayerId, card)));
             }
 
             var players = new List<ObservedPlayer>(seatCount);
