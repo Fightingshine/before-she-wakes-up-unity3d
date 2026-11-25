@@ -215,6 +215,11 @@ namespace ColdHer.Editor
         public static void RebuildAllScenesFromCli()
         {
             RebuildScenesOnlyInternal(reopenActiveScene: false);
+            int issues = ValidateProjectInternal(checkScenes: true);
+            if (issues > 0)
+            {
+                throw new InvalidOperationException($"[ProjectSceneBuilder] 场景与资产完整性校验失败，共发现 {issues} 个问题。");
+            }
         }
 
         private static void RebuildScenesOnlyInternal(bool reopenActiveScene)
@@ -1256,7 +1261,7 @@ namespace ColdHer.Editor
             };
         }
 
-        private static int ValidateProjectInternal()
+        private static int ValidateProjectInternal(bool checkScenes = false)
         {
             int issues = 0;
             string[] requiredAssets =
@@ -1290,6 +1295,110 @@ namespace ColdHer.Editor
                 {
                     Debug.LogError($"[Validate] CardView.prefab 存在 {missing} 个 Missing Script");
                     issues += missing;
+                }
+            }
+
+            if (checkScenes)
+            {
+                string previousScene = EditorSceneManager.GetActiveScene().path;
+                var sceneSpecs = new (string Path, int ExpectedSeats, string ExpectedTableName)[]
+                {
+                    (ScenesDir + "/MainMenuScene.unity", 0, "SquareCardTable_Victorian"),
+                    (ScenesDir + "/TabletopScene.unity", 4, "SquareCardTable_Victorian"),
+                    (ScenesDir + "/TabletopScene_3P.unity", 3, "RoundApothecaryTable_3P"),
+                    (ScenesDir + "/TabletopScene_5P.unity", 5, "PentagonalLibraryTable_5P"),
+                    (ScenesDir + "/TabletopScene_6P.unity", 6, "HexagonalCouncilTable_6P"),
+                };
+
+                foreach (var spec in sceneSpecs)
+                {
+                    Scene opened = EditorSceneManager.OpenScene(spec.Path, OpenSceneMode.Single);
+                    var allObjects = new List<GameObject>();
+                    foreach (GameObject root in opened.GetRootGameObjects())
+                    {
+                        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                        {
+                            allObjects.Add(t.gameObject);
+                        }
+                    }
+
+                    int missingScripts = 0;
+                    int nullMeshes = 0;
+                    int nullMaterials = 0;
+                    int chairCount = 0;
+                    int studentCount = 0;
+                    int doubtCount = 0;
+                    bool hasTable = false;
+                    bool hasRitualMat = false;
+                    TableSlotLayout slotLayout = null;
+                    TabletopDirector director = null;
+                    MainMenuController mainMenu = null;
+
+                    foreach (GameObject go in allObjects)
+                    {
+                        missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
+                        var mf = go.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh == null) nullMeshes++;
+                        var rend = go.GetComponent<Renderer>();
+                        if (rend != null)
+                        {
+                            var mats = rend.sharedMaterials;
+                            if (mats == null || mats.Length == 0) nullMaterials++;
+                            else
+                            {
+                                foreach (var m in mats)
+                                {
+                                    if (m == null) nullMaterials++;
+                                }
+                            }
+                        }
+
+                        if (go.name == spec.ExpectedTableName) hasTable = true;
+                        if (go.name == "PreservationRitualMat") hasRitualMat = true;
+                        if (go.name.StartsWith("Chair_Seat", StringComparison.Ordinal)) chairCount++;
+                        if (go.name.StartsWith("Student_Seat", StringComparison.Ordinal)) studentCount++;
+                        if (go.name.StartsWith("DoubtZoneHitbox_Seat", StringComparison.Ordinal)) doubtCount++;
+                        if (slotLayout == null) slotLayout = go.GetComponent<TableSlotLayout>();
+                        if (director == null) director = go.GetComponent<TabletopDirector>();
+                        if (mainMenu == null) mainMenu = go.GetComponent<MainMenuController>();
+                    }
+
+                    if (missingScripts > 0) { Debug.LogError($"[Validate] {spec.Path} 存在 {missingScripts} 个 Missing Script"); issues += missingScripts; }
+                    if (nullMeshes > 0) { Debug.LogError($"[Validate] {spec.Path} 存在 {nullMeshes} 个空 MeshFilter"); issues += nullMeshes; }
+                    if (nullMaterials > 0) { Debug.LogError($"[Validate] {spec.Path} 存在 {nullMaterials} 个空材质槽"); issues += nullMaterials; }
+                    if (!hasTable) { Debug.LogError($"[Validate] {spec.Path} 缺少牌桌节点 {spec.ExpectedTableName}"); issues++; }
+
+                    if (spec.ExpectedSeats == 0)
+                    {
+                        if (mainMenu == null) { Debug.LogError($"[Validate] {spec.Path} 缺少 MainMenuController"); issues++; }
+                        if (studentCount != 0) { Debug.LogError($"[Validate] {spec.Path} 主菜单不应包含入座角色，实际={studentCount}"); issues++; }
+                    }
+                    else
+                    {
+                        if (slotLayout == null || slotLayout.SeatCount != spec.ExpectedSeats)
+                        {
+                            Debug.LogError($"[Validate] {spec.Path} TableSlotLayout 席位数异常，期望={spec.ExpectedSeats} 实际={(slotLayout != null ? slotLayout.SeatCount : -1)}");
+                            issues++;
+                        }
+                        if (director == null) { Debug.LogError($"[Validate] {spec.Path} 缺少 TabletopDirector"); issues++; }
+                        if (!hasRitualMat) { Debug.LogError($"[Validate] {spec.Path} 缺少 PreservationRitualMat"); issues++; }
+                        if (chairCount != spec.ExpectedSeats) { Debug.LogError($"[Validate] {spec.Path} 椅子数={chairCount} != {spec.ExpectedSeats}"); issues++; }
+                        if (studentCount != spec.ExpectedSeats) { Debug.LogError($"[Validate] {spec.Path} 角色数={studentCount} != {spec.ExpectedSeats}"); issues++; }
+                        if (doubtCount != spec.ExpectedSeats) { Debug.LogError($"[Validate] {spec.Path} 怀疑区数={doubtCount} != {spec.ExpectedSeats}"); issues++; }
+                    }
+
+                    Debug.Log($"[SceneAudit] {spec.Path}: objects={allObjects.Count}, missingScripts={missingScripts}, nullMeshes={nullMeshes}, nullMats={nullMaterials}, table={hasTable}, chairs={chairCount}, students={studentCount}, doubtZones={doubtCount}");
+                }
+
+                if (EditorBuildSettings.scenes == null || EditorBuildSettings.scenes.Length != 5)
+                {
+                    Debug.LogError($"[Validate] EditorBuildSettings 场景数异常：{(EditorBuildSettings.scenes != null ? EditorBuildSettings.scenes.Length : 0)}");
+                    issues++;
+                }
+
+                if (!string.IsNullOrEmpty(previousScene) && File.Exists(previousScene))
+                {
+                    EditorSceneManager.OpenScene(previousScene, OpenSceneMode.Single);
                 }
             }
 
