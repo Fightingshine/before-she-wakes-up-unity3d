@@ -46,6 +46,8 @@ namespace ColdHer.Presentation
         private bool _isHovered;
         private bool _isSelected;
         private bool _isDisabled;
+        private bool _replayFocusHighlight;
+        private bool _replayPrisonerHighlight;
         private float _hoverLift = 0.14f;
         private float _selectedLift = 0.22f;
         private Coroutine _moveRoutine;
@@ -57,6 +59,8 @@ namespace ColdHer.Presentation
         private static readonly Color HoverHighlightColor = new Color(0.86f, 0.75f, 0.50f, 1f);
         private static readonly Color SelectHighlightColor = new Color(0.96f, 0.78f, 0.36f, 1f);
         private static readonly Color DisabledHighlightColor = new Color(0.75f, 0.22f, 0.20f, 1f);
+        private static readonly Color ReplayPrisonerHighlightColor = new Color(0.95f, 0.24f, 0.22f, 1f);
+        private static readonly Color ReplayFocusHighlightColor = new Color(0.98f, 0.82f, 0.34f, 1f);
 
         private void Awake()
         {
@@ -315,16 +319,36 @@ namespace ColdHer.Presentation
             backBadgeRoot.SetActive(false);
         }
 
+        public void StopMoveAnimation()
+        {
+            if (_moveRoutine != null)
+            {
+                StopCoroutine(_moveRoutine);
+                _moveRoutine = null;
+            }
+        }
+
+        public void SetReplayHighlight(bool isFocusCard, bool isPrisonerHighlight)
+        {
+            if (_replayFocusHighlight == isFocusCard && _replayPrisonerHighlight == isPrisonerHighlight) return;
+            _replayFocusHighlight = isFocusCard;
+            _replayPrisonerHighlight = isPrisonerHighlight;
+            RefreshHighlightVisual();
+        }
+
         private void RefreshHighlightVisual()
         {
             if (highlightFrameRenderer == null) return;
 
-            bool show = _isHovered || _isSelected;
+            bool show = _isHovered || _isSelected || _replayFocusHighlight || _replayPrisonerHighlight;
             highlightFrameRenderer.gameObject.SetActive(show);
             if (show && _highlightMat != null)
             {
                 if (_isDisabled) _highlightMat.color = DisabledHighlightColor;
-                else _highlightMat.color = _isSelected ? SelectHighlightColor : HoverHighlightColor;
+                else if (_isSelected) _highlightMat.color = SelectHighlightColor;
+                else if (_isHovered) _highlightMat.color = HoverHighlightColor;
+                else if (_replayPrisonerHighlight) _highlightMat.color = ReplayPrisonerHighlightColor;
+                else _highlightMat.color = ReplayFocusHighlightColor;
             }
         }
 

@@ -257,7 +257,7 @@ namespace ColdHer.Presentation
                 float yaw = centerOffset * 2.4f;
                 float roll = -centerOffset * 1.8f;
                 pos = new Vector3(x, y, arcZ);
-                rot = Quaternion.Euler(humanHandPitch, yaw, roll);
+                rot = Quaternion.Euler(humanHandPitch, yaw, faceUp ? roll : roll + 180f);
                 return;
             }
 
@@ -307,6 +307,42 @@ namespace ColdHer.Presentation
             // 卡面 (+Y) 朝向持牌者、卡背 (-Y) 与已知角标朝向桌面与玩家、卡顶 (+Z) 端正朝上，倾角与手背平面严格平行 (-74°)
             float fanRoll = -centerOffset * oppRollStep;
             rot = seatFacing * Quaternion.Euler(-74f, 0f, fanRoll);
+        }
+
+        /// <summary>
+        /// 复盘上帝视角专用：将对面 3 席手牌正面朝向镜头整齐排开在各自桌沿内侧，避开正面区与怀疑区。
+        /// </summary>
+        public void GetReplayOpenHandTransform(int displaySeat, int idx, int count, out Vector3 pos, out Quaternion rot)
+        {
+            if (displaySeat == 0)
+            {
+                GetHandTransform(0, idx, count, faceUp: true, out pos, out rot);
+                return;
+            }
+
+            float centerOffset = idx - (count - 1) * 0.5f;
+            float y = tableSurfaceY + 0.016f + idx * cardStackThickness;
+            float step = count <= 1 ? 0f : Mathf.Min(0.118f, 0.56f / (count - 1));
+
+            if (displaySeat == 1)
+            {
+                pos = new Vector3(-1.04f, y, 0.10f + centerOffset * step);
+                rot = Quaternion.Euler(-16f, 36f, 0f);
+                return;
+            }
+            if (displaySeat == 2)
+            {
+                pos = new Vector3(centerOffset * step, y + 0.01f, 0.69f);
+                rot = Quaternion.Euler(-22f, 0f, 0f);
+                return;
+            }
+            pos = new Vector3(1.04f, y, 0.10f - centerOffset * step);
+            rot = Quaternion.Euler(-16f, -36f, 0f);
+        }
+
+        public float GetReplayOpenHandScale(int displaySeat)
+        {
+            return displaySeat == 0 ? playerHandCardScale : 0.72f;
         }
 
         private void GetFaceUpTransform(int seatId, int idx, int count, out Vector3 pos, out Quaternion rot)

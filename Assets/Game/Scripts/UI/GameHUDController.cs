@@ -1028,6 +1028,38 @@ namespace ColdHer.UI
             if (_skipEndgameBtnRoot != null) _skipEndgameBtnRoot.SetActive(show);
         }
 
+        public void SetReplayOverlayMode(bool active)
+        {
+            string[] hiddenNames =
+            {
+                "TopGradientScrim",
+                "TurnTag",
+                "PreservationSyringeGauge",
+                "TopToolRow",
+                "ToastBar",
+                "ActionChoiceBar",
+                "SkillBanner",
+                "SkipEndgameBtn",
+                "SelfSelectBtn"
+            };
+            for (int i = 0; i < hiddenNames.Length; i++)
+            {
+                Transform child = transform.Find(hiddenNames[i]);
+                if (child != null)
+                {
+                    if (active) child.gameObject.SetActive(false);
+                    else if (i < 4) child.gameObject.SetActive(true);
+                }
+            }
+            if (active)
+            {
+                HideStudentDossier();
+                HideActionChoiceBar();
+                HideToast();
+                HideCardInspector();
+            }
+        }
+
         /// <summary>
         /// 怀疑选人模式便捷封装（进入选人时自动收起悬停人物档案，保持画面清爽）。
         /// </summary>
