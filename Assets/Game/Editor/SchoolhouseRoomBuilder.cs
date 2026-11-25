@@ -88,7 +88,7 @@ namespace ColdHer.Editor
             RenderSettings.fogDensity = 0.022f;
         }
 
-        #region 1. 中心牌桌与核心桌灯
+        #region 1. 中心正方复古牌桌与核心桌灯
 
         private static void BuildCenterTableAndHeroLamps(
             Transform parent,
@@ -96,40 +96,7 @@ namespace ColdHer.Editor
             out Light deskLampLight,
             out Light oilLampLight)
         {
-            GameObject tableFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/wooden_table_02/wooden_table_02_1k.fbx");
-            Material tableMat = CreatePbrMaterial(
-                MaterialsDir + "/PolyHaven_WoodenTable02.mat",
-                ModelsDir + "/wooden_table_02/textures/wooden_table_02_diff_1k.jpg",
-                ModelsDir + "/wooden_table_02/textures/wooden_table_02_nor_gl_1k.exr",
-                new Color(0.72f, 0.64f, 0.56f, 1f), 0.22f, 0.05f);
-
-            if (tableFbx != null)
-            {
-                GameObject table = (GameObject)PrefabUtility.InstantiatePrefab(tableFbx);
-                table.name = "WoodenTable_CC0";
-                table.transform.SetParent(parent, false);
-                StripAllColliders(table);
-                ApplyMaterialRecursive(table, tableMat);
-                NormalizeModelToBoxFootprint(table, targetSizeX: 2.20f, targetSizeZ: 2.20f, targetTopY: 0.0f, targetBottomY: FloorY, centerXZ: Vector2.zero);
-            }
-            else
-            {
-                GameObject fallbackDesk = CreateNoColliderPrimitive(PrimitiveType.Cube, "WoodenTable_Fallback", parent);
-                fallbackDesk.transform.position = new Vector3(0f, -0.05f, 0f);
-                fallbackDesk.transform.localScale = new Vector3(2.20f, 0.10f, 2.20f);
-                fallbackDesk.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
-            }
-
-            // 桌面正方形暗纹桌垫板（严格四向对称，支撑四面旋转视角）
-            Material clothMat = CreatePbrMaterial(
-                MaterialsDir + "/TableFeltMat.mat",
-                TexturesDir + "/wood_table_worn/wood_table_worn_diff_1k.jpg",
-                TexturesDir + "/wood_table_worn/wood_table_worn_nor_gl_1k.jpg",
-                new Color(0.22f, 0.24f, 0.28f, 1f), 0.18f, 0.02f);
-            GameObject tabletopPad = CreateNoColliderPrimitive(PrimitiveType.Cube, "TableSurfacePad", parent);
-            tabletopPad.transform.position = new Vector3(0f, -0.002f, 0f);
-            tabletopPad.transform.localScale = new Vector3(2.00f, 0.006f, 2.00f);
-            tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
+            BuildVictorianSquareCardTable(parent);
 
             // 中央“沉睡的她”调和阵垫（居于桌心 (0,0)）
             if (includePreservationMat)
@@ -152,7 +119,7 @@ namespace ColdHer.Editor
                 matQuad.GetComponent<MeshRenderer>().sharedMaterial = presMat;
             }
 
-            // 复古折臂台灯（西北桌角，避开四面所有牌区）
+            // 复古折臂台灯（西北桌角内衬区，稳落于桌布之上且避开四面所有牌区）
             GameObject lampFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/desk_lamp_arm_01/desk_lamp_arm_01_1k.fbx");
             Material lampMat = CreatePbrMaterial(
                 MaterialsDir + "/PolyHaven_DeskLamp.mat",
@@ -168,7 +135,7 @@ namespace ColdHer.Editor
                 StripAllColliders(lamp);
                 lamp.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
                 ApplyMaterialRecursive(lamp, lampMat);
-                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.54f, targetBottomY: 0.0f, centerXZ: new Vector2(-0.92f, 0.92f));
+                NormalizeModelToHeightAndBottomY(lamp, targetHeightY: 0.54f, targetBottomY: 0.0f, centerXZ: new Vector2(-0.88f, 0.88f));
             }
 
             // 台灯主暖光
@@ -196,7 +163,7 @@ namespace ColdHer.Editor
             centerFill.range = 5.4f;
             centerFill.shadows = LightShadows.None;
 
-            // 复古油灯（东北桌角）
+            // 复古油灯（东北桌角内衬区）
             GameObject oilFbx = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/vintage_oil_lamp/vintage_oil_lamp_1k.fbx");
             Material oilMat = CreatePbrMaterial(
                 MaterialsDir + "/PolyHaven_OilLamp.mat",
@@ -211,12 +178,12 @@ namespace ColdHer.Editor
                 oil.transform.SetParent(parent, false);
                 StripAllColliders(oil);
                 ApplyMaterialRecursive(oil, oilMat);
-                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(0.92f, 0.92f));
+                NormalizeModelToHeightAndBottomY(oil, targetHeightY: 0.34f, targetBottomY: 0.0f, centerXZ: new Vector2(0.88f, 0.88f));
             }
 
             GameObject oilLightGo = new GameObject("OilLampPointLight");
             oilLightGo.transform.SetParent(parent, false);
-            oilLightGo.transform.position = new Vector3(0.88f, 0.36f, 0.88f);
+            oilLightGo.transform.position = new Vector3(0.86f, 0.36f, 0.86f);
             oilLampLight = oilLightGo.AddComponent<Light>();
             oilLampLight.type = LightType.Point;
             oilLampLight.color = new Color(1.0f, 0.62f, 0.28f, 1f);
@@ -233,6 +200,165 @@ namespace ColdHer.Editor
             moonDir.color = new Color(0.45f, 0.62f, 0.88f, 1f);
             moonDir.intensity = 0.30f;
             moonDir.shadows = LightShadows.None;
+        }
+
+        /// <summary>
+        /// 定制维多利亚旧校舍胡桃木正方牌桌（2.26m × 2.26m 外框，2.02m × 2.02m 嵌入式暗纹提花桌布，
+        /// 带黄铜镶边、四角雕花护角、四面围板抽屉拉手、车旋方锥桌腿与底层对角 X 型拉撑）。
+        /// 所有桌面布料与木框严丝合缝贴合，四面 90° 完全对称。
+        /// </summary>
+        private static void BuildVictorianSquareCardTable(Transform parent)
+        {
+            GameObject tableRoot = new GameObject("SquareCardTable_Victorian");
+            tableRoot.transform.SetParent(parent, false);
+
+            Material walnutTopMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/SquareTable_WalnutTop.mat",
+                ModelsDir + "/wooden_table_02/textures/wooden_table_02_diff_1k.jpg",
+                ModelsDir + "/wooden_table_02/textures/wooden_table_02_nor_gl_1k.exr",
+                new Color(0.68f, 0.56f, 0.46f, 1f), 0.30f, 0.04f, new Vector2(1.6f, 1.6f));
+
+            Material walnutDarkMat = CreatePbrMaterial(
+                RoomMaterialsDir + "/SquareTable_WalnutDark.mat",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_diff_1k.jpg",
+                TexturesDir + "/dark_wooden_planks/dark_wooden_planks_nor_gl_1k.jpg",
+                new Color(0.48f, 0.38f, 0.31f, 1f), 0.24f, 0.04f, new Vector2(1.4f, 1.4f));
+
+            Material brassMat = CreateOrLoadMaterial(
+                RoomMaterialsDir + "/SquareTable_AntiqueBrass.mat", "Standard",
+                new Color(0.66f, 0.52f, 0.27f, 1f), 0.68f, 0.78f);
+
+            Material clothMat = CreatePbrMaterial(
+                MaterialsDir + "/TableFeltMat.mat",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_diff_1k.jpg",
+                TexturesDir + "/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_nor_gl_1k.jpg",
+                new Color(0.18f, 0.21f, 0.20f, 1f), 0.12f, 0.01f, new Vector2(3.2f, 3.2f));
+
+            const float outerSize = 2.26f;      // 桌面外框宽深（±1.13m）
+            const float feltSize = 2.02f;       // 内嵌牌布宽深（±1.01m）
+            const float rimWidth = (outerSize - feltSize) * 0.5f; // 0.12m 宽实木围边
+            const float rimCenter = (outerSize + feltSize) * 0.25f; // 1.07m
+
+            // 1. 实木桌面承重底板（完整托住整块牌布与四面木框，绝无悬空）
+            CreateBox("TableTopCoreSlab", tableRoot.transform,
+                new Vector3(0f, -0.032f, 0f),
+                new Vector3(outerSize - 0.04f, 0.056f, outerSize - 0.04f), walnutDarkMat);
+
+            // 2. 下层阶梯收口线脚（增加桌缘厚重感与倒角阴影）
+            CreateBox("TableTopLowerLip", tableRoot.transform,
+                new Vector3(0f, -0.064f, 0f),
+                new Vector3(outerSize - 0.09f, 0.020f, outerSize - 0.09f), walnutDarkMat);
+
+            // 3. 四面实木围框（略高于牌布 4mm 形成内嵌边框，四面 90° 对称）
+            CreateBox("RimRail_North", tableRoot.transform,
+                new Vector3(0f, -0.020f, rimCenter),
+                new Vector3(outerSize, 0.048f, rimWidth), walnutTopMat);
+            CreateBox("RimRail_South", tableRoot.transform,
+                new Vector3(0f, -0.020f, -rimCenter),
+                new Vector3(outerSize, 0.048f, rimWidth), walnutTopMat);
+            CreateBox("RimRail_East", tableRoot.transform,
+                new Vector3(rimCenter, -0.020f, 0f),
+                new Vector3(rimWidth, 0.048f, feltSize), walnutTopMat);
+            CreateBox("RimRail_West", tableRoot.transform,
+                new Vector3(-rimCenter, -0.020f, 0f),
+                new Vector3(rimWidth, 0.048f, feltSize), walnutTopMat);
+
+            // 4. 嵌入式暗纹提花牌布（顶面精确齐平 y = 0.000f，严密镶嵌在木框内）
+            GameObject tabletopPad = CreateNoColliderPrimitive(PrimitiveType.Cube, "TableSurfacePad", tableRoot.transform);
+            tabletopPad.transform.position = new Vector3(0f, -0.003f, 0f);
+            tabletopPad.transform.localScale = new Vector3(feltSize, 0.006f, feltSize);
+            tabletopPad.GetComponent<MeshRenderer>().sharedMaterial = clothMat;
+
+            // 5. 四周黄铜细镶线（紧贴牌布与胡桃木围框交界）与四角黄铜护角片
+            const float inlayR = feltSize * 0.5f + 0.005f;
+            const float inlayLen = feltSize + 0.020f;
+            CreateBox("BrassInlay_N", tableRoot.transform, new Vector3(0f, 0.0042f,  inlayR), new Vector3(inlayLen, 0.003f, 0.010f), brassMat);
+            CreateBox("BrassInlay_S", tableRoot.transform, new Vector3(0f, 0.0042f, -inlayR), new Vector3(inlayLen, 0.003f, 0.010f), brassMat);
+            CreateBox("BrassInlay_E", tableRoot.transform, new Vector3( inlayR, 0.0042f, 0f), new Vector3(0.010f, 0.003f, inlayLen), brassMat);
+            CreateBox("BrassInlay_W", tableRoot.transform, new Vector3(-inlayR, 0.0042f, 0f), new Vector3(0.010f, 0.003f, inlayLen), brassMat);
+
+            float[] cornerSigns = { -1f, 1f };
+            for (int ix = 0; ix < 2; ix++)
+            {
+                for (int iz = 0; iz < 2; iz++)
+                {
+                    float sx = cornerSigns[ix];
+                    float sz = cornerSigns[iz];
+                    CreateBox($"BrassCornerCap_{ix}_{iz}", tableRoot.transform,
+                        new Vector3(sx * rimCenter, 0.0044f, sz * rimCenter),
+                        new Vector3(0.088f, 0.0032f, 0.088f), brassMat);
+                    CreateBox($"BrassCornerEdgeX_{ix}_{iz}", tableRoot.transform,
+                        new Vector3(sx * (outerSize * 0.5f + 0.001f), -0.020f, sz * (outerSize * 0.5f - 0.044f)),
+                        new Vector3(0.006f, 0.048f, 0.088f), brassMat);
+                    CreateBox($"BrassCornerEdgeZ_{ix}_{iz}", tableRoot.transform,
+                        new Vector3(sx * (outerSize * 0.5f - 0.044f), -0.020f, sz * (outerSize * 0.5f + 0.001f)),
+                        new Vector3(0.088f, 0.048f, 0.006f), brassMat);
+                }
+            }
+
+            // 6. 四面实木围板（保留膝盖净空至 y = -0.188f）+ 雕花饰板与中央黄铜抽屉拉手
+            const float apronR = 0.965f;
+            const float apronLen = 1.97f;
+            const float apronH = 0.118f;
+            const float apronY = -0.070f - apronH * 0.5f; // -0.129f, 底缘 -0.188f
+
+            for (int side = 0; side < 4; side++)
+            {
+                Quaternion rot = Quaternion.Euler(0f, side * 90f, 0f);
+                GameObject apronAnchor = new GameObject($"TableApron_Side{side}");
+                apronAnchor.transform.SetParent(tableRoot.transform, false);
+                apronAnchor.transform.rotation = rot;
+
+                var skirt = CreateBox("Skirt", apronAnchor.transform, Vector3.zero, new Vector3(apronLen, apronH, 0.046f), walnutDarkMat);
+                skirt.transform.localPosition = new Vector3(0f, apronY, -apronR);
+                skirt.transform.localRotation = Quaternion.identity;
+
+                var trim = CreateBox("InsetPanel", apronAnchor.transform, Vector3.zero, new Vector3(1.48f, 0.068f, 0.016f), walnutTopMat);
+                trim.transform.localPosition = new Vector3(0f, apronY, -apronR - 0.026f);
+                trim.transform.localRotation = Quaternion.identity;
+
+                var plate = CreateBox("DrawerPullPlate", apronAnchor.transform, Vector3.zero, new Vector3(0.11f, 0.032f, 0.010f), brassMat);
+                plate.transform.localPosition = new Vector3(0f, apronY, -apronR - 0.036f);
+                plate.transform.localRotation = Quaternion.identity;
+
+                var knob = CreateBox("DrawerKnob", apronAnchor.transform, Vector3.zero, new Vector3(0.036f, 0.022f, 0.022f), brassMat);
+                knob.transform.localPosition = new Vector3(0f, apronY, -apronR - 0.048f);
+                knob.transform.localRotation = Quaternion.identity;
+            }
+
+            // 7. 四根对称方锥实木桌腿（坐标 (±0.965, ±0.965)，完全避开四把座椅，稳落 FloorY = -0.82f）
+            for (int ix = 0; ix < 2; ix++)
+            {
+                for (int iz = 0; iz < 2; iz++)
+                {
+                    float lx = cornerSigns[ix] * apronR;
+                    float lz = cornerSigns[iz] * apronR;
+                    GameObject leg = new GameObject($"TableLeg_{ix}_{iz}");
+                    leg.transform.SetParent(tableRoot.transform, false);
+                    leg.transform.position = new Vector3(lx, 0f, lz);
+
+                    CreateBox("LegCapital", leg.transform, new Vector3(lx, -0.130f, lz), new Vector3(0.118f, 0.140f, 0.118f), walnutTopMat);
+                    CreateBox("LegUpperCollar", leg.transform, new Vector3(lx, -0.214f, lz), new Vector3(0.128f, 0.028f, 0.128f), walnutDarkMat);
+                    CreateBox("LegShaft", leg.transform, new Vector3(lx, -0.452f, lz), new Vector3(0.094f, 0.448f, 0.094f), walnutTopMat);
+                    CreateBox("LegLowerCollar", leg.transform, new Vector3(lx, -0.688f, lz), new Vector3(0.106f, 0.024f, 0.106f), walnutDarkMat);
+                    CreateBox("LegFoot", leg.transform, new Vector3(lx, -0.742f, lz), new Vector3(0.078f, 0.084f, 0.078f), walnutTopMat);
+                    CreateBox("LegBrassFerrule", leg.transform, new Vector3(lx, FloorY + 0.022f, lz), new Vector3(0.084f, 0.044f, 0.084f), brassMat);
+                }
+            }
+
+            // 8. 底层对角 X 型实木拉撑与中心雕花枢纽（沿 45° 对角线走位，完全不碰四位角色的腿脚）
+            const float stretcherY = -0.645f;
+            float diagLen = apronR * 2f * 1.4142f - 0.08f;
+            for (int d = 0; d < 2; d++)
+            {
+                GameObject bar = CreateNoColliderPrimitive(PrimitiveType.Cube, $"CrossStretcher_{d}", tableRoot.transform);
+                bar.transform.position = new Vector3(0f, stretcherY, 0f);
+                bar.transform.rotation = Quaternion.Euler(0f, d == 0 ? 45f : -45f, 0f);
+                bar.transform.localScale = new Vector3(0.056f, 0.046f, diagLen);
+                bar.GetComponent<MeshRenderer>().sharedMaterial = walnutDarkMat;
+            }
+            CreateBox("StretcherCenterHub", tableRoot.transform, new Vector3(0f, stretcherY + 0.010f, 0f), new Vector3(0.22f, 0.084f, 0.22f), walnutTopMat);
+            CreateBox("StretcherHubFinial", tableRoot.transform, new Vector3(0f, stretcherY + 0.068f, 0f), new Vector3(0.09f, 0.042f, 0.09f), brassMat);
         }
 
         #endregion
@@ -981,21 +1107,21 @@ namespace ColdHer.Editor
             GameObject trinketRoot = new GameObject("SeatStoryTrinkets");
             trinketRoot.transform.SetParent(parent, false);
 
-            // 西南桌角：调查记录夹板 + 怀表 + 放大镜（位于四席牌区外侧角落）
+            // 西南桌角：调查记录夹板 + 怀表 + 放大镜（稳落于内嵌牌布四角，避开实木围框与四席牌区）
             PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_Clipboard", "clipboard",
-                targetMaxExtent: 0.17f, bottomY: 0.002f, centerXZ: new Vector2(-0.92f, -0.92f), eulerDeg: new Vector3(0f, 34f, 0f),
+                targetMaxExtent: 0.17f, bottomY: 0.001f, centerXZ: new Vector2(-0.88f, -0.88f), eulerDeg: new Vector3(0f, 34f, 0f),
                 tint: new Color(0.84f, 0.78f, 0.70f, 1f), smoothness: 0.25f);
             PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_PocketWatch", "vintage_pocket_watch",
-                targetMaxExtent: 0.085f, bottomY: 0.002f, centerXZ: new Vector2(-0.74f, -0.96f), eulerDeg: new Vector3(0f, 145f, 0f),
+                targetMaxExtent: 0.085f, bottomY: 0.001f, centerXZ: new Vector2(-0.72f, -0.92f), eulerDeg: new Vector3(0f, 145f, 0f),
                 tint: new Color(0.92f, 0.82f, 0.62f, 1f), smoothness: 0.62f, metallic: 0.70f);
             PlaceModelByMaxExtent(trinketRoot.transform, "Trinket_SW_MagnifyingGlass", "magnifying_glass_01",
-                targetMaxExtent: 0.14f, bottomY: 0.002f, centerXZ: new Vector2(-0.96f, -0.74f), eulerDeg: new Vector3(90f, -32f, 0f),
+                targetMaxExtent: 0.14f, bottomY: 0.001f, centerXZ: new Vector2(-0.92f, -0.72f), eulerDeg: new Vector3(90f, -32f, 0f),
                 tint: new Color(0.88f, 0.82f, 0.72f, 1f), smoothness: 0.55f, metallic: 0.45f);
 
             // 东南桌角：迷你带塞发光防腐小药瓶 + 复古铜烛台
-            BuildGlowingApothecaryVials(trinketRoot.transform, "Trinket_SE_MiniVials", new Vector3(0.92f, 0.002f, -0.92f), scale: 0.56f);
+            BuildGlowingApothecaryVials(trinketRoot.transform, "Trinket_SE_MiniVials", new Vector3(0.88f, 0.001f, -0.88f), scale: 0.56f);
             PlaceModelByHeight(trinketRoot.transform, "Trinket_SE_Candle", "brass_candleholders",
-                targetHeight: 0.20f, bottomY: 0.002f, centerXZ: new Vector2(0.82f, -0.96f), yawDeg: -24f,
+                targetHeight: 0.20f, bottomY: 0.001f, centerXZ: new Vector2(0.76f, -0.91f), yawDeg: -24f,
                 tint: new Color(0.92f, 0.80f, 0.58f, 1f), smoothness: 0.58f, metallic: 0.65f);
         }
 
@@ -1991,20 +2117,6 @@ namespace ColdHer.Editor
             {
                 UnityEngine.Object.DestroyImmediate(cols[i]);
             }
-        }
-
-        private static void NormalizeModelToBoxFootprint(GameObject go, float targetSizeX, float targetSizeZ, float targetTopY, float targetBottomY, Vector2 centerXZ)
-        {
-            if (!TryComputeBounds(go, out Bounds b) || b.size.x <= 0.0001f || b.size.y <= 0.0001f || b.size.z <= 0.0001f) return;
-            float sx = targetSizeX / b.size.x;
-            float sy = (targetTopY - targetBottomY) / b.size.y;
-            float sz = targetSizeZ / b.size.z;
-            Vector3 ls = go.transform.localScale;
-            go.transform.localScale = new Vector3(ls.x * sx, ls.y * sy, ls.z * sz);
-
-            TryComputeBounds(go, out b);
-            Vector3 shift = new Vector3(centerXZ.x - b.center.x, targetTopY - b.max.y, centerXZ.y - b.center.z);
-            go.transform.position += shift;
         }
 
         private static void NormalizeModelToTargetWidthAndTopY(GameObject go, float targetWidthX, float targetTopY, Vector2 centerXZ)

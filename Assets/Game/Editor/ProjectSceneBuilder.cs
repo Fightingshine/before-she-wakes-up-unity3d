@@ -78,13 +78,15 @@ namespace ColdHer.Editor
                 if (!tabletopText.Contains("Chair_Seat0_South")
                     || !tabletopText.Contains("Student_Seat0_South")
                     || !tabletopText.Contains("SouthHallwayDoor")
-                    || !tabletopText.Contains("DoubtZoneHitbox_Seat0"))
+                    || !tabletopText.Contains("DoubtZoneHitbox_Seat0")
+                    || !tabletopText.Contains("SquareCardTable_Victorian"))
                 {
                     return true;
                 }
 
                 string mainMenuText = File.ReadAllText(mainMenuPath);
-                return !mainMenuText.Contains("SouthHallwayDoor");
+                return !mainMenuText.Contains("SouthHallwayDoor")
+                    || !mainMenuText.Contains("SquareCardTable_Victorian");
             }
             catch
             {
