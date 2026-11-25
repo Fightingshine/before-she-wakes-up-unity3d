@@ -25,7 +25,8 @@ namespace ColdHer.Presentation
 
         private readonly Dictionary<int, CardView> _replayCards = new Dictionary<int, CardView>();
         private readonly List<GameObject> _hiddenExistingCards = new List<GameObject>();
-        private bool _previousActionLogActive;
+        private TableAtmosphereController _atmosphere;
+        private bool _previousEndgameFocus;
         private bool _previousRaycastInputEnabled;
 
         private int _currentFrameIndex;
@@ -90,13 +91,17 @@ namespace ColdHer.Presentation
                 }
             }
 
-            // 隐藏常规 HUD 与手账入口，保留右侧悬停卡面放大镜
-            _gameHud?.SetReplayOverlayMode(true);
-            if (_actionLogPanel != null)
+            // 退出终局俯视焦距，恢复四席完整牌桌视野并允许按住 Tab 俯瞰全局
+            _atmosphere = FindObjectOfType<TableAtmosphereController>();
+            if (_atmosphere != null)
             {
-                _previousActionLogActive = _actionLogPanel.gameObject.activeSelf;
-                _actionLogPanel.gameObject.SetActive(false);
+                _previousEndgameFocus = _atmosphere.IsEndgameFocus;
+                _atmosphere.SetEndgameFocus(false);
             }
+
+            // 隐藏常规 HUD 与手账子元素（不关闭共享 Canvas），保留右侧悬停卡面放大镜
+            _gameHud?.SetReplayOverlayMode(true);
+            _actionLogPanel?.SetReplayOverlayMode(true);
 
             // 按本机视角旋转 4 席角色并落座
             ApplyReplaySeatAvatars();
@@ -119,6 +124,7 @@ namespace ColdHer.Presentation
             if (canvasTransform != null)
             {
                 _replayHud = ReplayHUDController.Create(canvasTransform, _record);
+                _replayHud.transform.SetAsLastSibling();
                 _replayHud.OnSeekFrame += idx => SeekTo(idx, animate: false);
                 _replayHud.OnStepPrev += StepPrev;
                 _replayHud.OnStepNext += StepNext;
@@ -165,7 +171,12 @@ namespace ColdHer.Presentation
 
             _gameHud?.HideCardInspector();
             _gameHud?.SetReplayOverlayMode(false);
-            if (_actionLogPanel != null) _actionLogPanel.gameObject.SetActive(_previousActionLogActive);
+            _actionLogPanel?.SetReplayOverlayMode(false);
+            if (_atmosphere != null)
+            {
+                _atmosphere.SetEndgameFocus(_previousEndgameFocus);
+                _atmosphere = null;
+            }
 
             var cb = _onExitCallback;
             _onExitCallback = null;

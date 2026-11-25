@@ -158,6 +158,18 @@ namespace ColdHer.Presentation
             float standingHeight = seatId == 2 ? 1.96f : seatId == 3 ? 1.88f : 1.92f;
             Vector3 position = avatar.transform.position;
             float scale = standingHeight / bounds.size.y;
+            Transform hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Transform shoulderBone = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            if (hipsBone != null && shoulderBone != null)
+            {
+                float rawTorso = shoulderBone.position.y - hipsBone.position.y;
+                if (rawTorso > 0.05f)
+                {
+                    float targetTorso = seatId == 2 ? 0.455f : 0.440f;
+                    float torsoScale = targetTorso / rawTorso;
+                    scale = Mathf.Clamp(torsoScale, scale * 0.94f, scale * 1.16f);
+                }
+            }
             avatar.transform.localScale *= scale;
             Vector3 centerOffset = (bounds.center - position) * scale;
             avatar.transform.position -= new Vector3(centerOffset.x, 0f, centerOffset.z);
@@ -728,24 +740,29 @@ namespace ColdHer.Presentation
             Vector3 rUp = transform.up;
             Vector3 rFwd = transform.forward;
 
-            // 2. 自动把骨盆精确落坐到木椅坐垫高度，并按肩部最低安全高度自适应微抬（解决长臂/长腿模型如林浅坐偏低导致手穿桌沿）
+            // 2. 将角色臀部/大腿根精准落坐到木椅坐垫表面（以大腿根关节对齐椅面 + 坐姿腿厚，杜绝任何模型悬空）
             if (_hasHips && _bones.TryGetValue(HumanBodyBones.Hips, out var hips))
             {
                 if (!_seatHeightAdjusted)
                 {
                     hips.localPosition = _hipsRestLocalPos;
-                    float deltaY = (chairSeatSurfaceY + hipsToSeatPadding) - hips.position.y;
-                    transform.position += new Vector3(0f, deltaY, 0f);
-
-                    if (_bones.TryGetValue(HumanBodyBones.LeftUpperArm, out var lShoulderRef) && lShoulderRef != null)
+                    float anchorY;
+                    float seatClearance;
+                    bool hasLeftLeg = _bones.TryGetValue(HumanBodyBones.LeftUpperLeg, out var lLegRef) && lLegRef != null;
+                    bool hasRightLeg = _bones.TryGetValue(HumanBodyBones.RightUpperLeg, out var rLegRef) && rLegRef != null;
+                    if (hasLeftLeg && hasRightLeg)
                     {
-                        const float minShoulderAboveTableY = 0.255f;
-                        if (lShoulderRef.position.y < minShoulderAboveTableY)
-                        {
-                            transform.position += new Vector3(0f, minShoulderAboveTableY - lShoulderRef.position.y, 0f);
-                        }
+                        anchorY = (lLegRef.position.y + rLegRef.position.y) * 0.5f;
+                        seatClearance = 0.042f;
+                    }
+                    else
+                    {
+                        anchorY = hips.position.y;
+                        seatClearance = hipsToSeatPadding;
                     }
 
+                    float deltaY = (chairSeatSurfaceY + seatClearance) - anchorY;
+                    transform.position += new Vector3(0f, deltaY, 0f);
                     _seatHeightAdjusted = true;
                 }
             }
@@ -803,7 +820,7 @@ namespace ColdHer.Presentation
                 const float minHandAboveTableY = 0.085f;
                 if (lHandCheck.position.y < minHandAboveTableY)
                 {
-                    float liftDeg = Mathf.Clamp((minHandAboveTableY - lHandCheck.position.y) * 280f, 0f, 26f) * _holdHandBlend;
+                    float liftDeg = Mathf.Clamp((minHandAboveTableY - lHandCheck.position.y) * 300f, 0f, 34f) * _holdHandBlend;
                     RotateBoneWorld(HumanBodyBones.LeftUpperArm, rRight, -liftDeg * 0.45f);
                     RotateBoneWorld(HumanBodyBones.LeftLowerArm, rRight, -liftDeg * 0.85f);
                 }

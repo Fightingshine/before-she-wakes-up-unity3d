@@ -45,6 +45,7 @@ namespace ColdHer.Presentation
         private float _peekYaw;
 
         public bool IsPeekingRoom => _peekBlend > 0.05f;
+        public bool IsEndgameFocus => _isEndgameFocus;
 
         public void BindReferences(Light deskLamp, Light oilLamp, Transform camTf, Animator camAnim = null)
         {

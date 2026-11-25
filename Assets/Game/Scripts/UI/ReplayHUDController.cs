@@ -55,8 +55,8 @@ namespace ColdHer.UI
             _root = gameObject;
             _totalFrames = record != null && record.Frames != null ? record.Frames.Count : 1;
 
-            // 顶部统一暗夜黑曜石黄铜播控台（高度 140px，稳居顶部留白区，零遮挡牌桌与人物）
-            var deck = UIStyleHelper.CreateObsidianModal("ReplayTopDeck", transform, 0.96f);
+            // 顶部统一暗夜熏黑黄铜播控台（高度 140px，稳居顶部留白区，零遮挡牌桌与人物）
+            var deck = UIStyleHelper.CreateSmokedPanel("ReplayTopDeck", transform, 0.96f);
             var drt = deck.rectTransform;
             drt.anchorMin = new Vector2(0.5f, 1f);
             drt.anchorMax = new Vector2(0.5f, 1f);

@@ -327,7 +327,7 @@ namespace ColdHer.Presentation
             if (displaySeat == 1)
             {
                 pos = new Vector3(-1.04f, y, 0.10f + centerOffset * step);
-                rot = Quaternion.Euler(-16f, 36f, 0f);
+                rot = Quaternion.Euler(-20f, 26f, 0f);
                 return;
             }
             if (displaySeat == 2)
@@ -337,7 +337,7 @@ namespace ColdHer.Presentation
                 return;
             }
             pos = new Vector3(1.04f, y, 0.10f - centerOffset * step);
-            rot = Quaternion.Euler(-16f, -36f, 0f);
+            rot = Quaternion.Euler(-20f, -26f, 0f);
         }
 
         public float GetReplayOpenHandScale(int displaySeat)

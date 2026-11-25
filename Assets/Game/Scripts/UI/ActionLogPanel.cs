@@ -510,5 +510,33 @@ namespace ColdHer.UI
         {
             if (_demoReasoningRoot != null) _demoReasoningRoot.SetActive(false);
         }
+
+        /// <summary>
+        /// 复盘模式仅隐藏手账按钮、展开页与漫画气泡子对象，严禁关闭所在 Canvas 根物体。
+        /// </summary>
+        public void SetReplayOverlayMode(bool active)
+        {
+            if (active)
+            {
+                _isExpanded = false;
+                if (_collapsedJournalRoot != null) _collapsedJournalRoot.SetActive(false);
+                if (_expandedJournalRoot != null) _expandedJournalRoot.SetActive(false);
+                if (_demoReasoningRoot != null) _demoReasoningRoot.SetActive(false);
+                for (int i = 0; i < _bubbleRoots.Length; i++)
+                {
+                    if (_bubbleRoutines[i] != null)
+                    {
+                        StopCoroutine(_bubbleRoutines[i]);
+                        _bubbleRoutines[i] = null;
+                    }
+                    if (_bubbleRoots[i] != null) _bubbleRoots[i].SetActive(false);
+                }
+            }
+            else
+            {
+                if (_collapsedJournalRoot != null) _collapsedJournalRoot.SetActive(!_isExpanded);
+                if (_expandedJournalRoot != null) _expandedJournalRoot.SetActive(_isExpanded);
+            }
+        }
     }
 }
