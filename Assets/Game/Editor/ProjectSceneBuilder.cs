@@ -39,18 +39,57 @@ namespace ColdHer.Editor
         static ProjectSceneBuilder()
         {
             EditorApplication.delayCall += AutoBuildIfNotInitialized;
+            EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
+        }
+
+        private static void HandlePlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                EditorApplication.delayCall += AutoBuildIfNotInitialized;
+            }
         }
 
         private static void AutoBuildIfNotInitialized()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             FixGameViewHighDpiScale();
-            if (File.Exists(ScenesDir + "/MainMenuScene.unity") && File.Exists(ScenesDir + "/TabletopScene.unity"))
+            string mainMenuPath = ScenesDir + "/MainMenuScene.unity";
+            string tabletopPath = ScenesDir + "/TabletopScene.unity";
+            if (!File.Exists(mainMenuPath) || !File.Exists(tabletopPath))
             {
+                Debug.Log("[ProjectSceneBuilder] 检测到双场景尚未生成，正在自动执行首次工程装配…");
+                BuildAllInternal(interactive: false);
                 return;
             }
-            Debug.Log("[ProjectSceneBuilder] 检测到双场景尚未生成，正在自动执行首次工程装配…");
-            BuildAllInternal(interactive: false);
+
+            if (NeedsFourWallSceneUpgrade(mainMenuPath, tabletopPath))
+            {
+                Debug.Log("[ProjectSceneBuilder] 检测到旧版三席双场景，正在自动升级为 360° 四面实景与四席人物双场景…");
+                RebuildScenesOnlyInternal(reopenActiveScene: true);
+            }
+        }
+
+        private static bool NeedsFourWallSceneUpgrade(string mainMenuPath, string tabletopPath)
+        {
+            try
+            {
+                string tabletopText = File.ReadAllText(tabletopPath);
+                if (!tabletopText.Contains("Chair_Seat0_South")
+                    || !tabletopText.Contains("Student_Seat0_South")
+                    || !tabletopText.Contains("SouthHallwayDoor")
+                    || !tabletopText.Contains("DoubtZoneHitbox_Seat0"))
+                {
+                    return true;
+                }
+
+                string mainMenuText = File.ReadAllText(mainMenuPath);
+                return !mainMenuText.Contains("SouthHallwayDoor");
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         [MenuItem("冰冷的她/1. 一键装配完整资源与双场景")]
@@ -161,6 +200,16 @@ namespace ColdHer.Editor
         [MenuItem("冰冷的她/1b. 快速重建四面实景双场景", false, 2)]
         public static void RebuildScenesOnlyMenu()
         {
+            RebuildScenesOnlyInternal(reopenActiveScene: false);
+        }
+
+        private static void RebuildScenesOnlyInternal(bool reopenActiveScene)
+        {
+            string previousScenePath = EditorSceneManager.GetActiveScene().path;
+            EnsureFolders();
+            EnsureLayersRegistered();
+            if (QualitySettings.pixelLightCount < 8) QualitySettings.pixelLightCount = 8;
+
             TMP_FontAsset chineseFont = BuildChineseTmpFont();
             AnimatorController camController = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimationsDir + "/TableCameraController.controller")
                 ?? BuildCameraAnimatorController();
@@ -169,7 +218,11 @@ namespace ColdHer.Editor
             UpdateBuildSettings();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            EditorSceneManager.OpenScene(ScenesDir + "/TabletopScene.unity", OpenSceneMode.Single);
+
+            string sceneToOpen = reopenActiveScene && !string.IsNullOrEmpty(previousScenePath) && File.Exists(previousScenePath)
+                ? previousScenePath
+                : ScenesDir + "/TabletopScene.unity";
+            EditorSceneManager.OpenScene(sceneToOpen, OpenSceneMode.Single);
             Debug.Log("[ProjectSceneBuilder] 四面实景双场景（MainMenuScene + TabletopScene）重建完成！");
         }
 

@@ -145,7 +145,46 @@ namespace ColdHer.Presentation
             bool suppressAdditiveReflection = false, float nightTintScale = 1f)
         {
             var seat = ActiveStudents.Find(student => student != null && student.seatId == displaySeat);
+            if (seat == null && displaySeat >= 0 && displaySeat < 4)
+            {
+                seat = SpawnRuntimeSeatFallback(displaySeat);
+            }
             return seat != null && seat.ReplaceAvatar(prefab, displayName, suppressAdditiveReflection, nightTintScale);
+        }
+
+        private static SeatedStudentController SpawnRuntimeSeatFallback(int seatIndex)
+        {
+            Transform parent = null;
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                if (ActiveStudents[i] != null && ActiveStudents[i].transform.parent != null)
+                {
+                    parent = ActiveStudents[i].transform.parent;
+                    break;
+                }
+            }
+
+            float yaw = seatIndex * 90f;
+            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 pos = rot * new Vector3(0f, -0.78f, -1.46f);
+            var go = new GameObject($"Student_Seat{seatIndex}_Runtime");
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(pos, rot);
+
+            float seatSurfaceY = -0.311f;
+            for (int i = 0; i < ActiveStudents.Count; i++)
+            {
+                if (ActiveStudents[i] != null)
+                {
+                    seatSurfaceY = ActiveStudents[i].chairSeatSurfaceY;
+                    break;
+                }
+            }
+
+            var ctrl = go.AddComponent<SeatedStudentController>();
+            ctrl.ConfigureSeat(seatIndex, seatSurfaceY, seatIndex * 1.3f, holdCardsOnStart: true);
+            if (!ActiveStudents.Contains(ctrl)) ActiveStudents.Add(ctrl);
+            return ctrl;
         }
 
         private bool ReplaceAvatar(GameObject prefab, string displayName, bool suppressAdditiveReflection, float nightTintScale)
