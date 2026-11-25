@@ -26,13 +26,13 @@ namespace ColdHer.Editor
 
         /// <summary>
         /// 命令行入口：
-        /// Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ReleaseBuildTool.BuildWindowsTestBetaFromCli --output &lt;exePath&gt; [--version 0.1.0-beta.1]
+        /// Tuanjie.exe -batchmode -quit -projectPath ... -executeMethod ColdHer.Editor.ReleaseBuildTool.BuildWindowsTestBetaFromCli --coldher-output &lt;exePath&gt; [--coldher-version 0.1.0-beta.1]
         /// </summary>
         public static void BuildWindowsTestBetaFromCli()
         {
             string[] args = Environment.GetCommandLineArgs();
-            string output = ReadArg(args, "--output");
-            string version = ReadArg(args, "--version");
+            string output = ReadArg(args, "--coldher-output");
+            string version = ReadArg(args, "--coldher-version");
             if (string.IsNullOrWhiteSpace(output)) output = Path.GetFullPath(DefaultOutputRelative);
             else output = Path.GetFullPath(output);
             if (string.IsNullOrWhiteSpace(version)) version = DefaultVersion;
