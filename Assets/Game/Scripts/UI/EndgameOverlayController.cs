@@ -231,7 +231,7 @@ namespace ColdHer.UI
                 }
 
                 string badges = (isWin ? "<color=#F7D57E>[胜]</color> " : "") + (isImprisoned ? "<color=#F0867E>[监禁]</color>" : "");
-                string caption = $"<b><color=#FAF0DC>{state.Players[p].SeatName}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size=13><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size=13><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
+                string caption = $"<b><color=#FAF0DC>{p + 1}号 · {state.Players[p].SeatName}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size=13><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size=13><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
                 var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
                 txt.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
                 txt.rectTransform.anchorMax = new Vector2(0.96f, 0.29f);

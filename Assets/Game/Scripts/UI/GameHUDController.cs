@@ -18,7 +18,10 @@ namespace ColdHer.UI
     {
         private TabletopDirector _director;
 
-        // 左上红蜡封回合档案签
+        // 左上红蜡封回合档案签 & 顶部基础层根节点（供复盘模式精准显隐）
+        private GameObject _topScrimRoot;
+        private GameObject _turnTagRoot;
+        private GameObject _serumGaugeRoot;
         private TMP_Text _turnStatusText;
         private Image _turnWaxSeal;
 
@@ -159,6 +162,7 @@ namespace ColdHer.UI
         {
             // 1. 顶部柔和暗暖渐变暗幕
             var topScrim = UIStyleHelper.CreateScrim("TopGradientScrim", transform, "ui_gradient_top", new Color(1f, 1f, 1f, 0.86f), raycastTarget: false);
+            _topScrimRoot = topScrim.gameObject;
             topScrim.rectTransform.anchorMin = new Vector2(0f, 1f);
             topScrim.rectTransform.anchorMax = new Vector2(1f, 1f);
             topScrim.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -167,6 +171,7 @@ namespace ColdHer.UI
 
             // 1a. 左上角「红蜡封回合档案签」（加宽至 356px 且禁折行，两位数回合也稳居单行）
             var turnTag = UIStyleHelper.CreateBrassPill("TurnTag", transform, 0.96f);
+            _turnTagRoot = turnTag.gameObject;
             turnTag.rectTransform.anchorMin = new Vector2(0f, 1f);
             turnTag.rectTransform.anchorMax = new Vector2(0f, 1f);
             turnTag.rectTransform.pivot = new Vector2(0f, 1f);
@@ -194,6 +199,7 @@ namespace ColdHer.UI
 
             // 1b. 顶部中央标志性「复古黄铜玻璃防腐针筒」调和液位槽
             var gaugeRoot = UIStyleHelper.CreateRect("PreservationSyringeGauge", transform);
+            _serumGaugeRoot = gaugeRoot.gameObject;
             gaugeRoot.anchorMin = new Vector2(0.5f, 1f);
             gaugeRoot.anchorMax = new Vector2(0.5f, 1f);
             gaugeRoot.pivot = new Vector2(0.5f, 1f);
@@ -900,16 +906,16 @@ namespace ColdHer.UI
             _studentDossierRect.anchoredPosition = targetPos;
         }
 
-        public void RefreshState(GameState state)
+        public void RefreshState(GameState state, int viewerSeat = 0)
         {
             if (state == null) return;
             var currentSeat = state.Players[state.CurrentTurnPlayerId];
-            bool isHumanTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == 0;
+            bool isHumanTurn = state.Phase == GamePhase.InProgress && state.CurrentTurnPlayerId == viewerSeat;
             _activeTurnSeat = state.Phase == GamePhase.InProgress ? state.CurrentTurnPlayerId : -1;
 
             _turnStatusText.text = state.Phase == GamePhase.Endgame
                 ? "终局结案揭示"
-                : $"第 {state.TurnCount + 1} 回合  ·  {currentSeat.SeatName} 行动";
+                : $"第 {state.TurnCount + 1} 回合 · {currentSeat.SeatName} 行动 ({viewerSeat + 1}号位)";
             if (_turnWaxSeal != null)
             {
                 _turnWaxSeal.color = isHumanTurn ? new Color(1.12f, 1.04f, 0.96f, 1f) : new Color(0.86f, 0.80f, 0.76f, 0.95f);
@@ -1030,33 +1036,22 @@ namespace ColdHer.UI
 
         public void SetReplayOverlayMode(bool active)
         {
-            string[] hiddenNames =
-            {
-                "TopGradientScrim",
-                "TurnTag",
-                "PreservationSyringeGauge",
-                "TopToolRow",
-                "ToastBar",
-                "ActionChoiceBar",
-                "SkillBanner",
-                "SkipEndgameBtn",
-                "SelfSelectBtn"
-            };
-            for (int i = 0; i < hiddenNames.Length; i++)
-            {
-                Transform child = transform.Find(hiddenNames[i]);
-                if (child != null)
-                {
-                    if (active) child.gameObject.SetActive(false);
-                    else if (i < 4) child.gameObject.SetActive(true);
-                }
-            }
+            bool showBaseHud = !active;
+            if (_topScrimRoot != null) _topScrimRoot.SetActive(showBaseHud);
+            if (_turnTagRoot != null) _turnTagRoot.SetActive(showBaseHud);
+            if (_serumGaugeRoot != null) _serumGaugeRoot.SetActive(showBaseHud);
+            if (_toolRow != null) _toolRow.gameObject.SetActive(showBaseHud);
+
             if (active)
             {
                 HideStudentDossier();
                 HideActionChoiceBar();
+                HideSkillBanner();
                 HideToast();
                 HideCardInspector();
+                ShowEndgameSkipButton(false);
+                if (_selfSelectBtnRoot != null) _selfSelectBtnRoot.SetActive(false);
+                if (_quickRulesOverlay != null) _quickRulesOverlay.SetActive(false);
             }
         }
 

@@ -24,6 +24,9 @@ namespace ColdHer.Presentation
         private long _waitForTableUntil, _resumeAt;
         private Action _resumeGame;
         private float _localDeadline;
+        private int[] _lobbyToRoundSeat;
+        private int[] _roundToLobbySeat;
+        public int RoundSeat { get; private set; } = -1;
         public LanSeatView CurrentView { get; private set; }
         public LanDecision CurrentDecision { get; private set; }
         public MatchReplayRecord CurrentRoundReplay { get; private set; }
@@ -48,9 +51,25 @@ namespace ColdHer.Presentation
             var draw = MatchAvatarPresenter.DrawAvailable(Guid.NewGuid().GetHashCode());
             if (draw == null || !_room.TryStartRound(LanRoomSession.HostConnectionId, out var round)) return;
             ResetRoundState();
-            var seats = _room.GetRoundSeats();
-            var identities = seats.Select((seat, i) => new MatchSeatIdentity(!seat.IsAi,
-                seat.IsAi ? MatchAvatarCatalog.Find(draw[i]).DisplayName : seat.Nickname, draw[i])).ToArray();
+            var lobbySeats = _room.GetRoundSeats();
+
+            // 每局随机打乱 4 名玩家（房主/客机/AI）在牌桌上的顺时针逻辑座次
+            _lobbyToRoundSeat = CreateRandomSeatPermutation(Guid.NewGuid().GetHashCode());
+            _roundToLobbySeat = new int[GameState.PlayerCount];
+            for (int lobby = 0; lobby < GameState.PlayerCount; lobby++)
+                _roundToLobbySeat[_lobbyToRoundSeat[lobby]] = lobby;
+            RoundSeat = _lobbyToRoundSeat[0];
+
+            var identities = new MatchSeatIdentity[GameState.PlayerCount];
+            for (int rSeat = 0; rSeat < GameState.PlayerCount; rSeat++)
+            {
+                var seat = lobbySeats[_roundToLobbySeat[rSeat]];
+                identities[rSeat] = new MatchSeatIdentity(
+                    !seat.IsAi,
+                    seat.IsAi ? MatchAvatarCatalog.Find(draw[rSeat]).DisplayName : seat.Nickname,
+                    draw[rSeat]);
+            }
+
             _roundId = round;
             _expectTable = true;
             _hostMatch = new LanMatchHost(round, identities, () => _roundClock.ElapsedMilliseconds, PrepareAnimation);
@@ -59,7 +78,8 @@ namespace ColdHer.Presentation
             _hostMatch.PrivateInfoSent += (seat, info) => DeliverRound(seat, "private", info, () => AddPrivate(info));
             _hostMatch.Completed += result =>
             {
-                if (_room?.TryCompleteRound(round, result) != true) return;
+                var lobbyMapped = MapEndgameWinnersToLobbySeats(result, _roundToLobbySeat);
+                if (_room?.TryCompleteRound(round, lobbyMapped) != true) return;
                 CurrentDecision = null;
                 Status = _room.Phase == LanRoomPhase.Finished ? "积分赛已达标，冠军已结算。" : "本局已结算，可以回到房间。";
                 PublishLobby();
@@ -68,15 +88,15 @@ namespace ColdHer.Presentation
             _hostMatch.ReplayReady += replay =>
             {
                 replay.RoomName = Lobby != null ? Lobby.Name : string.Empty;
-                replay.LocalViewerSeat = 0;
+                replay.LocalViewerSeat = RoundSeat;
                 CurrentRoundReplay = replay;
                 ReplayStorage.Save(replay);
                 string payload = MatchReplayCodec.EncodeBase64(replay);
                 if (_room != null)
                 {
-                    for (int seat = 1; seat < GameState.PlayerCount; seat++)
+                    for (int lobbySeat = 1; lobbySeat < GameState.PlayerCount; lobbySeat++)
                     {
-                        if (_room.TryGetRoundConnection(_roundId, seat, out long peer))
+                        if (_room.TryGetRoundConnection(_roundId, lobbySeat, out long peer))
                             Send(peer, new LanAppMessage { Kind = "replay", Payload = payload });
                     }
                 }
@@ -84,16 +104,63 @@ namespace ColdHer.Presentation
             };
             _waitForTableUntil = _roundClock.ElapsedMilliseconds + 8000;
             PublishLobby();
+            string startPayload = $"{round:D}|{string.Join(",", _lobbyToRoundSeat)}";
             foreach (long peer in _admittedPeers)
-                Send(peer, new LanAppMessage { Kind = "round-start", Payload = round.ToString("D") });
+                Send(peer, new LanAppMessage { Kind = "round-start", Payload = startPayload });
             accepted = true;
             EnterTable();
         }
 
-        private void DeliverRound<T>(int seat, string kind, T value, Action local)
+        private static int[] CreateRandomSeatPermutation(int seed)
         {
-            if (seat == 0) local();
-            else if (_room != null && _room.TryGetRoundConnection(_roundId, seat, out long peer))
+            var perm = new[] { 0, 1, 2, 3 };
+            var rng = new System.Random(seed);
+            for (int i = perm.Length - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                int tmp = perm[i];
+                perm[i] = perm[j];
+                perm[j] = tmp;
+            }
+            return perm;
+        }
+
+        private static EndgameResult MapEndgameWinnersToLobbySeats(EndgameResult result, int[] roundToLobby)
+        {
+            if (result == null || roundToLobby == null) return result;
+            var mappedWinners = new List<int>(result.WinnerPlayerIds != null ? result.WinnerPlayerIds.Count : 0);
+            if (result.WinnerPlayerIds != null)
+            {
+                for (int i = 0; i < result.WinnerPlayerIds.Count; i++)
+                {
+                    int rs = result.WinnerPlayerIds[i];
+                    mappedWinners.Add(rs >= 0 && rs < roundToLobby.Length ? roundToLobby[rs] : rs);
+                }
+            }
+            return new EndgameResult
+            {
+                PreservationSum = result.PreservationSum,
+                PreservationThreshold = result.PreservationThreshold,
+                IsPreservationSuccess = result.IsPreservationSuccess,
+                DoubtSums = result.DoubtSums,
+                ImprisonedPlayerId = result.ImprisonedPlayerId,
+                ImprisonedPlayerIds = result.ImprisonedPlayerIds,
+                FinalIdentities = result.FinalIdentities,
+                WinningPriority = result.WinningPriority,
+                Outcome = result.Outcome,
+                WinnerPlayerIds = mappedWinners,
+                Headline = result.Headline,
+                DetailReason = result.DetailReason
+            };
+        }
+
+        private void DeliverRound<T>(int roundSeat, string kind, T value, Action local)
+        {
+            int lobbySeat = _roundToLobbySeat != null && roundSeat >= 0 && roundSeat < _roundToLobbySeat.Length
+                ? _roundToLobbySeat[roundSeat]
+                : roundSeat;
+            if (lobbySeat == 0) local();
+            else if (_room != null && _room.TryGetRoundConnection(_roundId, lobbySeat, out long peer))
                 Send(peer, new LanAppMessage { Kind = kind, Payload = JsonUtility.ToJson(value) });
         }
 
@@ -148,7 +215,7 @@ namespace ColdHer.Presentation
                 }
             }
             if (!_tableBound || _tableReadySent || !InLanTable) return;
-            _tableReadySent = IsHost ? _readySeats.Add(0)
+            _tableReadySent = IsHost ? _readySeats.Add(RoundSeat >= 0 ? RoundSeat : 0)
                 : Send(_upstream, new LanAppMessage { Kind = "table-ready", Payload = _roundId.ToString("D") });
         }
 
@@ -160,7 +227,8 @@ namespace ColdHer.Presentation
             CurrentDecision = null;
             if (_hostMatch != null)
             {
-                if (!_hostMatch.Submit(0, _roundId, reply.DecisionId, optionId))
+                int hostRoundSeat = RoundSeat >= 0 ? RoundSeat : 0;
+                if (!_hostMatch.Submit(hostRoundSeat, _roundId, reply.DecisionId, optionId))
                 { if (CurrentDecision == null) CurrentDecision = prompt; return false; }
             }
             else if (!Send(_upstream, new LanAppMessage { Kind = "choice", Payload = JsonUtility.ToJson(reply) }))
@@ -171,53 +239,79 @@ namespace ColdHer.Presentation
 
         partial void ReceiveHostRound(long peer, LanAppMessage message)
         {
-            if (_hostMatch == null || _room == null || !_room.TryGetRoundSeat(peer, _roundId, out int seat)) return;
+            if (_hostMatch == null || _room == null || !_room.TryGetRoundSeat(peer, _roundId, out int lobbySeat)) return;
+            int roundSeat = _lobbyToRoundSeat != null && lobbySeat >= 0 && lobbySeat < _lobbyToRoundSeat.Length
+                ? _lobbyToRoundSeat[lobbySeat]
+                : lobbySeat;
             if (message.Kind == "table-ready" && Guid.TryParse(message.Payload, out var readyRound) && readyRound == _roundId)
-                _readySeats.Add(seat);
+                _readySeats.Add(roundSeat);
             else if (message.Kind == "choice")
             {
                 var reply = ParsePayload<ChoiceReply>(message.Payload);
                 if (reply != null && Guid.TryParse(reply.RoundId, out var id))
-                    _hostMatch.Submit(seat, id, reply.DecisionId, reply.OptionId);
+                    _hostMatch.Submit(roundSeat, id, reply.DecisionId, reply.OptionId);
             }
         }
 
         partial void ReceiveClientRound(LanAppMessage message)
         {
             if (LocalSeat <= 0) return;
-            if (message.Kind == "round-start" && Guid.TryParse(message.Payload, out var round) && round != _roundId)
+            if (message.Kind == "round-start" && TryParseRoundStart(message.Payload, LocalSeat, out var round, out int assignedRoundSeat) && round != _roundId)
             {
                 ResetRoundState();
                 _roundId = round;
+                RoundSeat = assignedRoundSeat;
                 _expectTable = true;
                 EnterTable();
             }
             else if (_roundId != Guid.Empty && message.Kind == "view")
             {
                 var view = ParsePayload<LanSeatView>(message.Payload);
-                if (view != null && SameRound(view.RoundId) && view.ViewerSeat == LocalSeat) SetView(view);
+                int mySeat = RoundSeat >= 0 ? RoundSeat : LocalSeat;
+                if (view != null && SameRound(view.RoundId) && view.ViewerSeat == mySeat) SetView(view);
             }
             else if (_roundId != Guid.Empty && message.Kind == "decision")
             {
                 var prompt = ParsePayload<LanDecision>(message.Payload);
-                if (prompt != null && SameRound(prompt.RoundId) && prompt.SeatId == LocalSeat) SetDecision(prompt);
+                int mySeat = RoundSeat >= 0 ? RoundSeat : LocalSeat;
+                if (prompt != null && SameRound(prompt.RoundId) && prompt.SeatId == mySeat) SetDecision(prompt);
             }
             else if (_roundId != Guid.Empty && message.Kind == "private")
             {
                 var info = ParsePayload<LanPrivateInfo>(message.Payload);
-                if (info != null && SameRound(info.RoundId) && info.ViewerSeat == LocalSeat) AddPrivate(info);
+                int mySeat = RoundSeat >= 0 ? RoundSeat : LocalSeat;
+                if (info != null && SameRound(info.RoundId) && info.ViewerSeat == mySeat) AddPrivate(info);
             }
             else if (_roundId != Guid.Empty && message.Kind == "replay")
             {
                 var replay = MatchReplayCodec.DecodeBase64(message.Payload);
                 if (replay != null && replay.Frames != null && replay.Frames.Count >= 2)
                 {
-                    replay.LocalViewerSeat = LocalSeat;
+                    replay.LocalViewerSeat = RoundSeat >= 0 ? RoundSeat : LocalSeat;
                     CurrentRoundReplay = replay;
                     ReplayStorage.Save(replay);
                     ReplayAvailable?.Invoke();
                 }
             }
+        }
+
+        private static bool TryParseRoundStart(string payload, int lobbySeat, out Guid round, out int roundSeat)
+        {
+            round = Guid.Empty;
+            roundSeat = lobbySeat;
+            if (string.IsNullOrEmpty(payload)) return false;
+            var parts = payload.Split('|');
+            if (!Guid.TryParse(parts[0], out round)) return false;
+            if (parts.Length >= 2)
+            {
+                var nums = parts[1].Split(',');
+                if (nums.Length == GameState.PlayerCount && lobbySeat >= 0 && lobbySeat < nums.Length
+                    && int.TryParse(nums[lobbySeat], out int parsed) && parsed >= 0 && parsed < GameState.PlayerCount)
+                {
+                    roundSeat = parsed;
+                }
+            }
+            return true;
         }
 
         private bool SameRound(string id) => Guid.TryParse(id, out var round) && round == _roundId;
@@ -228,10 +322,13 @@ namespace ColdHer.Presentation
             catch (ArgumentException) { return null; }
         }
 
-        partial void RoundPeerDisconnected(int seat)
+        partial void RoundPeerDisconnected(int lobbySeat)
         {
-            _readySeats.Remove(seat);
-            _hostMatch?.Drop(seat);
+            int roundSeat = _lobbyToRoundSeat != null && lobbySeat >= 0 && lobbySeat < _lobbyToRoundSeat.Length
+                ? _lobbyToRoundSeat[lobbySeat]
+                : lobbySeat;
+            _readySeats.Remove(roundSeat);
+            _hostMatch?.Drop(roundSeat);
         }
 
         public void ReturnToLobby()
@@ -267,6 +364,7 @@ namespace ColdHer.Presentation
             _tableBound = _tableReadySent = false;
             _nextScene = null;
             _readySeats.Clear(); _privateJournal.Clear();
+            _lobbyToRoundSeat = null; _roundToLobbySeat = null; RoundSeat = -1;
             CurrentView = null; CurrentDecision = null; CurrentRoundReplay = null;
             _resumeGame = null;
         }

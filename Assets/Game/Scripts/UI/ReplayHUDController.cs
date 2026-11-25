@@ -55,22 +55,22 @@ namespace ColdHer.UI
             _root = gameObject;
             _totalFrames = record != null && record.Frames != null ? record.Frames.Count : 1;
 
-            // 顶部统一暗夜熏黑黄铜播控台（高度 140px，稳居顶部留白区，零遮挡牌桌与人物）
-            var deck = UIStyleHelper.CreateSmokedPanel("ReplayTopDeck", transform, 0.96f);
+            // 顶部统一暗夜熏黑黄铜播控台（1340x132，稳居顶部安全带，零遮挡牌桌与人物）
+            var deck = UIStyleHelper.CreateSmokedPanel("ReplayTopDeck", transform, 0.95f);
             var drt = deck.rectTransform;
             drt.anchorMin = new Vector2(0.5f, 1f);
             drt.anchorMax = new Vector2(0.5f, 1f);
             drt.pivot = new Vector2(0.5f, 1f);
-            drt.anchoredPosition = new Vector2(0f, -8f);
-            drt.sizeDelta = new Vector2(1280f, 140f);
+            drt.anchoredPosition = new Vector2(0f, -10f);
+            drt.sizeDelta = new Vector2(1340f, 132f);
 
-            // ========== 第 1 行：步数状态 + 视角切换 + 犯人追踪 + 退出 ==========
+            // ========== 第 1 行：步数状态 + 主视角切换 + 犯人追踪 + 退出 ==========
             var row1 = UIStyleHelper.CreateRect("Row1_Header", drt);
             row1.anchorMin = new Vector2(0f, 1f);
             row1.anchorMax = new Vector2(1f, 1f);
             row1.pivot = new Vector2(0.5f, 1f);
             row1.anchoredPosition = new Vector2(0f, -10f);
-            row1.sizeDelta = new Vector2(-36f, 34f);
+            row1.sizeDelta = new Vector2(-36f, 32f);
 
             var stepPill = UIStyleHelper.CreateBrassPill("StepBadge", row1, 0.96f);
             stepPill.raycastTarget = false;
@@ -78,18 +78,18 @@ namespace ColdHer.UI
             stepPill.rectTransform.anchorMax = new Vector2(0f, 1f);
             stepPill.rectTransform.pivot = new Vector2(0f, 0.5f);
             stepPill.rectTransform.anchoredPosition = Vector2.zero;
-            stepPill.rectTransform.sizeDelta = new Vector2(246f, 0f);
-            _stepBadgeText = UIStyleHelper.CreateText("Txt", stepPill.transform, "复盘 · 1 / 1", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            stepPill.rectTransform.sizeDelta = new Vector2(226f, 0f);
+            _stepBadgeText = UIStyleHelper.CreateText("Txt", stepPill.transform, "第 1/1 步 · 回合 1", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             _stepBadgeText.enableWordWrapping = false;
             UIStyleHelper.StretchFull(_stepBadgeText.rectTransform, 10f, 0f);
 
-            // 视角切换组（-1=上帝视角, 0..3=四席）
+            // 视角切换组（-1=上帝视角, 0..3=直切对应角色主视角）
             var perspRow = UIStyleHelper.CreateRect("PerspectiveRow", row1);
             perspRow.anchorMin = new Vector2(0f, 0f);
             perspRow.anchorMax = new Vector2(0f, 1f);
             perspRow.pivot = new Vector2(0f, 0.5f);
-            perspRow.anchoredPosition = new Vector2(258f, 0f);
-            perspRow.sizeDelta = new Vector2(564f, 0f);
+            perspRow.anchoredPosition = new Vector2(240f, 0f);
+            perspRow.sizeDelta = new Vector2(640f, 0f);
             var phlg = perspRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             phlg.spacing = 6f;
             phlg.childAlignment = TextAnchor.MiddleLeft;
@@ -97,7 +97,7 @@ namespace ColdHer.UI
             phlg.childControlHeight = true;
             phlg.childForceExpandHeight = true;
 
-            AddPerspectivePill(perspRow, -1, "上帝视角", 96f);
+            AddPerspectivePill(perspRow, -1, "上帝视角", 94f);
             for (int p = 0; p < GameState.PlayerCount; p++)
             {
                 string seatName = (record != null && record.Seats != null && p < record.Seats.Length && !string.IsNullOrEmpty(record.Seats[p].DisplayName))
@@ -105,7 +105,7 @@ namespace ColdHer.UI
                     : $"座位{p + 1}";
                 if (record != null && p == record.LocalViewerSeat && seatName != "你")
                     seatName = $"{seatName}(你)";
-                AddPerspectivePill(perspRow, p, seatName, 108f);
+                AddPerspectivePill(perspRow, p, $"{p + 1}号·{seatName}", 124f);
             }
 
             // 犯人追踪徽章
@@ -114,23 +114,23 @@ namespace ColdHer.UI
             _prisonerBadgeBg.rectTransform.anchorMin = new Vector2(1f, 0f);
             _prisonerBadgeBg.rectTransform.anchorMax = new Vector2(1f, 1f);
             _prisonerBadgeBg.rectTransform.pivot = new Vector2(1f, 0.5f);
-            _prisonerBadgeBg.rectTransform.anchoredPosition = new Vector2(-120f, 0f);
+            _prisonerBadgeBg.rectTransform.anchoredPosition = new Vector2(-114f, 0f);
             _prisonerBadgeBg.rectTransform.sizeDelta = new Vector2(276f, 0f);
-            _prisonerBadgeText = UIStyleHelper.CreateText("Txt", _prisonerBadgeBg.transform, "犯人位置", 14f, new Color(1f, 0.88f, 0.80f, 1f), TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _prisonerBadgeText = UIStyleHelper.CreateText("Txt", _prisonerBadgeBg.transform, "犯人位置", 13.5f, new Color(1f, 0.88f, 0.80f, 1f), TextAlignmentOptions.Center, bold: true, useSerif: true);
             _prisonerBadgeText.enableWordWrapping = false;
             _prisonerBadgeText.enableAutoSizing = true;
             _prisonerBadgeText.fontSizeMin = 11.5f;
-            _prisonerBadgeText.fontSizeMax = 14f;
+            _prisonerBadgeText.fontSizeMax = 13.5f;
             _prisonerBadgeText.overflowMode = TextOverflowModes.Ellipsis;
             UIStyleHelper.StretchFull(_prisonerBadgeText.rectTransform, 10f, 0f);
 
-            var exitBtn = UIStyleHelper.CreateButton("ExitReplayBtn", row1, "退出复盘", 14.5f, UIStyleHelper.ButtonAccentWine, () => OnExitRequested?.Invoke(), useSerif: true);
+            var exitBtn = AddTransportButton(row1, "退出复盘", 102f, UIStyleHelper.ButtonAccentWine, () => OnExitRequested?.Invoke());
             var ert = exitBtn.GetComponent<RectTransform>();
             ert.anchorMin = new Vector2(1f, 0f);
             ert.anchorMax = new Vector2(1f, 1f);
             ert.pivot = new Vector2(1f, 0.5f);
             ert.anchoredPosition = Vector2.zero;
-            ert.sizeDelta = new Vector2(108f, 0f);
+            ert.sizeDelta = new Vector2(102f, 0f);
 
             // ========== 第 2 行：嵌入深绒布关键事件解说槽 ==========
             var narrationTray = UIStyleHelper.CreateVelvetTray("NarrationTray", drt, 0.95f);
@@ -138,31 +138,31 @@ namespace ColdHer.UI
             narrationTray.rectTransform.anchorMin = new Vector2(0f, 1f);
             narrationTray.rectTransform.anchorMax = new Vector2(1f, 1f);
             narrationTray.rectTransform.pivot = new Vector2(0.5f, 1f);
-            narrationTray.rectTransform.anchoredPosition = new Vector2(0f, -49f);
-            narrationTray.rectTransform.sizeDelta = new Vector2(-36f, 36f);
+            narrationTray.rectTransform.anchoredPosition = new Vector2(0f, -48f);
+            narrationTray.rectTransform.sizeDelta = new Vector2(-36f, 34f);
 
-            _narrationText = UIStyleHelper.CreateText("NarrationTxt", narrationTray.transform, "", 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: false, useSerif: true);
+            _narrationText = UIStyleHelper.CreateText("NarrationTxt", narrationTray.transform, "", 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: false, useSerif: true);
             _narrationText.enableWordWrapping = false;
             _narrationText.enableAutoSizing = true;
-            _narrationText.fontSizeMin = 12.5f;
-            _narrationText.fontSizeMax = 15.5f;
+            _narrationText.fontSizeMin = 12f;
+            _narrationText.fontSizeMax = 15f;
             _narrationText.overflowMode = TextOverflowModes.Ellipsis;
             UIStyleHelper.StretchFull(_narrationText.rectTransform, 16f, 2f);
 
-            // ========== 第 3 行：播控按钮组 + 带彩色关键帧标点的时间轴 ==========
+            // ========== 第 3 行：播控胶囊组 + 带彩色关键帧标点的时间轴 ==========
             var row3 = UIStyleHelper.CreateRect("Row3_Controls", drt);
             row3.anchorMin = new Vector2(0f, 0f);
             row3.anchorMax = new Vector2(1f, 0f);
             row3.pivot = new Vector2(0.5f, 0f);
-            row3.anchoredPosition = new Vector2(0f, 12f);
-            row3.sizeDelta = new Vector2(-36f, 38f);
+            row3.anchoredPosition = new Vector2(0f, 11f);
+            row3.sizeDelta = new Vector2(-36f, 34f);
 
             var btnGroup = UIStyleHelper.CreateRect("TransportBtns", row3);
             btnGroup.anchorMin = new Vector2(0f, 0f);
             btnGroup.anchorMax = new Vector2(0f, 1f);
             btnGroup.pivot = new Vector2(0f, 0.5f);
             btnGroup.anchoredPosition = Vector2.zero;
-            btnGroup.sizeDelta = new Vector2(436f, 0f);
+            btnGroup.sizeDelta = new Vector2(430f, 0f);
             var bhlg = btnGroup.gameObject.AddComponent<HorizontalLayoutGroup>();
             bhlg.spacing = 6f;
             bhlg.childAlignment = TextAnchor.MiddleLeft;
@@ -170,21 +170,21 @@ namespace ColdHer.UI
             bhlg.childControlHeight = true;
             bhlg.childForceExpandHeight = true;
 
-            AddTransportButton(btnGroup, "|<", 44f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(0));
-            AddTransportButton(btnGroup, "◀ 上步", 76f, UIStyleHelper.ButtonNormal, () => OnStepPrev?.Invoke());
-            var playBtn = AddTransportButton(btnGroup, "▶ 播放", 92f, UIStyleHelper.ButtonAccentJade, () => OnTogglePlay?.Invoke());
+            AddTransportButton(btnGroup, "开局", 56f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(0));
+            AddTransportButton(btnGroup, "上一步", 74f, UIStyleHelper.ButtonNormal, () => OnStepPrev?.Invoke());
+            var playBtn = AddTransportButton(btnGroup, "播放", 76f, UIStyleHelper.ButtonAccentJade, () => OnTogglePlay?.Invoke());
             _playPauseLabel = playBtn.GetComponentInChildren<TMP_Text>();
-            AddTransportButton(btnGroup, "下步 ▶", 76f, UIStyleHelper.ButtonNormal, () => OnStepNext?.Invoke());
-            AddTransportButton(btnGroup, ">|", 44f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(Mathf.Max(0, _totalFrames - 1)));
-            var speedBtn = AddTransportButton(btnGroup, "1.0x", 64f, new Color(0.28f, 0.22f, 0.16f, 0.96f), () => OnToggleSpeed?.Invoke());
+            AddTransportButton(btnGroup, "下一步", 74f, UIStyleHelper.ButtonNormal, () => OnStepNext?.Invoke());
+            AddTransportButton(btnGroup, "终局", 56f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(Mathf.Max(0, _totalFrames - 1)));
+            var speedBtn = AddTransportButton(btnGroup, "1x", 50f, new Color(0.28f, 0.22f, 0.16f, 0.96f), () => OnToggleSpeed?.Invoke());
             _speedLabel = speedBtn.GetComponentInChildren<TMP_Text>();
 
             // 右侧时间轴轨道 + 关键帧彩色标点层
             var sliderWrap = UIStyleHelper.CreateRect("TimelineWrap", row3);
             sliderWrap.anchorMin = new Vector2(0f, 0f);
             sliderWrap.anchorMax = new Vector2(1f, 1f);
-            sliderWrap.offsetMin = new Vector2(452f, 2f);
-            sliderWrap.offsetMax = new Vector2(-8f, -2f);
+            sliderWrap.offsetMin = new Vector2(436f, 0f);
+            sliderWrap.offsetMax = new Vector2(-8f, 0f);
 
             var sliderGo = new GameObject("TimelineSlider", typeof(RectTransform), typeof(Slider));
             sliderGo.transform.SetParent(sliderWrap, false);
@@ -251,8 +251,15 @@ namespace ColdHer.UI
 
         private static Button AddTransportButton(Transform parent, string label, float width, Color bg, UnityEngine.Events.UnityAction onClick)
         {
-            var btn = UIStyleHelper.CreateButton($"Btn_{label}", parent, label, 14f, bg, onClick, useSerif: true);
-            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(width, 36f);
+            var btn = UIStyleHelper.CreatePillButton($"Btn_{label}", parent, label, 14f, bg, onClick, useBrassStyle: false);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(width, 32f);
+            var txt = btn.GetComponentInChildren<TMP_Text>();
+            if (txt != null)
+            {
+                txt.enableWordWrapping = false;
+                txt.fontStyle = FontStyles.Bold;
+                UIStyleHelper.StretchFull(txt.rectTransform, 6f, 0f);
+            }
             return btn;
         }
 
@@ -288,14 +295,14 @@ namespace ColdHer.UI
         {
             if (record == null || frame == null) return;
 
-            _stepBadgeText.text = $"复盘 · 第 {frameIndex + 1}/{record.Frames.Count} 步 · 回合 {frame.TurnNumber + 1}";
+            _stepBadgeText.text = $"第 {frameIndex + 1}/{record.Frames.Count} 步 · 回合 {frame.TurnNumber + 1}";
 
             _suppressSliderCallback = true;
             _timelineSlider.SetValueWithoutNotify(frameIndex);
             _suppressSliderCallback = false;
 
-            if (_playPauseLabel != null) _playPauseLabel.text = isPlaying ? "❚❚ 暂停" : "▶ 播放";
-            if (_speedLabel != null) _speedLabel.text = $"{speed:0.0}x";
+            if (_playPauseLabel != null) _playPauseLabel.text = isPlaying ? "暂停" : "播放";
+            if (_speedLabel != null) _speedLabel.text = speed > 1.5f ? "2x" : "1x";
 
             // 高亮当前激活视角按钮
             for (int i = 0; i < _perspectiveBgs.Count; i++)

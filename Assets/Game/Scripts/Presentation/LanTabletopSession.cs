@@ -94,8 +94,9 @@ namespace ColdHer.Presentation
             _raycast.OnPlayerTargetClicked -= SelectDisplayTarget;
         }
 
-        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
-        private int LogicalSeat(int displaySeat) => (displaySeat + _session.LocalSeat) % GameState.PlayerCount;
+        private int ActiveRoundSeat => _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
+        private int DisplaySeat(int seat) => seat < 0 ? -1 : (seat - ActiveRoundSeat + GameState.PlayerCount) % GameState.PlayerCount;
+        private int LogicalSeat(int displaySeat) => (displaySeat + ActiveRoundSeat) % GameState.PlayerCount;
         private static int SlotKey(LanCardSlot card) => (card.Zone + 1) * 10000 + (card.OwnerSeat + 1) * 100 + card.SlotIndex + 1;
 
         private void BuildHud(Transform canvas)
@@ -387,8 +388,8 @@ namespace ColdHer.Presentation
                     break;
                 case LanDecisionKind.HandCard:
                     var state = GameState.CreateEmpty();
-                    foreach (var o in options) state.Players[_session.LocalSeat].Hand.Add(CardInstance.Create(o.OptionId, (CardType)o.CardType));
-                    _modal.ShowSelectHandCard(state, _session.LocalSeat, prompt.Prompt, options.Select(o => o.OptionId).ToList(),
+                    foreach (var o in options) state.Players[ActiveRoundSeat].Hand.Add(CardInstance.Create(o.OptionId, (CardType)o.CardType));
+                    _modal.ShowSelectHandCard(state, ActiveRoundSeat, prompt.Prompt, options.Select(o => o.OptionId).ToList(),
                         skip != null, cid => _session.SubmitChoice(cid < 0 && skip != null ? skip.OptionId : cid));
                     break;
                 case LanDecisionKind.ZoneCard:
@@ -428,7 +429,7 @@ namespace ColdHer.Presentation
             if (_lastView?.HasEndgame == true) status = "本局已结算";
             else if (choice != null) status = $"请操作 · {_session.SecondsRemaining} 秒";
             else if (_lastView != null && _lastView.CurrentTurnSeat >= 0)
-                status = $"第 {_lastView.TurnCount + 1} 回合 · {_lastView.Seats[_lastView.CurrentTurnSeat].DisplayName}";
+                status = $"第 {_lastView.TurnCount + 1} 回合 · {_lastView.Seats[_lastView.CurrentTurnSeat].DisplayName} ({ActiveRoundSeat + 1}号位)";
             if (_lastStatus == status) return;
             _lastStatus = status;
             _gameHud?.RefreshLanStatus(status, choice != null);
@@ -445,7 +446,7 @@ namespace ColdHer.Presentation
                 FinalIdentities = result.FinalIdentities.Select(x => (CardType)x).ToArray(),
                 WinningPriority = result.WinningPriority, Outcome = result.Outcome, WinnerPlayerIds = result.WinnerSeats.ToList(),
                 Headline = result.Headline, DetailReason = result.DetailReason
-            }, _director, _session.LocalSeat, isLan: true, onReviewClicked: reviewAction);
+            }, _director, ActiveRoundSeat, isLan: true, onReviewClicked: reviewAction);
         }
 
         private void RefreshEndgameReplayButton()

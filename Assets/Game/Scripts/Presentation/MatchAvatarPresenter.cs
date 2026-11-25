@@ -26,11 +26,15 @@ namespace ColdHer.Presentation
             return null;
         }
 
-        public static MatchSeatIdentity[] CreateSoloIdentities()
+        public static MatchSeatIdentity[] CreateSoloIdentities(int humanSeat = 0)
         {
             var roster = DrawAvailable(Guid.NewGuid().GetHashCode());
-            return roster?.Select((id, seat) => new MatchSeatIdentity(seat == 0,
-                seat == 0 ? "你" : MatchAvatarCatalog.Find(id).DisplayName, id)).ToArray();
+            if (roster == null) return null;
+            int clampedHuman = ((humanSeat % GameState.PlayerCount) + GameState.PlayerCount) % GameState.PlayerCount;
+            return roster.Select((id, seat) => new MatchSeatIdentity(
+                seat == clampedHuman,
+                seat == clampedHuman ? "你" : MatchAvatarCatalog.Find(id).DisplayName,
+                id)).ToArray();
         }
 
         public static void ApplySeat(int displaySeat, string avatarId, string displayName)

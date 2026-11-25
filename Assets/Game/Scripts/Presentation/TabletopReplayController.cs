@@ -109,7 +109,7 @@ namespace ColdHer.Presentation
             // 创建 24 张复盘 3D 卡牌
             SpawnReplayCards();
 
-            // 绑定悬停检视
+            // 绑定悬停检视（支持卡牌放大镜 + 旋转后 3D 人物档案）
             if (_raycast != null)
             {
                 _previousRaycastInputEnabled = _raycast.InputEnabled;
@@ -117,6 +117,7 @@ namespace ColdHer.Presentation
                 _raycast.SetDoubtZoneSelectionMode(false);
                 _raycast.SetPlayerTargetSelectionMode(false);
                 _raycast.OnCardHovered += HandleCardHovered;
+                _raycast.OnStudentHovered += HandleStudentHovered;
             }
 
             // 构建顶部暗夜雕金复盘控制栏
@@ -149,6 +150,7 @@ namespace ColdHer.Presentation
             if (_raycast != null)
             {
                 _raycast.OnCardHovered -= HandleCardHovered;
+                _raycast.OnStudentHovered -= HandleStudentHovered;
                 if (restoreSceneObjects) _raycast.InputEnabled = _previousRaycastInputEnabled;
             }
 
@@ -173,6 +175,12 @@ namespace ColdHer.Presentation
                 {
                     if (_hiddenExistingCards[i] != null) _hiddenExistingCards[i].SetActive(true);
                 }
+                // 退出原地复盘时将 3D 角色与怀疑区还原回本机默认视角座位
+                if (_perspectiveSeat >= 0 && _record != null && _perspectiveSeat != _record.LocalViewerSeat)
+                {
+                    _perspectiveSeat = -1;
+                    ApplyReplaySeatAvatars();
+                }
             }
             _hiddenExistingCards.Clear();
 
@@ -181,6 +189,7 @@ namespace ColdHer.Presentation
                 if (_gameHud != null)
                 {
                     _gameHud.HideCardInspector();
+                    _gameHud.HideStudentDossier();
                     _gameHud.SetReplayOverlayMode(false);
                 }
                 if (_actionLogPanel != null) _actionLogPanel.SetReplayOverlayMode(false);
@@ -221,30 +230,60 @@ namespace ColdHer.Presentation
             }
         }
 
+        private int ActiveAnchorSeat => _perspectiveSeat >= 0 ? _perspectiveSeat : _record.LocalViewerSeat;
+
         private int ToDisplaySeat(int logicalSeat)
         {
             if (logicalSeat < 0) return -1;
-            return (logicalSeat - _record.LocalViewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            return (logicalSeat - ActiveAnchorSeat + GameState.PlayerCount) % GameState.PlayerCount;
+        }
+
+        private int ToLogicalSeat(int displaySeat)
+        {
+            return (displaySeat + ActiveAnchorSeat) % GameState.PlayerCount;
+        }
+
+        private string ResolveAvatarId(int logicalSeat)
+        {
+            if (_record != null && _record.Seats != null && logicalSeat >= 0 && logicalSeat < _record.Seats.Length)
+            {
+                string id = _record.Seats[logicalSeat].AvatarId;
+                if (!string.IsNullOrEmpty(id)) return id;
+            }
+
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            if (_record != null && _record.Seats != null)
+            {
+                for (int i = 0; i < _record.Seats.Length; i++)
+                    if (!string.IsNullOrEmpty(_record.Seats[i].AvatarId)) used.Add(_record.Seats[i].AvatarId);
+            }
+            for (int i = 0; i < MatchAvatarCatalog.All.Count; i++)
+            {
+                string cand = MatchAvatarCatalog.All[i].Id;
+                if (!used.Contains(cand)) return cand;
+            }
+            return MatchAvatarCatalog.All[0].Id;
         }
 
         private void ApplyReplaySeatAvatars()
         {
-            if (_record.Seats == null) return;
-            for (int logical = 0; logical < _record.Seats.Length; logical++)
+            if (_record == null || _record.Seats == null) return;
+            for (int display = 1; display < GameState.PlayerCount; display++)
             {
-                int display = ToDisplaySeat(logical);
-                if (display <= 0) continue;
+                int logical = ToLogicalSeat(display);
+                if (logical < 0 || logical >= _record.Seats.Length) continue;
                 var s = _record.Seats[logical];
-                if (!string.IsNullOrEmpty(s.AvatarId))
+                string avatarId = ResolveAvatarId(logical);
+                if (!string.IsNullOrEmpty(avatarId))
                 {
-                    MatchAvatarPresenter.ApplySeat(display, s.AvatarId, s.DisplayName);
+                    MatchAvatarPresenter.ApplySeat(display, avatarId, s.DisplayName);
                 }
             }
             var doubtZones = FindObjectsOfType<DoubtZoneTarget>(true);
             for (int i = 0; i < doubtZones.Length; i++)
             {
                 int dSeat = doubtZones[i].TargetPlayerId;
-                int logicalSeat = (dSeat + _record.LocalViewerSeat) % GameState.PlayerCount;
+                int logicalSeat = ToLogicalSeat(dSeat);
                 if (logicalSeat >= 0 && logicalSeat < _record.Seats.Length)
                 {
                     doubtZones[i].SetOwnerDisplayName(_record.Seats[logicalSeat].DisplayName);
@@ -321,6 +360,8 @@ namespace ColdHer.Presentation
         {
             AudioManager.EnsureInstance().PlayUiClick();
             _perspectiveSeat = seat;
+            if (_gameHud != null) _gameHud.HideStudentDossier();
+            ApplyReplaySeatAvatars();
             ApplyFrame(_currentFrameIndex, animate: false);
         }
 
@@ -437,6 +478,25 @@ namespace ColdHer.Presentation
         {
             if (_replayHud == null || _record == null || _currentFrameIndex < 0 || _currentFrameIndex >= _record.Frames.Count) return;
             _replayHud.RefreshFrameUI(_record, _record.Frames[_currentFrameIndex], _currentFrameIndex, _perspectiveSeat, _isPlaying, _playbackSpeed);
+        }
+
+        private void HandleStudentHovered(int displaySeat)
+        {
+            if (_gameHud == null || !_isActive || _record == null || _record.Seats == null) return;
+            if (displaySeat < 1 || displaySeat > 3)
+            {
+                _gameHud.HideStudentDossier();
+                return;
+            }
+            int logical = ToLogicalSeat(displaySeat);
+            if (logical < 0 || logical >= _record.Seats.Length)
+            {
+                _gameHud.HideStudentDossier();
+                return;
+            }
+            var seat = _record.Seats[logical];
+            var frame = _record.Frames[_currentFrameIndex];
+            _gameHud.ShowStudentDossier(displaySeat, null, frame.ActiveSeat == logical, ResolveAvatarId(logical), seat.DisplayName, !seat.IsHuman);
         }
 
         private void HandleCardHovered(CardView view)
