@@ -104,7 +104,8 @@ namespace ColdHer.Core
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
             if (knowledge == null) throw new ArgumentNullException(nameof(knowledge));
-            if (viewerPlayerId < 0 || viewerPlayerId >= GameState.PlayerCount) throw new ArgumentOutOfRangeException(nameof(viewerPlayerId));
+            int seatCount = state.SeatCount;
+            if (viewerPlayerId < 0 || viewerPlayerId >= seatCount) throw new ArgumentOutOfRangeException(nameof(viewerPlayerId));
 
             var tokenMap = new Dictionary<int, int>();
             int nextToken = 1;
@@ -130,8 +131,8 @@ namespace ColdHer.Core
                 ownHand.Add(new ObservedCard(token, card.Type, viewerPlayerId, i, CardZone.Hand));
             }
 
-            var players = new List<ObservedPlayer>();
-            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            var players = new List<ObservedPlayer>(seatCount);
+            for (int playerId = 0; playerId < seatCount; playerId++)
             {
                 var seat = state.Players[playerId];
                 var faceUp = new List<ObservedCard>();

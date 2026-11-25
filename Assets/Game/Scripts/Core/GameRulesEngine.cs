@@ -62,18 +62,23 @@ namespace ColdHer.Core
         public void StartNewMatch(
             IPlayerAgent[] agents,
             int seed = -1,
-            int preservationThreshold = CardSpec.OfficialFourPlayerPreservationThreshold,
-            int maxTurnLimit = 60,
+            int preservationThreshold = -1,
+            int maxTurnLimit = -1,
             bool autoRunFirstTurn = true,
             IReadOnlyList<MatchSeatIdentity> identities = null)
         {
-            if (agents == null || agents.Length != GameState.PlayerCount)
-                throw new ArgumentException("必须提供 4 名玩家代理。");
-            if (identities != null && (identities.Count != GameState.PlayerCount
+            if (agents == null || !MatchRulePreset.IsSupported(agents.Length))
+                throw new ArgumentException("必须提供 3 至 6 名玩家代理。", nameof(agents));
+            int seatCount = agents.Length;
+            if (identities != null && (identities.Count != seatCount
                 || identities.Any(identity => identity == null || string.IsNullOrWhiteSpace(identity.DisplayName)
                     || MatchAvatarCatalog.Find(identity.AvatarId) == null)
-                || identities.Select(identity => identity.AvatarId).Distinct(StringComparer.Ordinal).Count() != GameState.PlayerCount))
+                || identities.Select(identity => identity.AvatarId).Distinct(StringComparer.Ordinal).Count() != seatCount))
                 throw new ArgumentException("座位信息不完整，或包含无效、重复角色。", nameof(identities));
+
+            var preset = MatchRulePreset.ForPlayerCount(seatCount);
+            int resolvedThreshold = preservationThreshold > 0 ? preservationThreshold : preset.DefaultPreservationThreshold;
+            int resolvedTurnLimit = maxTurnLimit > 0 ? maxTurnLimit : preset.MaxTurnLimit;
 
             _isCancelled = false;
             _stepQueue.Clear();
@@ -92,7 +97,11 @@ namespace ColdHer.Core
             int actualSeed = seed >= 0 ? seed : Environment.TickCount ^ Guid.NewGuid().GetHashCode();
             _rng = new Random(actualSeed);
 
-            State = GameState.CreateEmpty(preservationThreshold, maxTurnLimit);
+            State = GameState.CreateEmpty(resolvedThreshold, resolvedTurnLimit, seatCount);
+            if (seatCount != GameState.DefaultPlayerCount)
+            {
+                State.ConfiguredDeckTypes = preset.CopyDeckTypes();
+            }
             if (identities != null)
                 for (int i = 0; i < identities.Count; i++)
                 {
@@ -106,16 +115,16 @@ namespace ColdHer.Core
                 }
             State.MatchSeed = actualSeed;
             State.Phase = GamePhase.InProgress;
-            Knowledge = new PlayerKnowledgeTracker();
+            Knowledge = new PlayerKnowledgeTracker(seatCount);
 
-            // 洗牌并发放官方 4 人局 24 张标准牌堆（每人 6 张）
-            var deck = CardSpec.CreateStandardDeck();
+            // 洗牌并发放对应人数官方牌堆（3人18张/4人24张/5人25张/6人24张）
+            var deck = preset.CreateDeck();
             Shuffle(deck);
 
             int firstPlayer = 0;
             for (int i = 0; i < deck.Count; i++)
             {
-                int seatId = i % GameState.PlayerCount;
+                int seatId = i % seatCount;
                 var card = deck[i];
                 card.Zone = CardZone.Hand;
                 card.OwnerPlayerId = seatId;
@@ -160,7 +169,7 @@ namespace ColdHer.Core
             _pendingDecisionContinuation = null;
             State = customState;
             _pendingHandChoiceBatch = null;
-            Knowledge = customKnowledge ?? new PlayerKnowledgeTracker();
+            Knowledge = customKnowledge ?? new PlayerKnowledgeTracker(customState != null ? customState.SeatCount : GameState.DefaultPlayerCount);
             _agents = agents;
             _rng = new Random(seed);
             LastEndgameResult = null;
@@ -184,7 +193,7 @@ namespace ColdHer.Core
             }
 
             var clonedState = MatchSnapshot.CloneState(snapshot.State);
-            var knowledge = new PlayerKnowledgeTracker();
+            var knowledge = new PlayerKnowledgeTracker(clonedState.SeatCount);
             knowledge.ImportDto(snapshot.Knowledge);
             RestoreAIPlannerStates(snapshot.AIPlannerStates, agents);
             RestoreState(clonedState, knowledge, agents, snapshot.RngSeed, autoRun);
@@ -209,8 +218,9 @@ namespace ColdHer.Core
             int rngSeed,
             bool autoRun = true)
         {
-            if (agents == null || agents.Length != GameState.PlayerCount)
-                throw new ArgumentException("必须提供 4 名玩家代理。");
+            int expectedSeats = restoredState != null ? restoredState.SeatCount : GameState.DefaultPlayerCount;
+            if (agents == null || !MatchRulePreset.IsSupported(agents.Length) || agents.Length != expectedSeats)
+                throw new ArgumentException($"必须提供与牌局人数一致的 {expectedSeats} 名玩家代理。");
 
             _isCancelled = false;
             _stepQueue.Clear();
@@ -218,7 +228,7 @@ namespace ColdHer.Core
             _pendingDecisionContinuation = null;
             State = restoredState;
             _pendingHandChoiceBatch = null;
-            Knowledge = restoredKnowledge ?? new PlayerKnowledgeTracker();
+            Knowledge = restoredKnowledge ?? new PlayerKnowledgeTracker(expectedSeats);
             _agents = agents;
             _rng = new Random(rngSeed);
             LastEndgameResult = null;
@@ -388,7 +398,7 @@ namespace ColdHer.Core
 
             if (choice.ActionType == PlayActionType.Doubt)
             {
-                if (choice.TargetPlayerId < 0 || choice.TargetPlayerId >= GameState.PlayerCount || choice.TargetPlayerId == playerId)
+                if (choice.TargetPlayerId < 0 || choice.TargetPlayerId >= State.SeatCount || choice.TargetPlayerId == playerId)
                 {
                     reason = "怀疑对象必须是其他玩家。";
                     return false;
@@ -998,7 +1008,7 @@ namespace ColdHer.Core
                 var responders = new List<int>();
                 int alienHolder = -1;
 
-                for (int p = 0; p < GameState.PlayerCount; p++)
+                for (int p = 0; p < State.SeatCount; p++)
                 {
                     if (p == actorId) continue;
                     if (State.Players[p].HasHandCardType(CardType.Prisoner))
@@ -1217,8 +1227,9 @@ namespace ColdHer.Core
         private void ResolveNews(int actorId, CardInstance playedCard)
         {
             // 官方规则：跳过已离场锁定（仅剩 1 张底牌）的其他玩家，将手牌传给左手边下一位未锁定玩家
-            var participants = new List<int>(GameState.PlayerCount);
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            int seatCount = State.SeatCount;
+            var participants = new List<int>(seatCount);
+            for (int p = 0; p < seatCount; p++)
             {
                 if (State.Players[p].Hand.Count == 0) continue;
                 if (p == actorId || State.Players[p].Hand.Count > 1)
@@ -1242,7 +1253,7 @@ namespace ColdHer.Core
                 return;
             }
 
-            string announceMsg = participants.Count == GameState.PlayerCount
+            string announceMsg = participants.Count == seatCount
                 ? $"{State.Players[actorId].SeatName} 发动【新闻部】：全员同时选 1 张手牌传给左手边玩家！"
                 : $"{State.Players[actorId].SeatName} 发动【新闻部】：未锁定底牌的玩家各选 1 张手牌传给左手边下一位未锁定玩家！";
 
@@ -1314,7 +1325,7 @@ namespace ColdHer.Core
                     Knowledge.ObserveCard(nextSeat, cardsToPass[i]);
                 }
 
-                string passMsg = participants.Count == GameState.PlayerCount
+                string passMsg = participants.Count == State.SeatCount
                     ? "【新闻部】全员已完成向左手边传递手牌！"
                     : "【新闻部】未锁定玩家已完成向左手边传递手牌（已跳过仅剩 1 张底牌的玩家）！";
                 State.AddLog(passMsg);
@@ -1496,7 +1507,7 @@ namespace ColdHer.Core
                 Prompt = "【保健委员】请选择 1 张其他玩家正面已打出的非【保健委员】牌加入手牌："
             };
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < State.SeatCount; p++)
             {
                 if (p == actorId) continue;
                 var list = State.Players[p].FaceUpCards;
@@ -1726,7 +1737,7 @@ namespace ColdHer.Core
                 Prompt = "【共犯】请选择任意玩家面前 1 张怀疑牌进行转移："
             };
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < State.SeatCount; p++)
             {
                 var doubts = State.Players[p].DoubtCards;
                 for (int i = 0; i < doubts.Count; i++)
@@ -1839,7 +1850,7 @@ namespace ColdHer.Core
         {
             int finishedActor = State.CurrentTurnPlayerId;
             State.TurnCount++;
-            State.CurrentTurnPlayerId = (State.CurrentTurnPlayerId + 1) % GameState.PlayerCount;
+            State.CurrentTurnPlayerId = (State.CurrentTurnPlayerId + 1) % State.SeatCount;
 
             if (CheckEndgameCondition())
             {
@@ -1906,8 +1917,9 @@ namespace ColdHer.Core
 
         private List<int> GetOtherPlayerIds(int excludeId)
         {
-            var list = new List<int>(3);
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            int seatCount = State.SeatCount;
+            var list = new List<int>(seatCount - 1);
+            for (int i = 0; i < seatCount; i++)
             {
                 if (i != excludeId) list.Add(i);
             }
@@ -1916,8 +1928,9 @@ namespace ColdHer.Core
 
         private List<int> GetUnlockedOtherPlayerIds(int excludeId)
         {
-            var list = new List<int>(3);
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            int seatCount = State.SeatCount;
+            var list = new List<int>(seatCount - 1);
+            for (int i = 0; i < seatCount; i++)
             {
                 if (i != excludeId && State.Players[i].Hand.Count > 1) list.Add(i);
             }

@@ -147,6 +147,7 @@ namespace ColdHer.Core
         public AIDecisionStage DecisionStage { get; }
         public IReadOnlyList<ObservedCard> OwnHand { get; }
         public IReadOnlyList<ObservedPlayer> Players { get; }
+        public int PlayerCount => Players != null ? Players.Count : GameState.DefaultPlayerCount;
         public IReadOnlyList<ObservedCard> PreservationCards { get; }
         public IReadOnlyList<ObservedPublicAction> PublicHistory { get; }
         public IReadOnlyList<ObservedTopStudentCheck> TopStudentChecks { get; }
@@ -184,7 +185,9 @@ namespace ColdHer.Core
             PublicHistory = CopyReadOnly(publicHistory);
             TopStudentChecks = CopyReadOnly(topStudentChecks);
             ActiveTopStudentResponders = CopyReadOnly(activeTopStudentResponders);
-            DeckTypes = deckTypes == null ? CardSpec.StandardDeckTypes : CopyReadOnly(deckTypes);
+            DeckTypes = deckTypes == null
+                ? (MatchRulePreset.IsSupported(Players.Count) ? MatchRulePreset.ForPlayerCount(Players.Count).DeckTypes : CardSpec.StandardDeckTypes)
+                : CopyReadOnly(deckTypes);
             Candidates = CopyReadOnly(candidates);
             AllowSkip = allowSkip;
         }

@@ -61,15 +61,23 @@ namespace ColdHer.Core
 
     public sealed class PlayerKnowledgeTracker
     {
-        private readonly Dictionary<int, CardType>[] _knownCards = new Dictionary<int, CardType>[GameState.PlayerCount];
-        private readonly Dictionary<int, bool>[] _topStudentResponses = new Dictionary<int, bool>[GameState.PlayerCount];
-        private readonly HashSet<int>[] _unlocatedCards = new HashSet<int>[GameState.PlayerCount];
-        private readonly List<TopStudentCheckRecord>[] _topStudentChecks = new List<TopStudentCheckRecord>[GameState.PlayerCount];
-        private readonly HashSet<int>[] _activeResponders = new HashSet<int>[GameState.PlayerCount];
+        public int SeatCount { get; }
 
-        public PlayerKnowledgeTracker()
+        private readonly Dictionary<int, CardType>[] _knownCards;
+        private readonly Dictionary<int, bool>[] _topStudentResponses;
+        private readonly HashSet<int>[] _unlocatedCards;
+        private readonly List<TopStudentCheckRecord>[] _topStudentChecks;
+        private readonly HashSet<int>[] _activeResponders;
+
+        public PlayerKnowledgeTracker(int seatCount = GameState.DefaultPlayerCount)
         {
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            SeatCount = MatchRulePreset.ClampPlayerCount(seatCount);
+            _knownCards = new Dictionary<int, CardType>[SeatCount];
+            _topStudentResponses = new Dictionary<int, bool>[SeatCount];
+            _unlocatedCards = new HashSet<int>[SeatCount];
+            _topStudentChecks = new List<TopStudentCheckRecord>[SeatCount];
+            _activeResponders = new HashSet<int>[SeatCount];
+            for (int i = 0; i < SeatCount; i++)
             {
                 _knownCards[i] = new Dictionary<int, CardType>();
                 _topStudentResponses[i] = new Dictionary<int, bool>();
@@ -81,7 +89,7 @@ namespace ColdHer.Core
 
         public void Clear()
         {
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < SeatCount; i++)
             {
                 _knownCards[i].Clear();
                 _topStudentResponses[i].Clear();
@@ -93,21 +101,21 @@ namespace ColdHer.Core
 
         public void ObserveCard(int viewerId, CardInstance card)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount || card == null) return;
+            if (viewerId < 0 || viewerId >= SeatCount || card == null) return;
             _knownCards[viewerId][card.InstanceId] = card.Type;
             _unlocatedCards[viewerId].Remove(card.InstanceId);
         }
 
         public void ObserveUnlocatedCard(int viewerId, CardInstance card)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount || card == null) return;
+            if (viewerId < 0 || viewerId >= SeatCount || card == null) return;
             _knownCards[viewerId][card.InstanceId] = card.Type;
             _unlocatedCards[viewerId].Add(card.InstanceId);
         }
 
         public void ObserveAll(int viewerId, IList<CardInstance> cards)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount || cards == null) return;
+            if (viewerId < 0 || viewerId >= SeatCount || cards == null) return;
             for (int i = 0; i < cards.Count; i++)
             {
                 _knownCards[viewerId][cards[i].InstanceId] = cards[i].Type;
@@ -118,23 +126,23 @@ namespace ColdHer.Core
         public void ObserveByAll(CardInstance card)
         {
             if (card == null) return;
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < SeatCount; i++)
             {
                 _knownCards[i][card.InstanceId] = card.Type;
-            _unlocatedCards[i].Remove(card.InstanceId);
+                _unlocatedCards[i].Remove(card.InstanceId);
             }
         }
 
         public void ForgetCard(int viewerId, int cardInstanceId)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return;
+            if (viewerId < 0 || viewerId >= SeatCount) return;
             _knownCards[viewerId].Remove(cardInstanceId);
             _unlocatedCards[viewerId].Remove(cardInstanceId);
         }
 
         public void ForgetCardForAllExcept(int cardInstanceId, int keepViewerId = -1, int keepViewerId2 = -1)
         {
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < SeatCount; i++)
             {
                 if (i == keepViewerId || i == keepViewerId2) continue;
                 if (_knownCards[i].ContainsKey(cardInstanceId)) _unlocatedCards[i].Add(cardInstanceId);
@@ -145,7 +153,7 @@ namespace ColdHer.Core
             bool mayHaveMovedPrisoner = true)
         {
             if (hand == null) return;
-            for (int viewerId = 0; viewerId < GameState.PlayerCount; viewerId++)
+            for (int viewerId = 0; viewerId < SeatCount; viewerId++)
             {
                 if (viewerId == ownerPlayerId || viewerId == exceptViewerId) continue;
                 for (int i = 0; i < hand.Count; i++)
@@ -162,20 +170,23 @@ namespace ColdHer.Core
         {
             // 旁观者只知道发生了可能移走犯人或外星人的操作，不能从线索是否过期推断暗牌。
             bool couldInvalidateEvenIfKnown = movedType == CardType.Prisoner || movedType == CardType.Alien;
-            for (int viewerId = 0; viewerId < GameState.PlayerCount; viewerId++)
+            for (int viewerId = 0; viewerId < SeatCount; viewerId++)
                 if (couldInvalidateEvenIfKnown || (viewerId != ownerPlayerId && viewerId != otherInformedViewerId))
                     _activeResponders[viewerId].Remove(ownerPlayerId);
         }
 
         internal IReadOnlyList<int> GetActiveTopStudentResponders(int viewerId) =>
-            new List<int>(_activeResponders[viewerId]).AsReadOnly();
+            viewerId >= 0 && viewerId < SeatCount
+                ? new List<int>(_activeResponders[viewerId]).AsReadOnly()
+                : Array.Empty<int>();
 
         internal void RestoreActiveTopStudentResponders(int viewerId, IEnumerable<int> responders)
         {
+            if (viewerId < 0 || viewerId >= SeatCount) return;
             var active = _activeResponders[viewerId];
             active.Clear();
             foreach (int id in responders)
-                if (id >= 0 && id < GameState.PlayerCount && id != viewerId)
+                if (id >= 0 && id < SeatCount && id != viewerId)
                     active.Add(id);
         }
 
@@ -194,7 +205,7 @@ namespace ColdHer.Core
 
         public IReadOnlyList<CardType> GetUnlocatedKnownCardTypes(int viewerId)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return Array.Empty<CardType>();
+            if (viewerId < 0 || viewerId >= SeatCount) return Array.Empty<CardType>();
             var result = new List<CardType>();
             foreach (var cardId in _unlocatedCards[viewerId])
                 if (_knownCards[viewerId].TryGetValue(cardId, out var type)) result.Add(type);
@@ -202,7 +213,7 @@ namespace ColdHer.Core
         }
         public bool TryGetKnownType(int viewerId, int cardInstanceId, out CardType type)
         {
-            if (viewerId >= 0 && viewerId < GameState.PlayerCount)
+            if (viewerId >= 0 && viewerId < SeatCount)
             {
                 return _knownCards[viewerId].TryGetValue(cardInstanceId, out type);
             }
@@ -212,17 +223,17 @@ namespace ColdHer.Core
 
         public void RecordTopStudentResponse(int viewerId, int responderPlayerId, bool responded)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return;
+            if (viewerId < 0 || viewerId >= SeatCount) return;
             _topStudentResponses[viewerId][responderPlayerId] = responded;
         }
 
         public void RecordTopStudentCheck(int viewerId, int turnCount, int userPlayerId, IList<int> responderPlayerIds,
             IEnumerable<int> lockedPlayerIds = null)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return;
+            if (viewerId < 0 || viewerId >= SeatCount) return;
             var responders = new HashSet<int>(responderPlayerIds ?? Array.Empty<int>());
             var nonResponders = new List<int>();
-            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            for (int playerId = 0; playerId < SeatCount; playerId++)
             {
                 if (playerId == userPlayerId) continue;
                 bool responded = responders.Contains(playerId);
@@ -238,7 +249,7 @@ namespace ColdHer.Core
 
         public IReadOnlyList<TopStudentCheckRecord> GetTopStudentChecks(int viewerId)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return Array.Empty<TopStudentCheckRecord>();
+            if (viewerId < 0 || viewerId >= SeatCount) return Array.Empty<TopStudentCheckRecord>();
             if (_topStudentChecks[viewerId].Count > 0)
                 return new List<TopStudentCheckRecord>(_topStudentChecks[viewerId]).AsReadOnly();
 
@@ -257,13 +268,13 @@ namespace ColdHer.Core
         }
         public bool DidPlayerRespondToTopStudent(int viewerId, int targetPlayerId)
         {
-            if (viewerId < 0 || viewerId >= GameState.PlayerCount) return false;
+            if (viewerId < 0 || viewerId >= SeatCount) return false;
             return _topStudentResponses[viewerId].TryGetValue(targetPlayerId, out bool val) && val;
         }
 
         public void ClearTopStudentResponsesForAll()
         {
-            for (int i = 0; i < GameState.PlayerCount; i++)
+            for (int i = 0; i < SeatCount; i++)
             {
                 _topStudentResponses[i].Clear();
                 _topStudentChecks[i].Clear();
@@ -275,7 +286,7 @@ namespace ColdHer.Core
         public KnowledgeTrackerDto ExportDto()
         {
             var dto = new KnowledgeTrackerDto();
-            for (int v = 0; v < GameState.PlayerCount; v++)
+            for (int v = 0; v < SeatCount; v++)
             {
                 foreach (var kv in _knownCards[v])
                 {
@@ -302,7 +313,7 @@ namespace ColdHer.Core
                         ViewerId = v, ResponderPlayerId = responderId, Responded = true
                     });
             }
-            for (int v = 0; v < GameState.PlayerCount; v++)
+            for (int v = 0; v < SeatCount; v++)
             {
                 foreach (var cardId in _unlocatedCards[v])
                     if (_knownCards[v].TryGetValue(cardId, out var knownType)) dto.UnlocatedKnownCards.Add(new KnownCardEntryDto { ViewerId = v, CardInstanceId = cardId, KnownType = knownType });
@@ -333,7 +344,7 @@ namespace ColdHer.Core
                 for (int i = 0; i < dto.KnownCards.Count; i++)
                 {
                     var item = dto.KnownCards[i];
-                    if (item.ViewerId >= 0 && item.ViewerId < GameState.PlayerCount)
+                    if (item.ViewerId >= 0 && item.ViewerId < SeatCount)
                     {
                         _knownCards[item.ViewerId][item.CardInstanceId] = item.KnownType;
                     }
@@ -345,7 +356,7 @@ namespace ColdHer.Core
                 for (int i = 0; i < dto.UnlocatedKnownCards.Count; i++)
                 {
                     var item = dto.UnlocatedKnownCards[i];
-                    if (item.ViewerId < 0 || item.ViewerId >= GameState.PlayerCount) continue;
+                    if (item.ViewerId < 0 || item.ViewerId >= SeatCount) continue;
                     _knownCards[item.ViewerId][item.CardInstanceId] = item.KnownType;
                     _unlocatedCards[item.ViewerId].Add(item.CardInstanceId);
                 }
@@ -355,7 +366,7 @@ namespace ColdHer.Core
                 for (int i = 0; i < dto.TopStudentChecks.Count; i++)
                 {
                     var item = dto.TopStudentChecks[i];
-                    if (item.ViewerId < 0 || item.ViewerId >= GameState.PlayerCount) continue;
+                    if (item.ViewerId < 0 || item.ViewerId >= SeatCount) continue;
                     _topStudentChecks[item.ViewerId].Add(new TopStudentCheckRecord(
                         item.TurnCount, item.UserPlayerId, item.RespondingPlayerIds, item.NonRespondingPlayerIds,
                         item.LockedNonRespondingPlayerIds));
@@ -366,7 +377,7 @@ namespace ColdHer.Core
                 for (int i = 0; i < dto.TopStudentResponses.Count; i++)
                 {
                     var item = dto.TopStudentResponses[i];
-                    if (item.ViewerId >= 0 && item.ViewerId < GameState.PlayerCount)
+                    if (item.ViewerId >= 0 && item.ViewerId < SeatCount)
                     {
                         _topStudentResponses[item.ViewerId][item.ResponderPlayerId] = item.Responded;
                     }
@@ -374,8 +385,8 @@ namespace ColdHer.Core
             }
             if (dto.ActiveTopStudentResponders != null)
                 foreach (var item in dto.ActiveTopStudentResponders)
-                    if (item.Responded && item.ViewerId >= 0 && item.ViewerId < GameState.PlayerCount
-                        && item.ResponderPlayerId >= 0 && item.ResponderPlayerId < GameState.PlayerCount
+                    if (item.Responded && item.ViewerId >= 0 && item.ViewerId < SeatCount
+                        && item.ResponderPlayerId >= 0 && item.ResponderPlayerId < SeatCount
                         && item.ViewerId != item.ResponderPlayerId)
                         _activeResponders[item.ViewerId].Add(item.ResponderPlayerId);
         }

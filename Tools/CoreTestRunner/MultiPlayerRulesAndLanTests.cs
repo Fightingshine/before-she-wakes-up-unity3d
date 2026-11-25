@@ -14,6 +14,12 @@ namespace CoreTestRunner
                 MultiPlayer_Presets_MatchOfficialDecksThresholdsAndScenes);
             yield return (nameof(MultiPlayer_VictoryResolver_Handles3_5_6SeatsAndTies),
                 MultiPlayer_VictoryResolver_Handles3_5_6SeatsAndTies);
+            yield return (nameof(MultiPlayer_StartGame_DealsOfficialHandsFor3_5_6),
+                MultiPlayer_StartGame_DealsOfficialHandsFor3_5_6);
+            yield return (nameof(MultiPlayer_NewsPassesClockwiseAcross3_5_6AndSkipsLockedSeats),
+                MultiPlayer_NewsPassesClockwiseAcross3_5_6AndSkipsLockedSeats);
+            yield return (nameof(MultiPlayer_SnapshotRoundTripFor3_5_6),
+                MultiPlayer_SnapshotRoundTripFor3_5_6);
         }
 
         private static void MultiPlayer_Presets_MatchOfficialDecksThresholdsAndScenes()
@@ -89,6 +95,113 @@ namespace CoreTestRunner
             Require(r6.DoubtSums.Length == 6 && r6.ImprisonedPlayerId == -1 && r6.ImprisonedPlayerIds.Count == 0
                 && r6.Outcome == EndgameOutcomeType.CriminalWin && r6.WinnerPlayerIds.SequenceEqual(new[] { 0, 1 }),
                 "6人局全员同分应无人监禁并判犯人与共犯获胜。");
+        }
+
+        private static void MultiPlayer_StartGame_DealsOfficialHandsFor3_5_6()
+        {
+            foreach (int seats in new[] { 3, 5, 6 })
+            {
+                var preset = MatchRulePreset.ForPlayerCount(seats);
+                var engine = new GameRulesEngine();
+                var agents = Enumerable.Range(0, seats).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i)).ToArray();
+                engine.StartNewMatch(agents, seed: 100 + seats, autoRunFirstTurn: false);
+
+                Require(engine.State.SeatCount == seats, $"{seats}人局 SeatCount 不符。");
+                Require(engine.State.PreservationThreshold == preset.DefaultPreservationThreshold, $"{seats}人局调和阈值不符。");
+                Require(engine.State.TotalCardCount() == preset.DeckSize, $"{seats}人局总牌数应为 {preset.DeckSize}。");
+                Require(engine.State.Players.All(p => p.Hand.Count == preset.InitialHandSize),
+                    $"{seats}人局每人初始手牌应为 {preset.InitialHandSize} 张。");
+                Require(engine.State.Players[engine.State.CurrentTurnPlayerId].HasHandCardType(CardType.President),
+                    $"{seats}人局先手必持有学生会长。");
+            }
+        }
+
+        private static void MultiPlayer_NewsPassesClockwiseAcross3_5_6AndSkipsLockedSeats()
+        {
+            // 5人局：座位 2 已锁定仅剩 1 张底牌，新闻部应按 0->1->3->4->0 跳过座位 2 传牌
+            var state = GameState.CreateEmpty(preservationThreshold: 8, playerCount: 5);
+            state.Phase = GamePhase.InProgress;
+            state.CurrentTurnPlayerId = 0;
+
+            var newsCard = CardInstance.Create(1, CardType.News);
+            var c0 = CardInstance.Create(2, CardType.Book);
+            var c1 = CardInstance.Create(3, CardType.Monitor);
+            var c2Locked = CardInstance.Create(4, CardType.Prisoner);
+            var c3 = CardInstance.Create(5, CardType.YoungLady);
+            var c4 = CardInstance.Create(6, CardType.Discipline);
+            var extra1 = CardInstance.Create(7, CardType.President);
+            var extra3 = CardInstance.Create(8, CardType.HealthCare);
+            var extra4 = CardInstance.Create(9, CardType.HomeGoer);
+
+            state.Players[0].Hand.AddRange(new[] { newsCard, c0 });
+            state.Players[1].Hand.AddRange(new[] { c1, extra1 });
+            state.Players[2].Hand.Add(c2Locked);
+            state.Players[3].Hand.AddRange(new[] { c3, extra3 });
+            state.Players[4].Hand.AddRange(new[] { c4, extra4 });
+            foreach (var seat in state.Players)
+                foreach (var c in seat.Hand) { c.Zone = CardZone.Hand; c.OwnerPlayerId = seat.PlayerId; }
+
+            var knowledge = new PlayerKnowledgeTracker(5);
+            var agents = Enumerable.Range(0, 5).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i, playCardId: i == 0 ? 1 : -1, playAction: PlayActionType.FaceUpSkill)).ToArray();
+            var engine = new GameRulesEngine();
+            engine.LoadCustomStateForTest(state, knowledge, agents, seed: 7);
+            engine.BeginCurrentTurn();
+
+            Require(state.Players[2].Hand.Count == 1 && state.Players[2].Hand[0].InstanceId == 4,
+                "5人局新闻部传牌必须跳过仅剩1张底牌的2号席。");
+            Require(state.Players[1].FindHandCard(2) != null
+                && state.Players[3].FindHandCard(3) != null
+                && state.Players[4].FindHandCard(5) != null
+                && state.Players[0].FindHandCard(6) != null,
+                "5人局新闻部应按 0->1->3->4->0 顺时针完成未锁定环传牌。");
+        }
+
+        private static void MultiPlayer_SnapshotRoundTripFor3_5_6()
+        {
+            foreach (int seats in new[] { 3, 5, 6 })
+            {
+                var engine = new GameRulesEngine();
+                var agents = Enumerable.Range(0, seats).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i)).ToArray();
+                engine.StartNewMatch(agents, seed: 200 + seats, autoRunFirstTurn: false);
+                engine.BeginCurrentTurn(); // 走 1 步
+                var snap = engine.CreateSnapshot();
+
+                var restored = new GameRulesEngine();
+                var agents2 = Enumerable.Range(0, seats).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i)).ToArray();
+                restored.RestoreFromSnapshot(snap, agents2, autoRun: true);
+
+                Require(restored.State.SeatCount == seats && restored.State.Phase == GamePhase.Endgame
+                    && restored.LastEndgameResult != null && restored.LastEndgameResult.FinalIdentities.Length == seats,
+                    $"{seats}人局快照恢复后应正常完赛。");
+            }
+        }
+
+        private sealed class ScriptedSimpleAgent : IPlayerAgent
+        {
+            private readonly int _seat;
+            private readonly int _playCardId;
+            private readonly PlayActionType _playAction;
+
+            public ScriptedSimpleAgent(int seat, int playCardId = -1, PlayActionType playAction = PlayActionType.Preservation)
+            {
+                _seat = seat;
+                _playCardId = playCardId;
+                _playAction = playAction;
+            }
+
+            public int PlayerId => _seat;
+            public void RequestTurnAction(GameState state, PlayerKnowledgeTracker knowledge, Action<TurnActionChoice> onChosen)
+            {
+                var hand = state.Players[_seat].Hand;
+                var card = (_playCardId > 0 ? hand.FirstOrDefault(c => c.InstanceId == _playCardId) : null)
+                    ?? hand.First(c => c.Type != CardType.Prisoner);
+                onChosen(new TurnActionChoice { CardInstanceId = card.InstanceId, ActionType = _playCardId > 0 ? _playAction : PlayActionType.Preservation });
+            }
+            public void RequestSelectTargetPlayer(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidatePlayerIds, Action<int> onChosen) => onChosen(candidatePlayerIds[0]);
+            public void RequestSelectHandCard(GameState state, PlayerKnowledgeTracker knowledge, string prompt, List<int> candidateCardIds, bool allowSkip, Action<int> onChosen) => onChosen(candidateCardIds[0]);
+            public void RequestSelectZoneCard(GameState state, PlayerKnowledgeTracker knowledge, ZonePickContext context, bool allowSkip, Action<int> onChosen) => onChosen(context.Options.Count > 0 ? context.Options[0].CardInstanceId : -1);
+            public void RequestAlienBluff(GameState state, PlayerKnowledgeTracker knowledge, int topStudentUserId, Action<bool> onChosen) => onChosen(false);
+            public void NotifyPrivateInfo(PrivateRevealInfo info, Action onAcknowledged) => onAcknowledged();
         }
 
         private static void Require(bool condition, string message)
