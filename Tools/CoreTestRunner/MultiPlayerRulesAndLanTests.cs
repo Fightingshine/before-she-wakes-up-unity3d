@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using ColdHer.Core;
 using ColdHer.Lan;
@@ -22,6 +23,8 @@ namespace CoreTestRunner
                 MultiPlayer_SnapshotRoundTripFor3_5_6);
             yield return (nameof(MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks),
                 MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks);
+            yield return (nameof(MultiPlayer_Replay_RecordsIsolatesAndRoundTripsFor3_5_6),
+                MultiPlayer_Replay_RecordsIsolatesAndRoundTripsFor3_5_6);
         }
 
         private static void MultiPlayer_Presets_MatchOfficialDecksThresholdsAndScenes()
@@ -215,6 +218,106 @@ namespace CoreTestRunner
                     outcomes[outcome] = outcomes.TryGetValue(outcome, out int c) ? c + 1 : 1;
                 }
                 Console.WriteLine($"  {seats}P 60-match AI stress distribution: {string.Join(", ", outcomes.Select(kv => $"{kv.Key}={kv.Value}"))}");
+            }
+        }
+
+        private static void MultiPlayer_Replay_RecordsIsolatesAndRoundTripsFor3_5_6()
+        {
+            AIPersonality[] personalities =
+            {
+                AIPersonality.SteadyHarmonizer,
+                AIPersonality.AggressiveSuspector,
+                AIPersonality.CunningDisruptor
+            };
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "ColdHerMultiReplayTest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+
+                foreach (int seats in new[] { 3, 5, 6 })
+                {
+                    var preset = MatchRulePreset.ForPlayerCount(seats);
+                    int seed = 500 + seats * 37;
+                    var agents = new IPlayerAgent[seats];
+                    var identities = new MatchSeatIdentity[seats];
+                    for (int s = 0; s < seats; s++)
+                    {
+                        var avatar = MatchAvatarCatalog.All[s];
+                        agents[s] = new MemoryAIPlayerAgent(
+                            s,
+                            AIPersonalityProfile.CreateDefault(personalities[s % personalities.Length]),
+                            seed * 19 + s * 13);
+                        identities[s] = new MatchSeatIdentity(s == 0, s == 0 ? "你" : avatar.DisplayName, avatar.Id);
+                    }
+
+                    var engine = new GameRulesEngine();
+                    engine.EnableReplayRecording(true);
+                    engine.StartNewMatch(agents, seed: seed, identities: identities, autoRunFirstTurn: true);
+                    Require(engine.State.Phase == GamePhase.Endgame, $"{seats}人局复盘录制对局未结束。");
+
+                    int viewerSeat = seats - 1;
+                    var record = engine.BuildReplayRecord(isLanMatch: seats == 6, roomName: $"{seats}人测试房", localViewerSeat: viewerSeat);
+                    Require(record != null, $"{seats}人局复盘记录为空。");
+                    Require(record.PlayerCount == seats && record.EffectivePlayerCount == seats && record.Seats.Length == seats,
+                        $"{seats}人局复盘席位数不匹配。");
+                    Require(record.LocalViewerSeat == viewerSeat, $"{seats}人局 LocalViewerSeat 不匹配。");
+                    Require(record.Frames.Count >= 6, $"{seats}人局复盘帧数过少：{record.Frames.Count}");
+                    Require(record.Frames[0].EventType == GameEventType.MatchStarted, $"{seats}人局首帧应为 MatchStarted。");
+                    Require(record.Frames[record.Frames.Count - 1].EventType == GameEventType.MatchEnded, $"{seats}人局末帧应为 MatchEnded。");
+
+                    for (int i = 0; i < record.Frames.Count; i++)
+                    {
+                        var f = record.Frames[i];
+                        Require(f.Cards.Length == preset.DeckSize, $"{seats}人局第{i}帧卡牌数应为{preset.DeckSize}，实际{f.Cards.Length}。");
+                        Require(f.Cards.Select(c => c.InstanceId).Distinct().Count() == preset.DeckSize, $"{seats}人局第{i}帧卡牌 ID 重复。");
+                        Require(f.SeatKnowledge.Length == seats, $"{seats}人局第{i}帧知识数组长度应为{seats}。");
+                    }
+
+                    var hiddenFrame = record.Frames.FirstOrDefault(f =>
+                        f.EventType == GameEventType.CardPlayed &&
+                        (f.ActionType == PlayActionType.Preservation || f.ActionType == PlayActionType.Doubt));
+                    Require(hiddenFrame != null, $"{seats}人局复盘应包含暗置出牌帧。");
+                    var focusCard = hiddenFrame.Cards.First(c => c.InstanceId == hiddenFrame.FocusCardId);
+                    string trueName = CardSpec.Get(focusCard.Type).DisplayName;
+                    Require(hiddenFrame.OmniscientSummary.Contains(trueName) && !hiddenFrame.PublicSummary.Contains(trueName),
+                        $"{seats}人局复盘全知/公开摘要脱敏校验失败。");
+                    Require(hiddenFrame.SeatKnowledge[hiddenFrame.ActorSeat].CanSeeCurrentStepSecret,
+                        $"{seats}人局行动者视角应可查看本步暗牌。");
+                    for (int s = 0; s < seats; s++)
+                    {
+                        if (s == hiddenFrame.ActorSeat) continue;
+                        Require(!hiddenFrame.SeatKnowledge[s].CanSeeCurrentStepSecret,
+                            $"{seats}人局旁观者 {s} 不应看到他人暗牌摘要。");
+                    }
+
+                    // 编解码往返校验
+                    string b64 = MatchReplayCodec.EncodeBase64(record);
+                    var decoded = MatchReplayCodec.DecodeBase64(b64);
+                    Require(decoded != null, $"{seats}人局复盘解码失败。");
+                    Require(decoded.PlayerCount == seats && decoded.EffectivePlayerCount == seats && decoded.Seats.Length == seats,
+                        $"{seats}人局复盘解码后席位数不匹配。");
+                    Require(decoded.LocalViewerSeat == viewerSeat, $"{seats}人局复盘解码后 LocalViewerSeat 丢失。");
+                    Require(decoded.Frames.Count == record.Frames.Count, $"{seats}人局复盘解码后帧数不一致。");
+
+                    // 磁盘存储索引校验
+                    ReplayDiskStore.Save(tempDir, record, maxRecords: 20);
+                    var loaded = ReplayDiskStore.LoadById(tempDir, record.ReplayId);
+                    Require(loaded != null && loaded.EffectivePlayerCount == seats && loaded.Frames.Count == record.Frames.Count,
+                        $"{seats}人局复盘读盘校验失败。");
+                }
+
+                var summaries = ReplayDiskStore.LoadIndex(tempDir);
+                Require(summaries.Count == 3, $"复盘索引应含3/5/6人共3条记录，实际 {summaries.Count}。");
+                Require(summaries.Any(x => x.PlayerCount == 3)
+                    && summaries.Any(x => x.PlayerCount == 5)
+                    && summaries.Any(x => x.PlayerCount == 6),
+                    "复盘索引应准确记录 3/5/6 人 PlayerCount。");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
             }
         }
 

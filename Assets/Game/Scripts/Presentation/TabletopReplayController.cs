@@ -261,7 +261,8 @@ namespace ColdHer.Presentation
         private void ApplyReplaySeatAvatars()
         {
             if (_record == null || _record.Seats == null) return;
-            for (int logical = 0; logical < GameState.PlayerCount && logical < _record.Seats.Length; logical++)
+            int seatCount = _record.EffectivePlayerCount;
+            for (int logical = 0; logical < seatCount && logical < _record.Seats.Length; logical++)
             {
                 var s = _record.Seats[logical];
                 string avatarId = ResolveAvatarId(logical);
@@ -371,9 +372,10 @@ namespace ColdHer.Presentation
             bool isEndgameFrame = frame.EventType == GameEventType.MatchEnded;
             int anchorSeat = ActiveAnchorSeat;
 
-            // 上帝视角或终局帧时全员亮牌铺桌；单人主视角时其他三席角色在各自木椅上持牌扇
+            // 上帝视角或终局帧时全员亮牌铺桌；单人主视角时其他席位角色在各自木椅上持牌扇
             bool openOtherHands = isOmniscient || isEndgameFrame;
-            for (int seat = 0; seat < GameState.PlayerCount; seat++)
+            int seatCount = _record.EffectivePlayerCount;
+            for (int seat = 0; seat < seatCount; seat++)
             {
                 bool seatHandOpen = openOtherHands || seat == anchorSeat;
                 SeatedStudentController.BroadcastHoldingCards(seat, !seatHandOpen);
@@ -455,7 +457,7 @@ namespace ColdHer.Presentation
             if (animate && anyMoved)
             {
                 AudioManager.EnsureInstance().PlayCardPlace();
-                if (frame.ActorSeat >= 0 && frame.ActorSeat < GameState.PlayerCount && frame.ActorSeat != anchorSeat
+                if (frame.ActorSeat >= 0 && frame.ActorSeat < seatCount && frame.ActorSeat != anchorSeat
                     && frame.FocusCardId >= 0 && _replayCards.TryGetValue(frame.FocusCardId, out var focusView))
                 {
                     SeatedStudentController.TriggerPlayCardGesture(frame.ActorSeat, focusView.transform.position, 0.72f / _playbackSpeed);
@@ -482,12 +484,13 @@ namespace ColdHer.Presentation
         private void HandleStudentHovered(int logicalSeat)
         {
             if (_gameHud == null || !_isActive || _record == null || _record.Seats == null) return;
+            int seatCount = _record.EffectivePlayerCount;
             if (logicalSeat < 0 || logicalSeat >= _record.Seats.Length || logicalSeat == ActiveAnchorSeat)
             {
                 _gameHud.HideStudentDossier();
                 return;
             }
-            int screenSlot = (logicalSeat - ActiveAnchorSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            int screenSlot = (logicalSeat - ActiveAnchorSeat + seatCount) % seatCount;
             var seat = _record.Seats[logicalSeat];
             var frame = _record.Frames[_currentFrameIndex];
             _gameHud.ShowStudentDossier(screenSlot, null, frame.ActiveSeat == logicalSeat, ResolveAvatarId(logicalSeat), seat.DisplayName, !seat.IsHuman, worldSeatId: logicalSeat);

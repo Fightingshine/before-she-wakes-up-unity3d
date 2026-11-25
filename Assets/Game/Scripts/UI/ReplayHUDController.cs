@@ -30,6 +30,7 @@ namespace ColdHer.UI
 
         private bool _suppressSliderCallback;
         private int _totalFrames;
+        private int _seatCount = GameState.DefaultPlayerCount;
 
         public event Action<int> OnSeekFrame;
         public event Action OnStepPrev;
@@ -83,29 +84,32 @@ namespace ColdHer.UI
             _stepBadgeText.enableWordWrapping = false;
             UIStyleHelper.StretchFull(_stepBadgeText.rectTransform, 10f, 0f);
 
-            // 视角切换组（-1=上帝视角, 0..3=直切对应角色主视角）
+            // 视角切换组（-1=上帝视角, 0..N-1=直切对应角色主视角，按 3~6 人自动适配胶囊宽度）
+            _seatCount = record != null ? record.EffectivePlayerCount : GameState.DefaultPlayerCount;
             var perspRow = UIStyleHelper.CreateRect("PerspectiveRow", row1);
             perspRow.anchorMin = new Vector2(0f, 0f);
             perspRow.anchorMax = new Vector2(0f, 1f);
             perspRow.pivot = new Vector2(0f, 0.5f);
-            perspRow.anchoredPosition = new Vector2(240f, 0f);
-            perspRow.sizeDelta = new Vector2(640f, 0f);
+            perspRow.anchoredPosition = new Vector2(236f, 0f);
+            perspRow.sizeDelta = new Vector2(656f, 0f);
             var phlg = perspRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            phlg.spacing = 6f;
+            phlg.spacing = _seatCount >= 6 ? 4f : 6f;
             phlg.childAlignment = TextAnchor.MiddleLeft;
             phlg.childControlWidth = false;
             phlg.childControlHeight = true;
             phlg.childForceExpandHeight = true;
 
-            AddPerspectivePill(perspRow, -1, "上帝视角", 94f);
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            float godW = _seatCount >= 6 ? 80f : 90f;
+            float seatW = _seatCount <= 3 ? 146f : (_seatCount == 4 ? 124f : (_seatCount == 5 ? 104f : 89f));
+            AddPerspectivePill(perspRow, -1, "上帝视角", godW);
+            for (int p = 0; p < _seatCount; p++)
             {
                 string seatName = (record != null && record.Seats != null && p < record.Seats.Length && !string.IsNullOrEmpty(record.Seats[p].DisplayName))
                     ? record.Seats[p].DisplayName
                     : $"座位{p + 1}";
                 if (record != null && p == record.LocalViewerSeat && seatName != "你")
-                    seatName = $"{seatName}(你)";
-                AddPerspectivePill(perspRow, p, $"{p + 1}号·{seatName}", 124f);
+                    seatName = _seatCount >= 6 ? $"{seatName}*" : $"{seatName}(你)";
+                AddPerspectivePill(perspRow, p, $"{p + 1}号·{seatName}", seatW);
             }
 
             // 犯人追踪徽章
@@ -356,10 +360,12 @@ namespace ColdHer.UI
             else if (Input.GetKeyDown(KeyCode.RightArrow)) OnStepNext?.Invoke();
             else if (Input.GetKeyDown(KeyCode.Escape)) OnExitRequested?.Invoke();
             else if (Input.GetKeyDown(KeyCode.Alpha1)) OnPerspectiveSelected?.Invoke(-1);
-            else if (Input.GetKeyDown(KeyCode.Alpha2)) OnPerspectiveSelected?.Invoke(0);
-            else if (Input.GetKeyDown(KeyCode.Alpha3)) OnPerspectiveSelected?.Invoke(1);
-            else if (Input.GetKeyDown(KeyCode.Alpha4)) OnPerspectiveSelected?.Invoke(2);
-            else if (Input.GetKeyDown(KeyCode.Alpha5)) OnPerspectiveSelected?.Invoke(3);
+            else if (Input.GetKeyDown(KeyCode.Alpha2) && _seatCount > 0) OnPerspectiveSelected?.Invoke(0);
+            else if (Input.GetKeyDown(KeyCode.Alpha3) && _seatCount > 1) OnPerspectiveSelected?.Invoke(1);
+            else if (Input.GetKeyDown(KeyCode.Alpha4) && _seatCount > 2) OnPerspectiveSelected?.Invoke(2);
+            else if (Input.GetKeyDown(KeyCode.Alpha5) && _seatCount > 3) OnPerspectiveSelected?.Invoke(3);
+            else if (Input.GetKeyDown(KeyCode.Alpha6) && _seatCount > 4) OnPerspectiveSelected?.Invoke(4);
+            else if (Input.GetKeyDown(KeyCode.Alpha7) && _seatCount > 5) OnPerspectiveSelected?.Invoke(5);
         }
 
         private static ReplayCardSnapshot FindPrisonerCard(MatchReplayFrame frame)

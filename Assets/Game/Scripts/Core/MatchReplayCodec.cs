@@ -48,7 +48,8 @@ namespace ColdHer.Core
                 WriteStr(w, record.RecordedAtUtc);
                 w.Write(record.IsLanMatch);
                 WriteStr(w, record.RoomName);
-                w.Write((byte)Math.Max(0, Math.Min(3, record.LocalViewerSeat)));
+                int maxSeatIdx = Math.Max(0, (record.Seats != null && record.Seats.Length > 0 ? record.Seats.Length : GameState.MaxPlayerCount) - 1);
+                w.Write((byte)Math.Max(0, Math.Min(maxSeatIdx, record.LocalViewerSeat)));
                 w.Write(record.PreservationThreshold);
                 w.Write(record.TotalTurns);
 
@@ -111,7 +112,8 @@ namespace ColdHer.Core
                 };
 
                 int seatCount = r.ReadByte();
-                if (seatCount != GameState.PlayerCount) return null;
+                if (!MatchRulePreset.IsSupported(seatCount)) return null;
+                record.PlayerCount = seatCount;
                 record.Seats = new ReplaySeatInfo[seatCount];
                 for (int i = 0; i < seatCount; i++)
                 {
@@ -446,7 +448,7 @@ namespace ColdHer.Core
             for (int i = 0; i < files.Length; i++)
             {
                 var rec = TryReadRecord(files[i]);
-                if (rec == null || rec.Seats == null || rec.Seats.Length != GameState.PlayerCount || rec.Frames == null || rec.Frames.Count < 2)
+                if (rec == null || rec.Seats == null || !MatchRulePreset.IsSupported(rec.Seats.Length) || rec.Frames == null || rec.Frames.Count < 2)
                     continue;
 
                 if (!DateTime.TryParse(rec.RecordedAtUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime ts))

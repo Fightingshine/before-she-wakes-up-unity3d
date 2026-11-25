@@ -122,8 +122,9 @@ namespace ColdHer.Core
 
         public MatchReplayRecord BuildRecord(GameState state, EndgameResult endgame, bool isLanMatch, string roomName, int localViewerSeat)
         {
-            var seats = new ReplaySeatInfo[GameState.PlayerCount];
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            int seatCount = state.SeatCount;
+            var seats = new ReplaySeatInfo[seatCount];
+            for (int p = 0; p < seatCount; p++)
             {
                 var src = state.Players[p];
                 seats[p] = new ReplaySeatInfo
@@ -138,6 +139,7 @@ namespace ColdHer.Core
             return new MatchReplayRecord
             {
                 FormatVersion = 1,
+                PlayerCount = seatCount,
                 ReplayId = Guid.NewGuid().ToString("N"),
                 RecordedAtUtc = DateTime.UtcNow.ToString("O"),
                 IsLanMatch = isLanMatch,
@@ -146,7 +148,7 @@ namespace ColdHer.Core
                 PreservationThreshold = state.PreservationThreshold,
                 TotalTurns = state.TurnCount,
                 Seats = seats,
-                Endgame = CloneEndgame(endgame),
+                Endgame = CloneEndgame(endgame, seatCount),
                 Frames = ExportFrames()
             };
         }
@@ -155,9 +157,10 @@ namespace ColdHer.Core
         {
             prisonerSeat = -1;
             prisonerZone = CardZone.Hand;
-            var list = new List<ReplayCardSnapshot>(CardSpec.OfficialFourPlayerDeckSize);
+            int seatCount = state.SeatCount;
+            var list = new List<ReplayCardSnapshot>(CardSpec.OfficialFullBoxDeckSize);
 
-            for (int p = 0; p < GameState.PlayerCount; p++)
+            for (int p = 0; p < seatCount; p++)
             {
                 var seat = state.Players[p];
                 AddList(list, seat.Hand, CardZone.Hand, p, ref prisonerSeat, ref prisonerZone);
@@ -204,8 +207,9 @@ namespace ColdHer.Core
             PlayerKnowledgeTracker knowledge,
             ReplayCardSnapshot[] cards)
         {
-            var result = new ReplaySeatKnowledge[GameState.PlayerCount];
-            for (int viewer = 0; viewer < GameState.PlayerCount; viewer++)
+            int seatCount = state.SeatCount;
+            var result = new ReplaySeatKnowledge[seatCount];
+            for (int viewer = 0; viewer < seatCount; viewer++)
             {
                 var knownIds = new List<int>(12);
                 for (int i = 0; i < cards.Length; i++)
@@ -267,7 +271,7 @@ namespace ColdHer.Core
             for (int i = 0; i < responders.Count; i++)
             {
                 int seat = responders[i];
-                if (seat >= 0 && seat < GameState.PlayerCount &&
+                if (seat >= 0 && seat < state.SeatCount &&
                     state.Players[seat].HasHandCardType(CardType.Alien) &&
                     !state.Players[seat].HasHandCardType(CardType.Prisoner))
                 {
@@ -387,8 +391,8 @@ namespace ColdHer.Core
                     for (int i = 0; i < evt.IntPayload.Count; i++)
                     {
                         int seat = evt.IntPayload[i];
-                        bool hasPrisoner = seat >= 0 && seat < GameState.PlayerCount && state.Players[seat].HasHandCardType(CardType.Prisoner);
-                        bool hasAlien = seat >= 0 && seat < GameState.PlayerCount && state.Players[seat].HasHandCardType(CardType.Alien);
+                        bool hasPrisoner = seat >= 0 && seat < state.SeatCount && state.Players[seat].HasHandCardType(CardType.Prisoner);
+                        bool hasAlien = seat >= 0 && seat < state.SeatCount && state.Players[seat].HasHandCardType(CardType.Alien);
                         string roleTag = hasPrisoner ? "犯人" : (hasAlien ? "外星人伪装" : "回应");
                         tags.Add($"{SeatLabel(state, seat)}（{roleTag}）");
                     }
@@ -429,12 +433,12 @@ namespace ColdHer.Core
 
         private static string SeatLabel(GameState state, int seatId)
         {
-            if (state != null && seatId >= 0 && seatId < GameState.PlayerCount)
+            if (state != null && seatId >= 0 && seatId < state.SeatCount)
                 return state.Players[seatId].SeatName;
             return "未知席位";
         }
 
-        private static EndgameResult CloneEndgame(EndgameResult src)
+        private static EndgameResult CloneEndgame(EndgameResult src, int seatCount)
         {
             if (src == null) return null;
             return new EndgameResult
@@ -442,10 +446,10 @@ namespace ColdHer.Core
                 PreservationSum = src.PreservationSum,
                 PreservationThreshold = src.PreservationThreshold,
                 IsPreservationSuccess = src.IsPreservationSuccess,
-                DoubtSums = src.DoubtSums != null ? (int[])src.DoubtSums.Clone() : new int[GameState.PlayerCount],
+                DoubtSums = src.DoubtSums != null ? (int[])src.DoubtSums.Clone() : new int[seatCount],
                 ImprisonedPlayerId = src.ImprisonedPlayerId,
                 ImprisonedPlayerIds = src.ImprisonedPlayerIds != null ? new List<int>(src.ImprisonedPlayerIds) : new List<int>(),
-                FinalIdentities = src.FinalIdentities != null ? (CardType[])src.FinalIdentities.Clone() : new CardType[GameState.PlayerCount],
+                FinalIdentities = src.FinalIdentities != null ? (CardType[])src.FinalIdentities.Clone() : new CardType[seatCount],
                 WinningPriority = src.WinningPriority,
                 Outcome = src.Outcome,
                 WinnerPlayerIds = src.WinnerPlayerIds != null ? new List<int>(src.WinnerPlayerIds) : new List<int>(),

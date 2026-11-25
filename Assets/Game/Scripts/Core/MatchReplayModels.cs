@@ -108,7 +108,8 @@ namespace ColdHer.Core
 
         public string GetSummaryForPerspective(int perspectiveSeat)
         {
-            if (perspectiveSeat < 0 || perspectiveSeat >= GameState.PlayerCount)
+            int seatLimit = SeatKnowledge != null && SeatKnowledge.Length > 0 ? SeatKnowledge.Length : GameState.DefaultPlayerCount;
+            if (perspectiveSeat < 0 || perspectiveSeat >= seatLimit)
                 return OmniscientSummary;
             if (SeatKnowledge != null && perspectiveSeat < SeatKnowledge.Length && SeatKnowledge[perspectiveSeat].CanSeeCurrentStepSecret)
                 return OmniscientSummary;
@@ -149,6 +150,7 @@ namespace ColdHer.Core
     public sealed class MatchReplayRecord
     {
         public int FormatVersion = 1;
+        public int PlayerCount = GameState.DefaultPlayerCount;
         public string ReplayId = string.Empty;
         public string RecordedAtUtc = string.Empty;
         public bool IsLanMatch;
@@ -160,6 +162,10 @@ namespace ColdHer.Core
         public EndgameResult Endgame;
         public List<MatchReplayFrame> Frames = new List<MatchReplayFrame>();
 
+        public int EffectivePlayerCount => MatchRulePreset.IsSupported(PlayerCount)
+            ? PlayerCount
+            : (Seats != null && MatchRulePreset.IsSupported(Seats.Length) ? Seats.Length : GameState.DefaultPlayerCount);
+
         public ReplaySummaryInfo ToSummary()
         {
             var names = new string[Seats != null ? Seats.Length : 0];
@@ -170,6 +176,7 @@ namespace ColdHer.Core
             {
                 ReplayId = ReplayId,
                 RecordedAtUtc = RecordedAtUtc,
+                PlayerCount = EffectivePlayerCount,
                 IsLanMatch = IsLanMatch,
                 RoomName = RoomName,
                 LocalViewerSeat = LocalViewerSeat,
@@ -188,6 +195,7 @@ namespace ColdHer.Core
     {
         public string ReplayId = string.Empty;
         public string RecordedAtUtc = string.Empty;
+        public int PlayerCount = GameState.DefaultPlayerCount;
         public bool IsLanMatch;
         public string RoomName = string.Empty;
         public int LocalViewerSeat;
