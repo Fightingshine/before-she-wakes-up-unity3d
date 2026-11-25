@@ -687,7 +687,10 @@ namespace ColdHer.Core
             int replayTargetPlayerId = -1, string replayTargetPrompt = null,
             ObservedChoiceOption priorZoneChoice = null, ZonePickKind? priorZonePickKind = null, bool bonusStudentWins = false)
         {
-            var state = GameState.CreateEmpty(observation.PreservationThreshold, observation.MaxTurnLimit);
+            int seatCount = observation.PlayerCount;
+            var state = GameState.CreateEmpty(observation.PreservationThreshold, observation.MaxTurnLimit, seatCount);
+            if (seatCount != GameState.DefaultPlayerCount)
+                state.ConfiguredDeckTypes = observation.DeckTypes.ToArray();
             state.Phase = GamePhase.InProgress;
             state.CurrentTurnPlayerId = replayChoice != null && replaySkillActorId >= 0
                 ? replaySkillActorId : observation.CurrentTurnPlayerId;
@@ -716,8 +719,8 @@ namespace ColdHer.Core
             }
 
             int nextCardId = 1;
-            var hands = new List<CardInstance>[GameState.PlayerCount];
-            var doubts = new List<CardInstance>[GameState.PlayerCount];
+            var hands = new List<CardInstance>[seatCount];
+            var doubts = new List<CardInstance>[seatCount];
             var preservation = new List<CardInstance>();
 
             foreach (var sampledPlayer in world.Players)
@@ -787,8 +790,8 @@ namespace ColdHer.Core
                 });
             }
 
-            var knowledge = new PlayerKnowledgeTracker();
-            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            var knowledge = new PlayerKnowledgeTracker(seatCount);
+            for (int playerId = 0; playerId < seatCount; playerId++)
             {
                 knowledge.ObserveAll(playerId, hands[playerId]);
                 foreach (var card in state.Players[playerId].FaceUpCards)
@@ -814,7 +817,7 @@ namespace ColdHer.Core
                     check.UserPlayerId, check.ResponderPlayerIds.ToList(), check.LockedNonResponderPlayerIds);
             knowledge.RestoreActiveTopStudentResponders(observation.ViewerPlayerId, observation.ActiveTopStudentResponders);
 
-            var agents = new IPlayerAgent[GameState.PlayerCount];
+            var agents = new IPlayerAgent[seatCount];
             int heldActionActorId = replayChoice == null ? observation.ViewerPlayerId : state.CurrentTurnPlayerId;
             HoldingRootActionAgent rootAgent = null;
             for (int playerId = 0; playerId < agents.Length; playerId++)
@@ -880,7 +883,7 @@ namespace ColdHer.Core
         {
             if (known.OwnerPlayerId == -1 && known.Zone == CardZone.Preservation)
                 return known.SlotIndex >= 0 && known.SlotIndex < preservation.Count ? preservation[known.SlotIndex] : null;
-            if (known.OwnerPlayerId < 0 || known.OwnerPlayerId >= GameState.PlayerCount) return null;
+            if (known.OwnerPlayerId < 0 || known.OwnerPlayerId >= hands.Length) return null;
             if (known.Zone == CardZone.FaceUp)
                 return null;
             var cards = known.Zone == CardZone.Hand ? hands[known.OwnerPlayerId]
@@ -905,7 +908,7 @@ namespace ColdHer.Core
         {
             var random = new Random(seed ^ 0x2c9277b5);
             var available = new List<CardInstance>();
-            for (int playerId = 0; playerId < GameState.PlayerCount; playerId++)
+            for (int playerId = 0; playerId < hands.Length; playerId++)
             {
                 if (playerId != viewerId)
                     available.AddRange(hands[playerId]);

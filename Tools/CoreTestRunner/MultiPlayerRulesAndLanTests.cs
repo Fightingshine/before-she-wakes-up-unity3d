@@ -20,6 +20,8 @@ namespace CoreTestRunner
                 MultiPlayer_NewsPassesClockwiseAcross3_5_6AndSkipsLockedSeats);
             yield return (nameof(MultiPlayer_SnapshotRoundTripFor3_5_6),
                 MultiPlayer_SnapshotRoundTripFor3_5_6);
+            yield return (nameof(MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks),
+                MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks);
         }
 
         private static void MultiPlayer_Presets_MatchOfficialDecksThresholdsAndScenes()
@@ -145,7 +147,7 @@ namespace CoreTestRunner
             var agents = Enumerable.Range(0, 5).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i, playCardId: i == 0 ? 1 : -1, playAction: PlayActionType.FaceUpSkill)).ToArray();
             var engine = new GameRulesEngine();
             engine.LoadCustomStateForTest(state, knowledge, agents, seed: 7);
-            engine.BeginCurrentTurn();
+            engine.StepSingleTurn();
 
             Require(state.Players[2].Hand.Count == 1 && state.Players[2].Hand[0].InstanceId == 4,
                 "5人局新闻部传牌必须跳过仅剩1张底牌的2号席。");
@@ -163,7 +165,7 @@ namespace CoreTestRunner
                 var engine = new GameRulesEngine();
                 var agents = Enumerable.Range(0, seats).Select(i => (IPlayerAgent)new ScriptedSimpleAgent(i)).ToArray();
                 engine.StartNewMatch(agents, seed: 200 + seats, autoRunFirstTurn: false);
-                engine.BeginCurrentTurn(); // 走 1 步
+                engine.StepSingleTurn(); // 走 1 步
                 var snap = engine.CreateSnapshot();
 
                 var restored = new GameRulesEngine();
@@ -173,6 +175,46 @@ namespace CoreTestRunner
                 Require(restored.State.SeatCount == seats && restored.State.Phase == GamePhase.Endgame
                     && restored.LastEndgameResult != null && restored.LastEndgameResult.FinalIdentities.Length == seats,
                     $"{seats}人局快照恢复后应正常完赛。");
+            }
+        }
+
+        private static void MultiPlayer_AIStressTest_3P_5P_6P_ZeroExceptionsZeroDeadlocks()
+        {
+            AIPersonality[] personalities =
+            {
+                AIPersonality.SteadyHarmonizer,
+                AIPersonality.AggressiveSuspector,
+                AIPersonality.CunningDisruptor
+            };
+
+            foreach (int seats in new[] { 3, 5, 6 })
+            {
+                var preset = MatchRulePreset.ForPlayerCount(seats);
+                var outcomes = new Dictionary<EndgameOutcomeType, int>();
+                for (int i = 0; i < 60; i++)
+                {
+                    int seed = seats * 10000 + i + 1;
+                    var agents = new IPlayerAgent[seats];
+                    for (int s = 0; s < seats; s++)
+                    {
+                        var profile = AIPersonalityProfile.CreateDefault(personalities[s % personalities.Length]);
+                        agents[s] = new MemoryAIPlayerAgent(s, profile, seed ^ (s * 7919 + 17));
+                    }
+
+                    var engine = new GameRulesEngine();
+                    engine.StartNewMatch(agents, seed: seed, autoRunFirstTurn: true);
+
+                    Require(engine.State.Phase == GamePhase.Endgame && engine.LastEndgameResult != null,
+                        $"{seats}人局 seed={seed} AI 满局未抵达终局。");
+                    Require(engine.State.TotalCardCount() == preset.DeckSize,
+                        $"{seats}人局 seed={seed} 总牌数不守恒：{engine.State.TotalCardCount()} != {preset.DeckSize}。");
+                    Require(engine.LastEndgameResult.FinalIdentities.Length == seats,
+                        $"{seats}人局终局底牌数组长度不符。");
+
+                    var outcome = engine.LastEndgameResult.Outcome;
+                    outcomes[outcome] = outcomes.TryGetValue(outcome, out int c) ? c + 1 : 1;
+                }
+                Console.WriteLine($"  {seats}P 60-match AI stress distribution: {string.Join(", ", outcomes.Select(kv => $"{kv.Key}={kv.Value}"))}");
             }
         }
 

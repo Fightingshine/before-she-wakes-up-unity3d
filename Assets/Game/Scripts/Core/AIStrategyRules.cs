@@ -169,11 +169,13 @@ namespace ColdHer.Core
 
         internal static bool SupportsStandardSimulation(PlayerObservation observation)
         {
-            if (observation == null || observation.Players.Count != GameState.PlayerCount
-                || !observation.Players.Select(player => player.PlayerId).OrderBy(id => id)
-                    .SequenceEqual(Enumerable.Range(0, GameState.PlayerCount))) return false;
-            return ReferenceEquals(observation.DeckTypes, CardSpec.StandardDeckTypes)
-                || observation.DeckTypes.OrderBy(type => type).SequenceEqual(CardSpec.StandardDeckTypes.OrderBy(type => type));
+            if (observation == null || !MatchRulePreset.IsSupported(observation.Players.Count)) return false;
+            int seatCount = observation.Players.Count;
+            if (!observation.Players.Select(player => player.PlayerId).OrderBy(id => id)
+                .SequenceEqual(Enumerable.Range(0, seatCount))) return false;
+            var expectedDeck = MatchRulePreset.ForPlayerCount(seatCount).DeckTypes;
+            return ReferenceEquals(observation.DeckTypes, expectedDeck)
+                || observation.DeckTypes.OrderBy(type => type).SequenceEqual(expectedDeck.OrderBy(type => type));
         }
 
         internal static bool CouldMeetPreservationThreshold(PlayerObservation observation)
