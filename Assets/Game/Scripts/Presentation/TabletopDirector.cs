@@ -315,13 +315,14 @@ namespace ColdHer.Presentation
             else
                 SeatCount = MatchRulePreset.ResolvePlayerCountFromSceneName(SceneManager.GetActiveScene().name);
 
-            // 进入新牌局时随机分配玩家逻辑座次（1~N 号位），同步打乱 AI 性格落座
+            // 进入新牌局时随机分配玩家逻辑座次（1~N 号位），先抽定 9 人池角色，再为每席 AI 匹配专属角色台词与人设
             HumanSeat = Config.FixedSeedOverride >= 0
                 ? new System.Random(Config.FixedSeedOverride).Next(SeatCount)
                 : UnityEngine.Random.Range(0, SeatCount);
 
+            var soloIdentities = MatchAvatarPresenter.CreateSoloIdentities(HumanSeat, SeatCount);
             var profilesBySeat = new AIPersonalityProfile[SeatCount];
-            var agents = BuildAgentsForSeats(HumanSeat, null, profilesBySeat);
+            var agents = BuildAgentsForSeats(HumanSeat, null, soloIdentities, profilesBySeat);
 
             Engine.StartNewMatch(
                 agents,
@@ -329,7 +330,7 @@ namespace ColdHer.Presentation
                 preservationThreshold: Config.GetPreservationThreshold(SeatCount),
                 maxTurnLimit: Config.GetMaxTurnLimit(SeatCount),
                 autoRunFirstTurn: true,
-                identities: MatchAvatarPresenter.CreateSoloIdentities(HumanSeat, SeatCount));
+                identities: soloIdentities);
 
             if (Engine.State != null)
             {
@@ -341,29 +342,30 @@ namespace ColdHer.Presentation
             }
         }
 
-        private IPlayerAgent[] BuildAgentsForSeats(int humanSeat, GameState restoredState, AIPersonalityProfile[] assignedProfiles = null)
+        private IPlayerAgent[] BuildAgentsForSeats(
+            int humanSeat,
+            GameState restoredState,
+            MatchSeatIdentity[] newIdentities = null,
+            AIPersonalityProfile[] assignedProfiles = null)
         {
             Array.Clear(_aiAgentsBySeat, 0, _aiAgentsBySeat.Length);
             _humanAgent = new HumanPlayerAgent(humanSeat, this, hudController, skillModal);
 
-            var pool = new List<AIPersonalityProfile>
+            var personalityPool = new List<AIPersonality>
             {
-                Config.GetAIProfileForSeat(1),
-                Config.GetAIProfileForSeat(2),
-                Config.GetAIProfileForSeat(3)
+                AIPersonality.SteadyHarmonizer,
+                AIPersonality.AggressiveSuspector,
+                AIPersonality.CunningDisruptor
             };
 
             if (restoredState == null)
             {
-                // 新局随机洗牌 AI 性格池
-                for (int i = pool.Count - 1; i > 0; i--)
+                for (int i = personalityPool.Count - 1; i > 0; i--)
                 {
                     int j = Config.FixedSeedOverride >= 0
                         ? new System.Random(Config.FixedSeedOverride ^ (i * 197 + 31)).Next(i + 1)
                         : UnityEngine.Random.Range(0, i + 1);
-                    var tmp = pool[i];
-                    pool[i] = pool[j];
-                    pool[j] = tmp;
+                    (personalityPool[i], personalityPool[j]) = (personalityPool[j], personalityPool[i]);
                 }
             }
 
@@ -377,21 +379,30 @@ namespace ColdHer.Presentation
                     continue;
                 }
 
-                AIPersonalityProfile profile = null;
-                if (restoredState != null && s < restoredState.Players.Length && restoredState.Players[s] != null)
+                string avatarId = null;
+                if (newIdentities != null && s < newIdentities.Length && newIdentities[s] != null)
+                    avatarId = newIdentities[s].AvatarId;
+                else if (restoredState != null && s < restoredState.Players.Length && restoredState.Players[s] != null)
+                    avatarId = restoredState.Players[s].AvatarId;
+
+                AIPersonality personality;
+                if (restoredState != null && s < restoredState.Players.Length && restoredState.Players[s] != null
+                    && restoredState.Players[s].Personality != AIPersonality.Human)
                 {
-                    var wanted = restoredState.Players[s].Personality;
-                    for (int k = 0; k < pool.Count; k++)
-                    {
-                        if (pool[k] != null && pool[k].Personality == wanted)
-                        {
-                            profile = pool[k];
-                            break;
-                        }
-                    }
+                    personality = restoredState.Players[s].Personality;
                 }
-                if (profile == null) profile = pool[poolCursor % pool.Count];
+                else
+                {
+                    // 优先采用该角色设定对应的本命性格，保留角色独特气质与多席差异
+                    personality = !string.IsNullOrEmpty(avatarId)
+                        ? CharacterDialogueCatalog.GetDefaultPersonality(avatarId, personalityPool[poolCursor % personalityPool.Count])
+                        : personalityPool[poolCursor % personalityPool.Count];
+                }
                 poolCursor++;
+
+                var profile = !string.IsNullOrEmpty(avatarId)
+                    ? AIPersonalityProfile.CreateForAvatar(avatarId, personality)
+                    : AIPersonalityProfile.CreateDefault(personality);
 
                 var ai = new MemoryAIPlayerAgent(s, profile, bonusStudentWins: Config.AiBonusStudentWins);
                 _aiAgentsBySeat[s] = ai;
@@ -768,6 +779,25 @@ namespace ColdHer.Presentation
                         }
                         actionLogPanel.AppendLog(evt.Message);
                     }
+                    // 开局落座后由先手 AI（若玩家先手则由左席 AI）说出一句贴合其人设的开场台词
+                    if (actionLogPanel != null && SeatCount > 1)
+                    {
+                        int speakerSeat = Engine.State.CurrentTurnPlayerId != HumanSeat
+                            ? Engine.State.CurrentTurnPlayerId
+                            : ToLogicalSeat(1);
+                        int openSlot = ToDisplaySeat(speakerSeat);
+                        if (openSlot >= 1 && openSlot < SeatCount)
+                        {
+                            string openLine = CharacterDialogueCatalog.PickOpeningLine(
+                                Engine.State.Players[speakerSeat].AvatarId,
+                                Environment.TickCount ^ (speakerSeat * 97));
+                            if (!string.IsNullOrEmpty(openLine))
+                            {
+                                _lastSpokenLines[speakerSeat] = openLine;
+                                actionLogPanel.ShowBubble(openSlot, Engine.State.Players[speakerSeat].SeatName, openLine, speakerSeat);
+                            }
+                        }
+                    }
                     break;
 
                 case GameEventType.MatchRestored:
@@ -846,6 +876,32 @@ namespace ColdHer.Presentation
                     yield return SyncAllCardPositionsAnimatedRoutine();
                     SyncAllHUD();
                     if (actionLogPanel != null) actionLogPanel.AppendLog(evt.Message);
+
+                    // 当某位在席 AI 角色被扣置怀疑牌时，弹出其性格专属的即时反击/反应台词
+                    if (evt.ActionType == PlayActionType.Doubt
+                        && evt.TargetPlayerId >= 0 && evt.TargetPlayerId < SeatCount
+                        && evt.TargetPlayerId != HumanSeat
+                        && evt.TargetPlayerId != evt.ActorPlayerId)
+                    {
+                        int targetSlot = ToDisplaySeat(evt.TargetPlayerId);
+                        if (targetSlot >= 1 && targetSlot < SeatCount)
+                        {
+                            var targetSeat = Engine.State.Players[evt.TargetPlayerId];
+                            int reactSeed = unchecked(Engine.State.TurnCount * 131 + evt.TargetPlayerId * 37 + evt.ActorPlayerId * 11);
+                            string reactLine = CharacterDialogueCatalog.PickDoubtReaction(
+                                targetSeat.AvatarId, reactSeed, _lastSpokenLines[evt.TargetPlayerId]);
+                            if (!string.IsNullOrEmpty(reactLine))
+                            {
+                                _lastSpokenLines[evt.TargetPlayerId] = reactLine;
+                                if (_hoveredStudentSeat == evt.TargetPlayerId && hudController != null)
+                                {
+                                    bool isTurn = Engine.State.Phase == GamePhase.InProgress && Engine.State.CurrentTurnPlayerId == evt.TargetPlayerId;
+                                    hudController.ShowStudentDossier(targetSlot, reactLine, isTurn, targetSeat.AvatarId, worldSeatId: evt.TargetPlayerId);
+                                }
+                                actionLogPanel?.ShowBubble(targetSlot, targetSeat.SeatName, reactLine, evt.TargetPlayerId);
+                            }
+                        }
+                    }
                     break;
                 }
 
@@ -1180,6 +1236,20 @@ namespace ColdHer.Presentation
                             yield return WaitSkippable(0.20f / SpeedDivisor);
                             AudioManager.EnsureInstance().PlayReveal();
                             StartCoroutine(view.AnimateTo(pos, rot, true, flipDur, 0.22f, Config.MoveArcCurve, s));
+                            if (i == 0 && actionLogPanel != null)
+                            {
+                                var seatObj = Engine.State.Players[logicalSeat];
+                                string endLine = CharacterDialogueCatalog.PickEndgameLine(
+                                    seatObj.AvatarId,
+                                    result.IsWinner(logicalSeat),
+                                    result.IsImprisoned(logicalSeat),
+                                    Engine.State.TurnCount * 19 + logicalSeat * 7);
+                                if (!string.IsNullOrEmpty(endLine))
+                                {
+                                    _lastSpokenLines[logicalSeat] = endLine;
+                                    actionLogPanel.ShowBubble(offset, seatObj.SeatName, endLine, logicalSeat);
+                                }
+                            }
                             yield return WaitSkippable(0.32f / SpeedDivisor);
                         }
                     }

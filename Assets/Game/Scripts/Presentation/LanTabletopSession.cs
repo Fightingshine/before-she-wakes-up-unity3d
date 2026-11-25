@@ -34,6 +34,7 @@ namespace ColdHer.Presentation
         private readonly Dictionary<int, CardInspectMeta> _cardMeta = new Dictionary<int, CardInspectMeta>();
         private readonly HashSet<int> _rendered = new HashSet<int>();
         private readonly string[] _avatars = new string[GameState.MaxPlayerCount];
+        private readonly string[] _lastSpokenLines = new string[GameState.MaxPlayerCount];
         private LanRoomConnection _session;
         private TabletopDirector _director;
         private TableSlotLayout _layout;
@@ -413,6 +414,7 @@ namespace ColdHer.Presentation
                 {
                     _logs?.AppendLog(view.PublicEvent.Message);
                     PlayGesture(view.PublicEvent);
+                    ShowLanCharacterBubbles(view, view.PublicEvent);
                     if (view.PublicEvent.Kind == LanPublicEventKind.SkillAnnounced
                         || (view.PublicEvent.Kind == LanPublicEventKind.CardPlayed
                             && view.PublicEvent.ActionType == (int)PlayActionType.FaceUpSkill))
@@ -539,6 +541,79 @@ namespace ColdHer.Presentation
                 SeatedStudentController.TriggerPlayCardGesture(evt.ActorSeat, point, .45f);
                 if (evt.ActionType == (int)PlayActionType.Doubt)
                     SeatedStudentController.BroadcastDoubtEvent(evt.ActorSeat, evt.TargetSeat);
+            }
+        }
+
+        private void ShowLanCharacterBubbles(LanSeatView view, LanPublicEvent evt)
+        {
+            if (_logs == null || view?.Seats == null || evt == null) return;
+            int myView = ActiveViewSeat;
+
+            if (evt.Kind == LanPublicEventKind.MatchStarted && view.Seats.Length > 1)
+            {
+                int speaker = evt.ActorSeat >= 0 && evt.ActorSeat < view.Seats.Length && evt.ActorSeat != myView
+                    ? evt.ActorSeat
+                    : (myView + 1) % view.Seats.Length;
+                int slot = DisplaySeat(speaker);
+                if (slot >= 1 && slot < view.Seats.Length)
+                {
+                    string openLine = CharacterDialogueCatalog.PickOpeningLine(
+                        view.Seats[speaker].AvatarId, (view.RoundId?.GetHashCode() ?? 0) ^ (speaker * 97));
+                    if (!string.IsNullOrEmpty(openLine))
+                    {
+                        _lastSpokenLines[speaker] = openLine;
+                        _logs.ShowBubble(slot, GetCharacterName(speaker), openLine, speaker);
+                    }
+                }
+                return;
+            }
+
+            if (evt.Kind != LanPublicEventKind.CardPlayed) return;
+
+            if (evt.ActorSeat >= 0 && evt.ActorSeat < view.Seats.Length && evt.ActorSeat != myView)
+            {
+                var actorInfo = view.Seats[evt.ActorSeat];
+                if (actorInfo.IsAiControlled)
+                {
+                    int actorSlot = DisplaySeat(evt.ActorSeat);
+                    if (actorSlot >= 1 && actorSlot < view.Seats.Length)
+                    {
+                        var actionType = (PlayActionType)evt.ActionType;
+                        CardType? publicCard = actionType == PlayActionType.FaceUpSkill && evt.CardType >= 0
+                            && Enum.IsDefined(typeof(CardType), evt.CardType)
+                            ? (CardType?)evt.CardType
+                            : null;
+                        string targetName = actionType == PlayActionType.Doubt && evt.TargetSeat >= 0 && evt.TargetSeat < view.Seats.Length
+                            ? GetCharacterName(evt.TargetSeat)
+                            : null;
+                        int seed = unchecked((view.RoundId?.GetHashCode() ?? 0) ^ (view.TurnCount * 104729) ^ (evt.ActorSeat * 397) ^ (evt.ActionType * 17));
+                        string line = CharacterDialogueCatalog.SelectTurnDialogue(
+                            actorInfo.AvatarId, null, actionType, publicCard, targetName, seed, _lastSpokenLines[evt.ActorSeat]);
+                        if (!string.IsNullOrEmpty(line))
+                        {
+                            _lastSpokenLines[evt.ActorSeat] = line;
+                            _logs.ShowBubble(actorSlot, GetCharacterName(evt.ActorSeat), line, evt.ActorSeat);
+                        }
+                    }
+                }
+            }
+
+            if (evt.ActionType == (int)PlayActionType.Doubt
+                && evt.TargetSeat >= 0 && evt.TargetSeat < view.Seats.Length
+                && evt.TargetSeat != myView && evt.TargetSeat != evt.ActorSeat)
+            {
+                int targetSlot = DisplaySeat(evt.TargetSeat);
+                if (targetSlot >= 1 && targetSlot < view.Seats.Length)
+                {
+                    int reactSeed = unchecked((view.RoundId?.GetHashCode() ?? 0) ^ (view.TurnCount * 131) ^ (evt.TargetSeat * 37) ^ (evt.ActorSeat * 11));
+                    string reactLine = CharacterDialogueCatalog.PickDoubtReaction(
+                        view.Seats[evt.TargetSeat].AvatarId, reactSeed, _lastSpokenLines[evt.TargetSeat]);
+                    if (!string.IsNullOrEmpty(reactLine))
+                    {
+                        _lastSpokenLines[evt.TargetSeat] = reactLine;
+                        _logs.ShowBubble(targetSlot, GetCharacterName(evt.TargetSeat), reactLine, evt.TargetSeat);
+                    }
+                }
             }
         }
 
@@ -670,7 +745,8 @@ namespace ColdHer.Presentation
             }
             int screenSlot = DisplaySeat(logicalSeat);
             var seat = _lastView.Seats[logicalSeat];
-            _gameHud?.ShowStudentDossier(screenSlot, null, _lastView.CurrentTurnSeat == logicalSeat,
+            string spoken = logicalSeat >= 0 && logicalSeat < _lastSpokenLines.Length ? _lastSpokenLines[logicalSeat] : null;
+            _gameHud?.ShowStudentDossier(screenSlot, spoken, _lastView.CurrentTurnSeat == logicalSeat,
                 seat.AvatarId, GetCharacterName(logicalSeat), seat.IsAiControlled, worldSeatId: logicalSeat);
         }
 

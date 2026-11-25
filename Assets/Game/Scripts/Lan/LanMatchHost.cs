@@ -106,10 +106,13 @@ namespace ColdHer.Lan
                 var agents = new IPlayerAgent[seatCount];
                 for (int seat = 0; seat < seatCount; seat++)
                 {
-                    var personality = seat == 0
+                    var fallbackPersonality = seat == 0
                         ? AIPersonality.SteadyHarmonizer
                         : (AIPersonality)(((seat - 1) % 3) + 1);
-                    var ai = new MemoryAIPlayerAgent(seat, AIPersonalityProfile.CreateDefault(personality), aiSeeds.Next(),
+                    string avatarId = _identities[seat].AvatarId;
+                    var personality = CharacterDialogueCatalog.GetDefaultPersonality(avatarId, fallbackPersonality);
+                    var profile = AIPersonalityProfile.CreateForAvatar(avatarId, personality);
+                    var ai = new MemoryAIPlayerAgent(seat, profile, aiSeeds.Next(),
                         bonusStudentWins: _bonusStudentWins);
                     agents[seat] = _identities[seat].IsHuman ? new LanRemotePlayerAgent(this, ai) : (IPlayerAgent)ai;
                 }

@@ -884,7 +884,7 @@ namespace ColdHer.UI
             {
                 if (isActiveTurn)
                 {
-                    _dossierQuoteText.text = "<color=#E5C687>◆ 正在思索本回合出牌…</color>";
+                    _dossierQuoteText.text = $"<color=#E5C687>{CharacterDialogueCatalog.GetThinkingWhisper(resolvedAvatarId)}</color>";
                 }
                 else if (!string.IsNullOrEmpty(lastSpokenLine))
                 {

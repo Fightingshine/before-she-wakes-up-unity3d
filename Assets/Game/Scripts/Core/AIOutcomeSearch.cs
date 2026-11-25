@@ -994,8 +994,11 @@ namespace ColdHer.Core
 
         private static string SelectDialogue(AIPersonalityProfile profile, PlayActionType actionType, int seed)
         {
-            List<string> lines = actionType == PlayActionType.Preservation ? profile.PreservationLines
-                : actionType == PlayActionType.Doubt ? profile.DoubtLines : profile.SkillLines;
+            string line = CharacterDialogueCatalog.SelectTurnDialogue(
+                profile?.AvatarId, profile, actionType, null, null, seed);
+            if (!string.IsNullOrEmpty(line)) return line;
+            List<string> lines = actionType == PlayActionType.Preservation ? profile?.PreservationLines
+                : actionType == PlayActionType.Doubt ? profile?.DoubtLines : profile?.SkillLines;
             if (lines == null || lines.Count == 0) return string.Empty;
             var random = new Random(seed ^ 0x5f3759df);
             return lines[random.Next(lines.Count)];

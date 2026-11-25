@@ -8,6 +8,7 @@ namespace ColdHer.Core
     public sealed class AIPersonalityProfile
     {
         public AIPersonality Personality;
+        public string AvatarId;
         public string DisplayName;
         public string RoleTag;
         public float PreservationBias = 1.0f;
@@ -23,96 +24,99 @@ namespace ColdHer.Core
             switch (personality)
             {
                 case AIPersonality.SteadyHarmonizer:
-                    return new AIPersonalityProfile
-                    {
-                        Personality = AIPersonality.SteadyHarmonizer,
-                        DisplayName = "林浅",
-                        RoleTag = "稳健调和派",
-                        PreservationBias = 1.45f,
-                        DoubtBias = 0.85f,
-                        SkillBias = 1.15f,
-                        AlienBluffChance = 0.25f,
-                        PreservationLines = new List<string>
-                        {
-                            "先稳住调和值，别被慌乱带偏节奏。",
-                            "这张牌放进调和区最稳妥。",
-                            "只要数值够 8，主动权就在我们手里。"
-                        },
-                        DoubtLines = new List<string>
-                        {
-                            "你的举动前后对不上，我不得不留个心眼。",
-                            "抱歉，目前你的嫌疑最大。",
-                            "按已公开的信息推算，这张怀疑只能给你。"
-                        },
-                        SkillLines = new List<string>
-                        {
-                            "信息太少了，先确认一下局面再决定。",
-                            "冷静，先核实线索再下结论。",
-                            "让我先看看暗处到底藏着什么。"
-                        }
-                    };
+                    return CreateForAvatar("lin-qian", AIPersonality.SteadyHarmonizer);
 
                 case AIPersonality.AggressiveSuspector:
-                    return new AIPersonalityProfile
-                    {
-                        Personality = AIPersonality.AggressiveSuspector,
-                        DisplayName = "苏砚",
-                        RoleTag = "激进怀疑派",
-                        PreservationBias = 0.90f,
-                        DoubtBias = 1.50f,
-                        SkillBias = 1.25f,
-                        AlienBluffChance = 0.45f,
-                        PreservationLines = new List<string>
-                        {
-                            "勉强补一点调和，别拖我后腿。",
-                            "先丢一张进调和区，但别以为我放松警惕了。",
-                            "哼，先撑住局面再揪出那个人。"
-                        },
-                        DoubtLines = new List<string>
-                        {
-                            "别装了，刚才我就觉得你不对劲！",
-                            "这张怀疑牌你接好，别想蒙混过关。",
-                            "越想藏着掖着的人，越值得怀疑！"
-                        },
-                        SkillLines = new List<string>
-                        {
-                            "藏不住的，现在就把底细翻出来！",
-                            "直接摊牌试试看，谁在撒谎一试便知。",
-                            "我可没耐心等终局，先查个清楚！"
-                        }
-                    };
+                    return CreateForAvatar("su-yan", AIPersonality.AggressiveSuspector);
 
                 case AIPersonality.CunningDisruptor:
                 default:
-                    return new AIPersonalityProfile
-                    {
-                        Personality = AIPersonality.CunningDisruptor,
-                        DisplayName = "夏弥",
-                        RoleTag = "狡猾搅局派",
-                        PreservationBias = 0.85f,
-                        DoubtBias = 1.10f,
-                        SkillBias = 1.45f,
-                        AlienBluffChance = 0.85f,
-                        PreservationLines = new List<string>
-                        {
-                            "猜猜我放进去的是高分，还是零分呀？",
-                            "帮大家加一点“惊喜”进调和区吧～",
-                            "表面上配合一下，总没错的。"
-                        },
-                        DoubtLines = new List<string>
-                        {
-                            "哎呀，总得有人背一下锅嘛。",
-                            "笑得最无辜的人，往往最危险哦。",
-                            "送你一份小小的怀疑礼物～"
-                        },
-                        SkillLines = new List<string>
-                        {
-                            "局面太安静了，不如搅一搅水？",
-                            "牌换来换去才有趣，不是吗？",
-                            "让我看看，谁的计划要被打乱了～"
-                        }
-                    };
+                    return CreateForAvatar("xia-mi", AIPersonality.CunningDisruptor);
             }
+        }
+
+        public static AIPersonalityProfile CreateForAvatar(string avatarId, AIPersonality? personalityOverride = null)
+        {
+            var bank = CharacterDialogueCatalog.Find(avatarId);
+            AIPersonality personality = personalityOverride ?? (bank != null ? bank.DefaultPersonality : AIPersonality.SteadyHarmonizer);
+
+            float preservationBias;
+            float doubtBias;
+            float skillBias;
+            float alienBluffChance;
+            string fallbackRoleTag;
+            switch (personality)
+            {
+                case AIPersonality.SteadyHarmonizer:
+                    preservationBias = 1.45f;
+                    doubtBias = 0.85f;
+                    skillBias = 1.15f;
+                    alienBluffChance = 0.25f;
+                    fallbackRoleTag = "稳健调和派";
+                    break;
+
+                case AIPersonality.AggressiveSuspector:
+                    preservationBias = 0.90f;
+                    doubtBias = 1.50f;
+                    skillBias = 1.25f;
+                    alienBluffChance = 0.45f;
+                    fallbackRoleTag = "激进怀疑派";
+                    break;
+
+                case AIPersonality.CunningDisruptor:
+                default:
+                    preservationBias = 0.85f;
+                    doubtBias = 1.10f;
+                    skillBias = 1.45f;
+                    alienBluffChance = 0.85f;
+                    fallbackRoleTag = "狡猾搅局派";
+                    break;
+            }
+
+            if (bank == null)
+            {
+                string fallbackId = personality == AIPersonality.SteadyHarmonizer ? "lin-qian"
+                    : (personality == AIPersonality.AggressiveSuspector ? "su-yan" : "xia-mi");
+                bank = CharacterDialogueCatalog.Find(fallbackId);
+            }
+
+            var doubtFallbackLines = new List<string>();
+            if (bank != null)
+            {
+                for (int i = 0; i < bank.DoubtLines.Count; i++)
+                {
+                    if (!bank.DoubtLines[i].Contains("{target}"))
+                        doubtFallbackLines.Add(bank.DoubtLines[i]);
+                }
+                if (doubtFallbackLines.Count == 0)
+                {
+                    for (int i = 0; i < bank.DoubtLines.Count; i++)
+                        doubtFallbackLines.Add(bank.DoubtLines[i].Replace("{target}", "你"));
+                }
+            }
+
+            var skillLines = new List<string>();
+            if (bank != null)
+            {
+                skillLines.AddRange(bank.InvestigateSkillLines);
+                skillLines.AddRange(bank.DisruptSkillLines);
+                skillLines.AddRange(bank.GeneralSkillLines);
+            }
+
+            return new AIPersonalityProfile
+            {
+                Personality = personality,
+                AvatarId = bank != null ? bank.AvatarId : (avatarId ?? string.Empty),
+                DisplayName = bank != null ? bank.DisplayName : "旧校舍同席",
+                RoleTag = bank != null ? bank.RoleTag : fallbackRoleTag,
+                PreservationBias = preservationBias,
+                DoubtBias = doubtBias,
+                SkillBias = skillBias,
+                AlienBluffChance = alienBluffChance,
+                PreservationLines = bank != null ? new List<string>(bank.PreservationLines) : new List<string>(),
+                DoubtLines = doubtFallbackLines,
+                SkillLines = skillLines
+            };
         }
     }
 
@@ -124,6 +128,9 @@ namespace ColdHer.Core
         public int PolicyErrorCount { get; private set; }
 
         private readonly IAIPlayerPolicy _policy;
+        private readonly int _dialogueSeedBase;
+        private int _dialogueSequence;
+        private string _lastSpokenDialogue;
 
         public MemoryAIPlayerAgent(int playerId, AIPersonalityProfile profile, int seed = -1, IAIPlayerPolicy policy = null,
             bool bonusStudentWins = false)
@@ -131,6 +138,7 @@ namespace ColdHer.Core
             PlayerId = playerId;
             Profile = profile ?? AIPersonalityProfile.CreateDefault(AIPersonality.SteadyHarmonizer);
             int actualSeed = seed >= 0 ? seed : Guid.NewGuid().GetHashCode();
+            _dialogueSeedBase = actualSeed;
             _policy = policy ?? new MemoryAIStrategy(Profile, actualSeed, enableOutcomeSearch: true, bonusStudentWins: bonusStudentWins);
         }
 
@@ -148,6 +156,10 @@ namespace ColdHer.Core
             var request = PlayerObservationFactory.CreateTurnAction(state, knowledge, PlayerId);
             _policy.RequestTurnAction(request.Observation, selected =>
             {
+                string seatAvatarId = !string.IsNullOrEmpty(state.Players[PlayerId].AvatarId)
+                    ? state.Players[PlayerId].AvatarId
+                    : Profile.AvatarId;
+
                 if (selected != null && Enum.IsDefined(typeof(PlayActionType), selected.ActionType)
                     && request.TryResolveCardToken(selected.CardToken, out int cardId)
                     && state.Players[PlayerId].FindHandCard(cardId) is CardInstance card
@@ -157,12 +169,29 @@ namespace ColdHer.Core
                             .FirstOrDefault(player => player.PlayerId == selected.TargetPlayerId)) > 0))
                 {
                     LastReasoningHint = selected.ReasoningHint;
+                    string targetName = selected.ActionType == PlayActionType.Doubt
+                        && selected.TargetPlayerId >= 0 && selected.TargetPlayerId < state.SeatCount
+                        ? state.Players[selected.TargetPlayerId].SeatName
+                        : null;
+                    // 仅正面明牌技能允许参考牌面类型；背面调和/怀疑绝不触碰牌面，防止泄露隐藏信息。
+                    CardType? publicCardType = selected.ActionType == PlayActionType.FaceUpSkill ? card.Type : (CardType?)null;
+                    string dialogue = CharacterDialogueCatalog.SelectTurnDialogue(
+                        seatAvatarId,
+                        Profile,
+                        selected.ActionType,
+                        publicCardType,
+                        targetName,
+                        NextDialogueSeed(state.TurnCount),
+                        _lastSpokenDialogue);
+                    if (string.IsNullOrEmpty(dialogue)) dialogue = selected.DialogueLine;
+                    if (!string.IsNullOrEmpty(dialogue)) _lastSpokenDialogue = dialogue;
+
                     onChosen?.Invoke(new TurnActionChoice
                     {
                         CardInstanceId = cardId,
                         ActionType = selected.ActionType,
                         TargetPlayerId = selected.TargetPlayerId,
-                        DialogueLine = selected.DialogueLine,
+                        DialogueLine = dialogue,
                         ReasoningHint = selected.ReasoningHint
                     });
                     return;
@@ -176,14 +205,34 @@ namespace ColdHer.Core
                     return;
                 }
                 LastReasoningHint = "策略返回了无效选择，已执行合法回退。";
+                string fallbackLine = CharacterDialogueCatalog.SelectTurnDialogue(
+                    seatAvatarId,
+                    Profile,
+                    PlayActionType.Preservation,
+                    null,
+                    null,
+                    NextDialogueSeed(state.TurnCount),
+                    _lastSpokenDialogue);
+                if (string.IsNullOrEmpty(fallbackLine)) fallbackLine = PickLine(Profile.PreservationLines, "先向调和区投入一张牌。");
+                _lastSpokenDialogue = fallbackLine;
+
                 onChosen?.Invoke(new TurnActionChoice
                 {
                     CardInstanceId = fallback.InstanceId,
                     ActionType = PlayActionType.Preservation,
-                    DialogueLine = PickLine(Profile.PreservationLines, "先向调和区投入一张牌。"),
+                    DialogueLine = fallbackLine,
                     ReasoningHint = LastReasoningHint
                 });
             });
+        }
+
+        private int NextDialogueSeed(int turnCount)
+        {
+            unchecked
+            {
+                int seq = ++_dialogueSequence;
+                return (_dialogueSeedBase * 397) ^ (PlayerId * 7919) ^ (turnCount * 104729) ^ (seq * 265443576);
+            }
         }
 
         public void RequestSelectTargetPlayer(
