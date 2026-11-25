@@ -5,13 +5,14 @@ param(
     [switch] $Score,
     [switch] $ReplaceDisconnected,
     [switch] $Timeout,
-    [switch] $Permissions
+    [switch] $Permissions,
+    [switch] $BufferViews
 )
 
 $ErrorActionPreference = 'Stop'
-if ((@($Score, $ReplaceDisconnected, $Timeout, $Permissions) | Where-Object { $_.IsPresent }).Count -gt 1) { throw '一次只运行一个专项场景。' }
-if ($Timeout -or $Permissions) {
-    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '超时或权限场景固定为两名真人。' }
+if ((@($Score, $ReplaceDisconnected, $Timeout, $Permissions, $BufferViews) | Where-Object { $_.IsPresent }).Count -gt 1) { throw '一次只运行一个专项场景。' }
+if ($Timeout -or $Permissions -or $BufferViews) {
+    if ($PSBoundParameters.ContainsKey('HumanCounts') -and ($HumanCounts.Count -ne 1 -or $HumanCounts[0] -ne 2)) { throw '超时、权限和视图积压场景固定为两名真人。' }
     $HumanCounts = @(2)
 }
 if ($ReplaceDisconnected) {
@@ -31,6 +32,7 @@ function Start-SmokePlayer([string] $role, [string] $nickname, [string] $runDire
     if ($ReplaceDisconnected) { $arguments += ' --coldher-lan-smoke-replace' }
     if ($Timeout) { $arguments += ' --coldher-lan-smoke-timeout' }
     if ($Permissions) { $arguments += ' --coldher-lan-smoke-permissions' }
+    if ($BufferViews -and $role -eq 'guest') { $arguments += ' --coldher-lan-smoke-buffer-views' }
     $process = Start-Process -FilePath $player -ArgumentList $arguments -WindowStyle Hidden -PassThru
     [pscustomobject]@{ Process = $process; Log = $log; Nickname = $nickname }
 }
@@ -135,6 +137,15 @@ foreach ($count in $HumanCounts) {
                 if ($waits.Count -ne 1 -or $plays.Count -ne 1 -or $recoveries.Count -ne 1) { throw '缺少一次超时代选与下一回合真人操作的证据。' }
                 $timeoutLine = $plays[0]
             }
+            if ($BufferViews -and $entry.Nickname -eq 'contestant-1') {
+                $buffers = @($lines -eq 'LAN_SMOKE_BUFFER_VIEWS')
+                $targets = @($lines -match '^LAN_SMOKE_TARGET ')
+                if ($buffers.Count -ne 2 -or $targets.Count -ne 2 -or
+                    $targets[0] -ne 'LAN_SMOKE_TARGET round=1 local=1 target=0' -or
+                    $targets[1] -ne 'LAN_SMOKE_TARGET round=2 local=1 target=0') {
+                    throw "缺少视图积压后两局三维怀疑的房主裁定，查看 $($entry.Log)。"
+                }
+            }
             $local = @($rosters | ForEach-Object { [int]($_ -replace '^LAN_SMOKE_ROSTER local=(\d) .*', '$1') } | Select-Object -Unique)
             if ($local.Count -ne 1) { throw "两局之间本机逻辑座位变化，查看 $($entry.Log)。" }
             $seats += $local[0]
@@ -150,6 +161,7 @@ foreach ($count in $HumanCounts) {
         if ($Score) { $championLine | Write-Output }
         if ($ReplaceDisconnected) { $takeover | Write-Output; Write-Output '新客机以零分身份加入第二局。' }
         if ($Timeout) { $timeoutLine | Write-Output; Write-Output '超时代选后真人下一回合正常提交，两局均完成。' }
+        if ($BufferViews) { Write-Output '两局均模拟了客机长帧，并核对了房主裁定的三维怀疑目标。' }
     } finally {
         foreach ($entry in $players) {
             $proc = $entry.Process

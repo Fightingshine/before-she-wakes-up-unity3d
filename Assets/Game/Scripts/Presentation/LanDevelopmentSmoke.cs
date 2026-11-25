@@ -26,6 +26,7 @@ namespace ColdHer.Presentation
         private bool _replacementRun, _verifiedReplacementJoin, _sawTakeover;
         private bool _waitForTimeout, _sawTimedPlay, _sawManualRecovery;
         private LanDecision _timedDecision;
+        private int _timedTurn;
         private System.Diagnostics.Stopwatch _timeoutClock;
         private int _departedSeat = -1;
         private string _departedAvatar;
@@ -37,8 +38,11 @@ namespace ColdHer.Presentation
         private bool _done;
         private float _nextAction, _deadline;
         private string _targetRound;
+        private int _targetTurn;
         private int _pendingTarget = -1;
         private int _targetChecks;
+        private LanSeatView _lastObservedView;
+        private bool _bufferViews;
 
         private bool Finished => _scoreMode ? _scoreFinished : _rounds >= 2;
         private bool IsReplacement => _replacementRun && _nickname == ReplacementPlayer;
@@ -71,6 +75,7 @@ namespace ColdHer.Presentation
             t._replacementRun = Array.IndexOf(args, "--coldher-lan-smoke-replace") >= 0;
             t._waitForTimeout = Array.IndexOf(args, "--coldher-lan-smoke-timeout") >= 0 && t._role == "guest";
             t._checkPermissions = Array.IndexOf(args, "--coldher-lan-smoke-permissions") >= 0;
+            t._bufferViews = Array.IndexOf(args, "--coldher-lan-smoke-buffer-views") >= 0;
             t._nickname = nickFlag >= 0 && nickFlag + 1 < args.Length ? args[nickFlag + 1]
                 : t._role == "host" ? "验收房主" : "验收客机";
             if (t.IsReplacement) t._rounds = 1;
@@ -92,6 +97,11 @@ namespace ColdHer.Presentation
                 _session = LanRoomConnection.Existing;
                 if (panel == null || _session == null) { Finish(false, "主菜单联机入口未打开"); return; }
                 if (_replacementRun && !IsReplacement) _session.TableChanged += ObserveTakeover;
+                if (_role == "guest")
+                {
+                    _lastObservedView = _session.CurrentView;
+                    _session.TableChanged += ObservePlayView;
+                }
                 Directory.CreateDirectory(_output);
                 SetInput(panel, "昵称", _nickname);
                 if (_role == "host")
@@ -126,24 +136,6 @@ namespace ColdHer.Presentation
                 return;
             }
             if (IsReplacement && !_verifiedReplacementJoin && !VerifyReplacementJoin()) return;
-            if (!ObserveTimedPlay()) return;
-            if (_pendingTarget >= 0)
-            {
-                var played = _session.CurrentView?.PublicEvent;
-                if (played?.Kind == LanPublicEventKind.CardPlayed && played.ActorSeat == _session.LocalSeat)
-                {
-                    if (played.ActionType != (int)PlayActionType.Doubt || played.TargetSeat != _pendingTarget)
-                    { Finish(false, "三维点击未命中房主裁定的逻辑座位"); return; }
-                    Debug.Log($"LAN_SMOKE_TARGET round={_rounds + 1} local={_session.LocalSeat} target={played.TargetSeat}");
-                    _targetChecks++;
-                    if (_waitForTimeout && _sawTimedPlay && !_sawManualRecovery)
-                    {
-                        _sawManualRecovery = true;
-                        Debug.Log("LAN_SMOKE_TIMEOUT_RECOVERED 本人下一回合提交已由房主裁定");
-                    }
-                    _pendingTarget = -1;
-                }
-            }
             var phase = (LanRoomPhase)_session.Lobby.Phase;
             if (_session.CurrentView?.HasEndgame == true && (phase == LanRoomPhase.Waiting || phase == LanRoomPhase.Finished)
                 && _endingRound != _session.CurrentView.RoundId)
@@ -230,21 +222,20 @@ namespace ColdHer.Presentation
             if (decision.RemainingMillis < 59_500 || decision.RemainingMillis > 60_000 || _session.SecondsRemaining < 59)
             { Finish(false, "客机未收到完整的一分钟操作窗口"); return true; }
             _timedDecision = decision;
+            _timedTurn = _session.CurrentView.TurnCount;
             _timeoutClock = System.Diagnostics.Stopwatch.StartNew();
             Debug.Log($"LAN_SMOKE_TIMEOUT_WAIT seat={_session.LocalSeat} remaining={decision.RemainingMillis}");
             return true;
         }
 
-        private bool ObserveTimedPlay()
+        private bool ObserveTimedPlay(LanSeatView view)
         {
             if (_timedDecision == null || _sawTimedPlay) return true;
-            var view = _session.CurrentView;
-            var played = view?.PublicEvent;
-            if (played?.Kind != LanPublicEventKind.CardPlayed || played.ActorSeat != _session.LocalSeat) return true;
+            if (_timedDecision.RoundId != view.RoundId || _timedTurn != view.TurnCount) return true;
             long elapsed = _timeoutClock.ElapsedMilliseconds;
             var seat = view.Seats[_session.LocalSeat];
-            if (_timedDecision.RoundId != view.RoundId || elapsed < 59_400 || elapsed > 65_000
-                || view.Seats[_session.LocalSeat].IsAiControlled || !_session.Lobby.People.Any(player => player.Seat == seat.SeatId && player.Online))
+            if (elapsed < 59_400 || elapsed > 65_000
+                || seat.IsAiControlled || !_session.Lobby.People.Any(player => player.Seat == seat.SeatId && player.Online))
             { Finish(false, $"超时代选耗时或真人席位状态不正确：{elapsed} 毫秒"); return false; }
             _sawTimedPlay = true;
             Debug.Log($"LAN_SMOKE_TIMEOUT_PLAY seat={seat.SeatId} elapsed={elapsed}");
@@ -269,10 +260,15 @@ namespace ColdHer.Presentation
         {
             bool afterDrop = _replacementRun && _rounds == 0;
             int online = _expectedHumans - (afterDrop ? 1 : 0);
+            int distinctAvatars = view.Seats.Select(seat => seat.AvatarId).Distinct().Count();
+            int aiSeats = view.Seats.Count(seat => seat.IsAiControlled);
             if (view.ViewerSeat != _session.LocalSeat || view.Seats.Length != GameState.PlayerCount
-                || view.Seats.Select(seat => seat.AvatarId).Distinct().Count() != GameState.PlayerCount
-                || view.Seats.Count(seat => seat.IsAiControlled) != GameState.PlayerCount - online)
-            { Finish(false, "终局座位、角色或 AI 补位不一致"); return false; }
+                || distinctAvatars != GameState.PlayerCount
+                || aiSeats != GameState.PlayerCount - online)
+            {
+                Finish(false, $"终局席位、角色或 AI 数量不符：viewer={view.ViewerSeat}/{_session.LocalSeat} seats={view.Seats.Length} avatars={distinctAvatars} ai={aiSeats}/{GameState.PlayerCount - online}");
+                return false;
+            }
 
             var lobby = _session.Lobby;
             var participants = lobby.People.Where(player => player.Online).ToArray();
@@ -313,6 +309,33 @@ namespace ColdHer.Presentation
             }
             if (seat.IsAiControlled && seat.SeatId == _departedSeat && seat.AvatarId == _departedAvatar)
                 _sawTakeover = true;
+        }
+
+        private void ObservePlayView()
+        {
+            if (_done) return;
+            var view = _session.CurrentView;
+            // 提交、人机代打和私有消息都可能通知，但只有新视图携带新的公开事件。
+            if (view == null || ReferenceEquals(view, _lastObservedView)) return;
+            _lastObservedView = view;
+
+            var played = view.PublicEvent;
+            if (!view.HasPublicEvent || played?.Kind != LanPublicEventKind.CardPlayed || played.ActorSeat != _session.LocalSeat) return;
+            if (!ObserveTimedPlay(view) || _pendingTarget < 0 || view.RoundId != _targetRound || view.TurnCount != _targetTurn) return;
+            if (played.ActionType != (int)PlayActionType.Doubt || played.TargetSeat != _pendingTarget)
+            {
+                Finish(false, $"三维目标事件不匹配：kind={played.Kind} actor={played.ActorSeat} target={played.TargetSeat} action={played.ActionType} expected={_pendingTarget}");
+                return;
+            }
+
+            Debug.Log($"LAN_SMOKE_TARGET round={_rounds + 1} local={_session.LocalSeat} target={played.TargetSeat}");
+            _targetChecks++;
+            if (_waitForTimeout && _sawTimedPlay && !_sawManualRecovery)
+            {
+                _sawManualRecovery = true;
+                Debug.Log("LAN_SMOKE_TIMEOUT_RECOVERED 本人下一回合提交已由房主裁定");
+            }
+            _pendingTarget = -1;
         }
 
         private bool VerifyReplacementJoin()
@@ -399,9 +422,16 @@ namespace ColdHer.Presentation
                     .transform.Find("StudentSelectHitbox").GetComponent<Collider>()
                 : FindObjectsOfType<DoubtZoneTarget>().Single(zone => zone.TargetPlayerId == display).GetComponent<Collider>();
             _pendingTarget = hostSeat;
+            _targetTurn = _session.CurrentView.TurnCount;
             Physics.SyncTransforms();
             raycast.UpdateDoubtZoneRaycast(At(target.bounds.center), clicked: true);
             if (ReferenceEquals(_session.CurrentDecision, decision)) Finish(false, "三维怀疑目标未提交");
+            else if (_bufferViews)
+            {
+                // 仅在验收中模拟长帧，让 TCP 接收队列在下一帧前累积多个视图。
+                Debug.Log("LAN_SMOKE_BUFFER_VIEWS");
+                System.Threading.Thread.Sleep(1400);
+            }
         }
 
         private bool ProbeSkillTarget(LanDecision decision)
@@ -432,7 +462,9 @@ namespace ColdHer.Presentation
 
         private void OnDestroy()
         {
-            if (_session != null) _session.TableChanged -= ObserveTakeover;
+            if (_session == null) return;
+            _session.TableChanged -= ObserveTakeover;
+            _session.TableChanged -= ObservePlayView;
         }
     }
 }
