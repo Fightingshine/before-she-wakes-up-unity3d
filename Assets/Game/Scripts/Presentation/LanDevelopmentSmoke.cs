@@ -29,6 +29,7 @@ namespace ColdHer.Presentation
         private int _timedTurn;
         private System.Diagnostics.Stopwatch _timeoutClock;
         private int _departedSeat = -1;
+        private int _departedLobbySeat = -1;
         private string _departedAvatar;
         private readonly Dictionary<string, int> _previousPoints = new Dictionary<string, int>();
         private LanRoomConnection _session;
@@ -162,7 +163,8 @@ namespace ColdHer.Presentation
                     .Select(player => player.Nickname + "=" + player.Points));
                 Debug.Log($"LAN_SMOKE_ROUND {_role} {_rounds + 1} {view.RoundId} {string.Join(",", view.Seats.Select(seat => seat.AvatarId))} {view.Endgame.Outcome} {points}");
                 int humans = _session.Lobby.HumanCount;
-                Debug.Log($"LAN_SMOKE_ROSTER local={_session.LocalSeat} humans={humans} ai={GameState.PlayerCount - humans}");
+                Debug.Log($"LAN_SMOKE_ROSTER local={_session.LocalSeat} humans={humans} ai={view.Seats.Length - humans}");
+                Debug.Log($"LAN_SMOKE_ROUND_SEAT round={_rounds + 1} seat={_session.RoundSeat}");
                 _rounds++;
                 _endingRound = view.RoundId;
                 if (!ClickButton(FindObjectOfType<EndgameOverlayController>(), "ReplayBtn"))
@@ -193,7 +195,7 @@ namespace ColdHer.Presentation
             {
                 var view = _session.CurrentView;
                 if (view == null || view.RoundId != decision.RoundId || view.HasEndgame || phase != LanRoomPhase.Playing
-                    || decision.SeatId != _session.LocalSeat || _session.Lobby.People.Any(player => player.Points != 0))
+                    || decision.SeatId != _session.RoundSeat || _session.Lobby.People.Any(player => player.Points != 0))
                 { Finish(false, "未在尚未结算的首局取得真人出牌窗口"); return; }
                 _hostLossRound = decision.RoundId;
                 Debug.Log($"LAN_SMOKE_HOST_LOSS_READY round={_hostLossRound}");
@@ -320,7 +322,7 @@ namespace ColdHer.Presentation
             _timedDecision = decision;
             _timedTurn = _session.CurrentView.TurnCount;
             _timeoutClock = System.Diagnostics.Stopwatch.StartNew();
-            Debug.Log($"LAN_SMOKE_TIMEOUT_WAIT seat={_session.LocalSeat} remaining={decision.RemainingMillis}");
+            Debug.Log($"LAN_SMOKE_TIMEOUT_WAIT seat={_session.RoundSeat} remaining={decision.RemainingMillis}");
             return true;
         }
 
@@ -329,9 +331,9 @@ namespace ColdHer.Presentation
             if (_timedDecision == null || _sawTimedPlay) return true;
             if (_timedDecision.RoundId != view.RoundId || _timedTurn != view.TurnCount) return true;
             long elapsed = _timeoutClock.ElapsedMilliseconds;
-            var seat = view.Seats[_session.LocalSeat];
+            var seat = view.Seats[_session.RoundSeat];
             if (elapsed < 59_400 || elapsed > 65_000
-                || seat.IsAiControlled || !_session.Lobby.People.Any(player => player.Seat == seat.SeatId && player.Online))
+                || seat.IsAiControlled || !_session.Lobby.People.Any(player => player.Seat == _session.LocalSeat && player.Online))
             { Finish(false, $"超时代选耗时或真人席位状态不正确：{elapsed} 毫秒"); return false; }
             _sawTimedPlay = true;
             Debug.Log($"LAN_SMOKE_TIMEOUT_PLAY seat={seat.SeatId} elapsed={elapsed}");
@@ -356,20 +358,20 @@ namespace ColdHer.Presentation
         {
             bool afterDrop = _replacementRun && _rounds == 0;
             int online = _expectedHumans - (afterDrop ? 1 : 0);
+            int seatCount = _session.ActiveSeatCount;
             int distinctAvatars = view.Seats.Select(seat => seat.AvatarId).Distinct().Count();
             int aiSeats = view.Seats.Count(seat => seat.IsAiControlled);
-            if (view.ViewerSeat != _session.LocalSeat || view.Seats.Length != GameState.PlayerCount
-                || distinctAvatars != GameState.PlayerCount
-                || aiSeats != GameState.PlayerCount - online)
+            if (view.ViewerSeat != _session.RoundSeat || view.Seats.Length != seatCount
+                || distinctAvatars != seatCount || aiSeats != seatCount - online)
             {
-                Finish(false, $"终局席位、角色或 AI 数量不符：viewer={view.ViewerSeat}/{_session.LocalSeat} seats={view.Seats.Length} avatars={distinctAvatars} ai={aiSeats}/{GameState.PlayerCount - online}");
+                Finish(false, $"终局席位、角色或 AI 数量不符：viewer={view.ViewerSeat}/{_session.RoundSeat} seats={view.Seats.Length} avatars={distinctAvatars} ai={aiSeats}/{seatCount - online}");
                 return false;
             }
 
             var lobby = _session.Lobby;
             var participants = lobby.People.Where(player => player.Online).ToArray();
             if ((!_replacementRun && lobby.People.Length != online) || participants.Length != online || participants.Any(player => player.Seat < 0
-                || player.Seat >= view.Seats.Length || view.Seats[player.Seat].IsAiControlled))
+                || player.Seat >= seatCount || view.Seats[_session.GetRoundSeatForLobbySeat(player.Seat)].IsAiControlled))
             { Finish(false, "榜单含非真人或座位与牌桌不一致"); return false; }
             if (_replacementRun && !VerifyReplacementRound(view, afterDrop)) return false;
 
@@ -377,7 +379,8 @@ namespace ColdHer.Presentation
             foreach (var player in participants)
             {
                 _previousPoints.TryGetValue(player.Id, out int previous);
-                int expected = previous + (view.Endgame.WinnerSeats.Contains(player.Seat) ? award : 0);
+                int roundSeat = _session.GetRoundSeatForLobbySeat(player.Seat);
+                int expected = previous + (view.Endgame.WinnerSeats.Contains(roundSeat) ? award : 0);
                 if (player.Points != expected)
                 { Finish(false, "跨局积分与真人赢家名单不一致"); return false; }
                 _previousPoints[player.Id] = player.Points;
@@ -396,13 +399,13 @@ namespace ColdHer.Presentation
         private void ObserveTakeover()
         {
             if (_rounds != 0 || _session.CurrentView == null) return;
-            int mySeat = _session.RoundSeat >= 0 ? _session.RoundSeat : _session.LocalSeat;
             if (_departedSeat < 0)
             {
-                var peer = _session.CurrentView.Seats.FirstOrDefault(item => item.IsHuman && !item.IsAiControlled && item.SeatId != mySeat);
-                if (peer == null) return;
-                _departedSeat = peer.SeatId;
-                _departedAvatar = peer.AvatarId;
+                var departing = _session.Lobby?.People.FirstOrDefault(player => player.Nickname == DepartingPlayer && player.Online);
+                if (departing == null) return;
+                _departedLobbySeat = departing.Seat;
+                _departedSeat = _session.GetRoundSeatForLobbySeat(departing.Seat);
+                _departedAvatar = _session.CurrentView.Seats[_departedSeat].AvatarId;
                 return;
             }
             var seat = _session.CurrentView.Seats.SingleOrDefault(item => item.SeatId == _departedSeat);
@@ -421,7 +424,7 @@ namespace ColdHer.Presentation
             { Finish(false, "房主掉线场景收到结算视图"); return; }
 
             var played = view.PublicEvent;
-            if (!view.HasPublicEvent || played?.Kind != LanPublicEventKind.CardPlayed || played.ActorSeat != _session.LocalSeat) return;
+            if (!view.HasPublicEvent || played?.Kind != LanPublicEventKind.CardPlayed || played.ActorSeat != _session.RoundSeat) return;
             if (!ObserveTimedPlay(view) || _pendingTarget < 0 || view.RoundId != _targetRound || view.TurnCount != _targetTurn) return;
             if (played.ActionType != (int)PlayActionType.Doubt || played.TargetSeat != _pendingTarget)
             {
@@ -429,7 +432,7 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            Debug.Log($"LAN_SMOKE_TARGET round={_rounds + 1} local={_session.LocalSeat} target={played.TargetSeat}");
+            Debug.Log($"LAN_SMOKE_TARGET round={_rounds + 1} local={_session.RoundSeat} target={played.TargetSeat}");
             _targetChecks++;
             if (_waitForTimeout && _sawTimedPlay && !_sawManualRecovery)
             {
@@ -461,11 +464,11 @@ namespace ColdHer.Presentation
                 if (!_sawTakeover || _departedSeat < 0 || !view.Seats[_departedSeat].IsAiControlled
                     || view.Seats[_departedSeat].AvatarId != _departedAvatar)
                 { Finish(false, "掉线后未由 AI 接管原角色"); return false; }
-                Debug.Log($"LAN_SMOKE_TAKEOVER seat={_departedSeat} avatar={_departedAvatar}");
+                Debug.Log($"LAN_SMOKE_TAKEOVER seat={_departedLobbySeat} avatar={_departedAvatar}");
                 return true;
             }
             var replacement = people.SingleOrDefault(player => player.Nickname == ReplacementPlayer);
-            if (replacement == null || !replacement.Online || replacement.Seat != (IsReplacement ? _session.LocalSeat : _departedSeat))
+            if (replacement == null || !replacement.Online || replacement.Seat != (IsReplacement ? _session.LocalSeat : _departedLobbySeat))
             { Finish(false, "新身份未加入自由房的空位"); return false; }
             Debug.Log($"LAN_SMOKE_REPLACED seat={replacement.Seat}");
             return true;
@@ -499,7 +502,7 @@ namespace ColdHer.Presentation
             Physics.SyncTransforms();
             var camera = Camera.main.transform.position;
             Ray At(Vector3 point) => new Ray(camera, point - camera);
-            foreach (var card in FindObjectsOfType<CardView>().Where(card => card.OwnerPlayerId == (_session.RoundSeat >= 0 ? _session.RoundSeat : 0) && card.IsInteractable))
+            foreach (var card in FindObjectsOfType<CardView>().Where(card => card.OwnerPlayerId == _session.RoundSeat && card.IsInteractable))
             {
                 raycast.UpdateCardRaycast(At(card.transform.position), clicked: true);
                 if (button.gameObject.activeInHierarchy && button.interactable) break;
@@ -516,12 +519,11 @@ namespace ColdHer.Presentation
             { Finish(false, "取消怀疑改变了决策窗口或倒计时"); return; }
             button.onClick.Invoke();
 
-            const int hostSeat = 0;
-            int display = (hostSeat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            int hostSeat = _session.GetRoundSeatForLobbySeat(0);
             Collider target = _rounds == 0
-                ? FindObjectsOfType<StudentSelectTarget>().Single(student => student.SeatId == display)
+                ? FindObjectsOfType<StudentSelectTarget>().Single(student => student.SeatId == hostSeat)
                     .transform.Find("StudentSelectHitbox").GetComponent<Collider>()
-                : FindObjectsOfType<DoubtZoneTarget>().Single(zone => zone.TargetPlayerId == display).GetComponent<Collider>();
+                : FindObjectsOfType<DoubtZoneTarget>().Single(zone => zone.TargetPlayerId == hostSeat).GetComponent<Collider>();
             _pendingTarget = hostSeat;
             _targetTurn = _session.CurrentView.TurnCount;
             Physics.SyncTransforms();
@@ -537,11 +539,10 @@ namespace ColdHer.Presentation
 
         private bool ProbeSkillTarget(LanDecision decision)
         {
-            var option = decision.Options.FirstOrDefault(item => item.TargetSeat >= 0 && item.TargetSeat != _session.LocalSeat);
+            var option = decision.Options.FirstOrDefault(item => item.TargetSeat >= 0 && item.TargetSeat != _session.RoundSeat);
             if (option == null) return false;
             var raycast = FindObjectOfType<TableRaycastController>();
-            int display = (option.TargetSeat - _session.LocalSeat + GameState.PlayerCount) % GameState.PlayerCount;
-            var target = FindObjectsOfType<StudentSelectTarget>().SingleOrDefault(student => student.SeatId == display);
+            var target = FindObjectsOfType<StudentSelectTarget>().SingleOrDefault(student => student.SeatId == option.TargetSeat);
             var collider = target != null ? target.transform.Find("StudentSelectHitbox")?.GetComponent<Collider>() : null;
             if (raycast == null || !raycast.IsSelectingPlayerTarget || target == null || !target.IsSelectable || collider == null || Camera.main == null)
             { Finish(false, "技能目标的三维标靶未启用"); return true; }
@@ -549,7 +550,7 @@ namespace ColdHer.Presentation
             Physics.SyncTransforms();
             raycast.UpdatePlayerTargetRaycast(new Ray(camera, collider.bounds.center - camera), clicked: true);
             if (ReferenceEquals(_session.CurrentDecision, decision)) Finish(false, "三维技能目标未提交");
-            else Debug.Log($"LAN_SMOKE_SKILL_TARGET local={_session.LocalSeat} target={option.TargetSeat}");
+            else Debug.Log($"LAN_SMOKE_SKILL_TARGET local={_session.RoundSeat} target={option.TargetSeat}");
             return true;
         }
 

@@ -101,10 +101,18 @@ namespace ColdHer.Lan
                 bool sent = Send(Probe, probeTarget);
                 if (probeTarget.Address.Equals(IPAddress.Broadcast))
                 {
-                    foreach (IPAddress subnetBroadcast in CollectSubnetBroadcastAddresses())
+                    try
                     {
-                        if (Send(Probe, new IPEndPoint(subnetBroadcast, probeTarget.Port)))
-                            sent = true;
+                        foreach (IPAddress subnetBroadcast in CollectSubnetBroadcastAddresses())
+                        {
+                            if (Send(Probe, new IPEndPoint(subnetBroadcast, probeTarget.Port)))
+                                sent = true;
+                        }
+                    }
+                    catch (Exception error) when (error is NetworkInformationException
+                        || error is SocketException || error is NotSupportedException)
+                    {
+                        // 部分运行平台不开放网卡或掩码信息，仍可使用默认广播地址。
                     }
                 }
                 return sent;
@@ -180,7 +188,9 @@ namespace ColdHer.Lan
             var socket = new UdpClient(AddressFamily.InterNetwork);
             try
             {
-                socket.ExclusiveAddressUse = true;
+                // Windows 默认允许地址复用，其他平台保留默认的不复用绑定。
+                if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+                    socket.ExclusiveAddressUse = true;
                 socket.Client.Bind(localEndPoint);
                 if (target != null)
                     socket.EnableBroadcast = true;

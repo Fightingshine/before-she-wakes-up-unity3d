@@ -1,18 +1,27 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $EditorPath,
+    [ValidateSet('Windows', 'Android')] [string] $Platform = 'Windows',
     [switch] $WithoutUos
 )
 
 $ErrorActionPreference = 'Stop'
+$Platform = if ($Platform -eq 'Android') { 'Android' } else { 'Windows' }
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $editor = (Resolve-Path -LiteralPath $EditorPath).Path
-if (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($editor)) -ErrorAction SilentlyContinue) {
-    throw '请先关闭正在运行的团结编辑器，避免覆盖编辑器写入的项目设置。'
+if (Test-Path -LiteralPath (Join-Path $project 'Temp/UnityLockfile')) {
+    throw '本项目已被团结编辑器锁定，请关闭打开本项目的编辑器后再构建。'
+}
+if ($Platform -eq 'Android') {
+    $module = Join-Path (Split-Path -Parent $editor) 'Data/PlaybackEngines/AndroidPlayer'
+    if (-not (Test-Path -LiteralPath $module -PathType Container)) {
+        throw '当前团结编辑器缺少 Android Build Support，请安装与项目版本匹配的模块。'
+    }
 }
 $output = Join-Path ([IO.Path]::GetTempPath()) "ColdHerLanValidation\$([guid]::NewGuid().ToString('N'))"
 New-Item -Path $output -ItemType Directory | Out-Null
-$player = Join-Path $output 'ColdHerLanSmoke.exe'
+$extension = if ($Platform -eq 'Android') { 'apk' } else { 'exe' }
+$player = Join-Path $output "ColdHerLanSmoke.$extension"
 $log = Join-Path $output 'editor.log'
 
 $protectedPaths = @(
@@ -42,11 +51,12 @@ try {
         [IO.File]::WriteAllText($manifest, ($config | ConvertTo-Json -Depth 20) + [Environment]::NewLine)
     }
 
-    $arguments = '-batchmode -quit -projectPath "{0}" -executeMethod ColdHer.Editor.LanDevelopmentBuild.BuildWindowsSmoke --coldher-output-player "{1}" -logFile "{2}"' -f $project, $player, $log
+    $buildTarget = if ($Platform -eq 'Android') { 'Android' } else { 'Win64' }
+    $arguments = '-batchmode -quit -projectPath "{0}" -buildTarget {1} -executeMethod ColdHer.Editor.LanDevelopmentBuild.Build{2}Smoke --coldher-output-player "{3}" -logFile "{4}"' -f $project, $buildTarget, $Platform, $player, $log
     $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $player) -or
-        -not (Select-String -LiteralPath $log -SimpleMatch 'LAN_WINDOWS_BUILD_OK' -Quiet)) {
-        throw "Windows 开发构建未通过，退出码 $($process.ExitCode)，检查 $log。"
+        -not (Select-String -LiteralPath $log -SimpleMatch "LAN_$($Platform.ToUpperInvariant())_BUILD_OK" -Quiet)) {
+        throw "$Platform 开发构建未通过，退出码 $($process.ExitCode)，检查 $log。"
     }
 } finally {
     foreach ($path in $backups.Keys) {

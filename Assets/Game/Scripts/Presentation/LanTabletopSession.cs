@@ -779,7 +779,7 @@ namespace ColdHer.Presentation
             if (action == PlayActionType.Doubt)
             {
                 _gameHud?.HideActionChoiceBar();
-                BeginTargetSelection(prompt, options, "请直接点击画面中的对手人物进行怀疑（右键取消）", isDoubt: true);
+                BeginTargetSelection(prompt, options, "点击对手人物或通过名单选人进行怀疑", isDoubt: true);
             }
             else
             {

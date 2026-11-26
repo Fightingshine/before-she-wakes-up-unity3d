@@ -491,7 +491,9 @@ namespace ColdHer.Presentation
             {
                 hudController.HideActionChoiceBar();
                 hudController.SetDoubtTargetSelectionMode(true);
-                hudController.ShowToast("请直接点击画面中的对手人物进行怀疑（右键取消）");
+                hudController.ShowToast(Application.isMobilePlatform
+                    ? "点击对手人物进行怀疑，点击空白处取消"
+                    : "请直接点击画面中的对手人物进行怀疑（右键取消）");
             }
         }
 

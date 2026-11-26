@@ -247,9 +247,7 @@ namespace ColdHer.Presentation
         partial void ReceiveHostRound(long peer, LanAppMessage message)
         {
             if (_hostMatch == null || _room == null || !_room.TryGetRoundSeat(peer, _roundId, out int lobbySeat)) return;
-            int roundSeat = _lobbyToRoundSeat != null && lobbySeat >= 0 && lobbySeat < _lobbyToRoundSeat.Length
-                ? _lobbyToRoundSeat[lobbySeat]
-                : lobbySeat;
+            int roundSeat = GetRoundSeatForLobbySeat(lobbySeat);
             if (message.Kind == "table-ready" && Guid.TryParse(message.Payload, out var readyRound) && readyRound == _roundId)
                 _readySeats.Add(roundSeat);
             else if (message.Kind == "choice")
@@ -267,15 +265,17 @@ namespace ColdHer.Presentation
                 ? Lobby.SeatCount
                 : GameState.DefaultPlayerCount;
             if (message.Kind == "round-start"
-                && TryParseRoundStart(message.Payload, LocalSeat, fallbackSeats, out var round, out int assignedRoundSeat, out int parsedSeatCount)
+                && TryParseRoundStart(message.Payload, fallbackSeats, out var round, out var seatOrder)
+                && LocalSeat < seatOrder.Length
                 && round != _roundId)
             {
                 ResetRoundState();
                 _roundId = round;
-                RoundSeat = assignedRoundSeat;
-                ActiveSeatCount = parsedSeatCount;
+                _lobbyToRoundSeat = seatOrder;
+                RoundSeat = seatOrder[LocalSeat];
+                ActiveSeatCount = seatOrder.Length;
                 _expectTable = true;
-                EnterTable(parsedSeatCount);
+                EnterTable(ActiveSeatCount);
             }
             else if (_roundId != Guid.Empty && message.Kind == "view")
             {
@@ -308,30 +308,34 @@ namespace ColdHer.Presentation
             }
         }
 
-        private static bool TryParseRoundStart(string payload, int lobbySeat, int fallbackSeatCount,
-            out Guid round, out int roundSeat, out int seatCount)
+        private static bool TryParseRoundStart(string payload, int fallbackSeatCount, out Guid round, out int[] seatOrder)
         {
             round = Guid.Empty;
-            roundSeat = lobbySeat;
-            seatCount = MatchRulePreset.IsSupported(fallbackSeatCount) ? fallbackSeatCount : GameState.DefaultPlayerCount;
+            seatOrder = null;
             if (string.IsNullOrEmpty(payload)) return false;
             var parts = payload.Split('|');
             if (!Guid.TryParse(parts[0], out round)) return false;
-            if (parts.Length >= 2)
+            if (parts.Length < 2)
             {
-                var nums = parts[1].Split(',');
-                if (MatchRulePreset.IsSupported(nums.Length))
-                {
-                    seatCount = nums.Length;
-                    if (lobbySeat >= 0 && lobbySeat < nums.Length
-                        && int.TryParse(nums[lobbySeat], out int parsed) && parsed >= 0 && parsed < seatCount)
-                    {
-                        roundSeat = parsed;
-                    }
-                }
+                seatOrder = Enumerable.Range(0, fallbackSeatCount).ToArray();
+                return true;
             }
+
+            var positions = parts[1].Split(',');
+            if (!MatchRulePreset.IsSupported(positions.Length)) return false;
+            var order = new int[positions.Length];
+            for (int i = 0; i < order.Length; i++)
+                if (!int.TryParse(positions[i], out order[i]) || order[i] < 0 || order[i] >= order.Length)
+                    return false;
+            if (order.Distinct().Count() != order.Length) return false;
+            seatOrder = order;
             return true;
         }
+
+        internal int GetRoundSeatForLobbySeat(int lobbySeat) =>
+            _lobbyToRoundSeat != null && lobbySeat >= 0 && lobbySeat < _lobbyToRoundSeat.Length
+                ? _lobbyToRoundSeat[lobbySeat]
+                : lobbySeat;
 
         private bool SameRound(string id) => Guid.TryParse(id, out var round) && round == _roundId;
         private static T ParsePayload<T>(string json) where T : class
@@ -343,9 +347,7 @@ namespace ColdHer.Presentation
 
         partial void RoundPeerDisconnected(int lobbySeat)
         {
-            int roundSeat = _lobbyToRoundSeat != null && lobbySeat >= 0 && lobbySeat < _lobbyToRoundSeat.Length
-                ? _lobbyToRoundSeat[lobbySeat]
-                : lobbySeat;
+            int roundSeat = GetRoundSeatForLobbySeat(lobbySeat);
             _readySeats.Remove(roundSeat);
             _hostMatch?.Drop(roundSeat);
         }

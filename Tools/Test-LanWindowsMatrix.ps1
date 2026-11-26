@@ -141,20 +141,33 @@ foreach ($count in $HumanCounts) {
         $championLine = $null
         $timeoutLine = $null
         $seats = @()
+        $usedRoundSeats = @{}
+        $hostRoundSeats = @{}
         $ai = 4 - $count
         foreach ($entry in $players) {
             if ($entry -eq $departing) { continue }
             $lines = @(Get-Content -LiteralPath $entry.Log)
             $rounds = @($lines | Where-Object { $_ -match '^LAN_SMOKE_ROUND ' } | ForEach-Object { $_ -replace '^LAN_SMOKE_ROUND (host|guest) ', '' })
             $rosters = @($lines | Where-Object { $_ -match '^LAN_SMOKE_ROSTER ' })
+            $roundSeats = @($lines -match '^LAN_SMOKE_ROUND_SEAT ')
             $success = @($lines | Where-Object { $_ -match '^LAN_SMOKE_OK ' })
             $expectedRounds = if ($entry -eq $replacement) { 1 } else { 2 }
-            if ($rounds.Count -lt $expectedRounds -or (-not $Score -and $rounds.Count -ne $expectedRounds) -or $rosters.Count -ne $rounds.Count -or $success.Count -ne 1) {
+            if ($rounds.Count -lt $expectedRounds -or (-not $Score -and $rounds.Count -ne $expectedRounds) -or
+                $rosters.Count -ne $rounds.Count -or $roundSeats.Count -ne $rounds.Count -or $success.Count -ne 1) {
                 throw "缺少结算、补位或退房记录，查看 $($entry.Log)。"
             }
             for ($r = 0; $r -lt $rosters.Count; $r++) {
                 $humans = if ($ReplaceDisconnected -and $entry -ne $replacement -and $r -eq 0) { 2 } else { $count }
                 if ($rosters[$r] -notmatch "^LAN_SMOKE_ROSTER local=\d humans=$humans ai=$(4 - $humans)$") { throw '真人和 AI 的数量与预期不一致。' }
+                $roundNumber = if ($entry -eq $replacement) { $r + 2 } else { $r + 1 }
+                if ($roundSeats[$r] -notmatch "^LAN_SMOKE_ROUND_SEAT round=$roundNumber seat=([0-3])$") {
+                    throw "牌桌座次记录有误，查看 $($entry.Log)。"
+                }
+                $roundSeat = [int]$Matches[1]
+                $seatKey = "$roundNumber/$roundSeat"
+                if ($usedRoundSeats.ContainsKey($seatKey)) { throw "第 $roundNumber 局的真人牌桌座次重复。" }
+                $usedRoundSeats[$seatKey] = $true
+                if ($entry -eq $players[0]) { $hostRoundSeats[$roundNumber] = $roundSeat }
             }
             if ($null -eq $reference) { $reference = $rounds }
             else {
@@ -187,14 +200,19 @@ foreach ($count in $HumanCounts) {
             if ($BufferViews -and $entry.Nickname -eq 'contestant-1') {
                 $buffers = @($lines -eq 'LAN_SMOKE_BUFFER_VIEWS')
                 $targets = @($lines -match '^LAN_SMOKE_TARGET ')
-                if ($buffers.Count -ne 2 -or $targets.Count -ne 2 -or
-                    $targets[0] -ne 'LAN_SMOKE_TARGET round=1 local=1 target=0' -or
-                    $targets[1] -ne 'LAN_SMOKE_TARGET round=2 local=1 target=0') {
+                if ($buffers.Count -ne 2 -or $targets.Count -ne 2) {
                     throw "缺少视图积压后两局三维怀疑的房主裁定，查看 $($entry.Log)。"
+                }
+                for ($r = 0; $r -lt $targets.Count; $r++) {
+                    $roundNumber = $r + 1
+                    $guestSeat = $roundSeats[$r] -replace '^.*seat=', ''
+                    if ($targets[$r] -ne "LAN_SMOKE_TARGET round=$roundNumber local=$guestSeat target=$($hostRoundSeats[$roundNumber])") {
+                        throw "三维怀疑目标与该局房主座次不符，查看 $($entry.Log)。"
+                    }
                 }
             }
             $local = @($rosters | ForEach-Object { [int]($_ -replace '^LAN_SMOKE_ROSTER local=(\d) .*', '$1') } | Select-Object -Unique)
-            if ($local.Count -ne 1) { throw "两局之间本机逻辑座位变化，查看 $($entry.Log)。" }
+            if ($local.Count -ne 1) { throw "两局之间本机房间席位变化，查看 $($entry.Log)。" }
             $seats += $local[0]
         }
         if (Compare-Object @(0..($count - 1)) @($seats | Sort-Object)) { throw '真人席位重复或缺失。' }
