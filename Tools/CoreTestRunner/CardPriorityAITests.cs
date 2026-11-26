@@ -88,6 +88,31 @@ namespace CoreTestRunner
                     "读到信息后已经没有行动机会时，图书委员应该用于点数");
         }
 
+        private static void AI_NewsPassesLeastUsefulSpareCard()
+        {
+            var (engine, _) = CreateCustomEngine(new[]
+            {
+                new[] { CardType.News, CardType.HealthCare, CardType.Book, CardType.President },
+                new[] { CardType.Monitor, CardType.Book },
+                new[] { CardType.Prisoner, CardType.Accomplice },
+                new[] { CardType.Discipline }
+            }, startTurnPlayerId: 1, faceUps: new[] { null, new[] { CardType.News, CardType.Monitor }, null, null });
+            FillOfficialDeckWithPublicCards(engine.State, recipient: 0);
+            engine.State.AddPublicAction(1, -1, PlayActionType.FaceUpSkill, CardType.News);
+            const string prompt = "【新闻部】请选择 1 张手牌传给左手边的 玩家2：";
+            var handIds = engine.State.Players[0].Hand.Select(card => card.InstanceId).ToArray();
+            var view = PlayerObservationFactory.CreateHandCard(engine.State, engine.Knowledge, 0, prompt, handIds, false);
+            int expected = view.Observation.OwnHand.Single(card => card.Type == CardType.Book).SelectionToken;
+
+            int selected = -1;
+            new MemoryAIStrategy(null, 19, enableOutcomeSearch: false)
+                .RequestSelectHandCard(view.Observation, view.HandRequest, token => selected = token);
+            Assert.AreEqual(expected, selected, "保留预期底牌、能拿牌的保健委员和三点会长，传出只能提供一点的图书委员");
+
+            int? searched = AIOutcomeSearch.ChooseHandCard(view.Observation, view.HandRequest, null, 19);
+            Assert.AreEqual<int?>(expected, searched, "搜索也应优先传出最低价值的合法手牌");
+        }
+
         private static void AI_InfectionIdentityDependsOnExpectedHarmony()
         {
             foreach (bool enough in new[] { false, true })

@@ -156,22 +156,26 @@ namespace ColdHer.Presentation
                 onSelfTarget: () => SubmitTarget(ActiveRoundSeat));
 
             // 仅在 3D 选人/怀疑模式下轻巧浮现于右下角的暗铜辅助胶囊（不遮挡手牌）
+            var mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(canvas);
+            UiSafeInsets safe = mobileCanvas != null ? mobileCanvas.CurrentInsets : UiSafeInsets.Zero;
+            float btnW = UIStyleHelper.Pick(114f, 174f, 144f);
+            float btnH = UIStyleHelper.Pick(40f, 62f, 52f);
             _targetActions = UIStyleHelper.CreateRect("LanTargetActions", canvas);
             _targetActions.anchorMin = new Vector2(1f, 0f);
             _targetActions.anchorMax = new Vector2(1f, 0f);
             _targetActions.pivot = new Vector2(1f, 0f);
-            _targetActions.anchoredPosition = new Vector2(-24f, 24f);
-            _targetActions.sizeDelta = new Vector2(248f, 42f);
+            _targetActions.anchoredPosition = new Vector2(-24f - safe.Right, 24f + safe.Bottom);
+            _targetActions.sizeDelta = new Vector2(btnW * 2f + 24f, btnH + 2f);
             var hlg = _targetActions.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 10f;
+            hlg.spacing = 12f;
             hlg.childAlignment = TextAnchor.MiddleRight;
             hlg.childControlWidth = false;
             hlg.childControlHeight = true;
 
             var listBtn = UIStyleHelper.CreatePillButton("名单选人", _targetActions, "名单选人", 15f, Color.white, OpenTargetList);
-            listBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(114f, 40f);
+            listBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(btnW, btnH);
             _cancelTarget = UIStyleHelper.CreatePillButton("取消怀疑", _targetActions, "取消怀疑", 15f, UIStyleHelper.ButtonAccentWine, ClearSelection, useBrassStyle: false);
-            _cancelTarget.GetComponent<RectTransform>().sizeDelta = new Vector2(114f, 40f);
+            _cancelTarget.GetComponent<RectTransform>().sizeDelta = new Vector2(btnW, btnH);
             _targetActions.gameObject.SetActive(false);
 
             // 旧校舍暗黑曜石×天鹅绒托盘风格「私密查验手账」弹窗
@@ -183,7 +187,7 @@ namespace ColdHer.Presentation
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(880f, 600f);
+            UIStyleHelper.FitModalWindow(win, canvas, UIStyleHelper.Pick(880f, 1280f, 1080f), UIStyleHelper.Pick(600f, 820f, 720f));
             _journalJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _journalJuice.HoverScale = 1f;
 
@@ -216,7 +220,7 @@ namespace ColdHer.Presentation
             var scroll = tray.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = tray.rectTransform;
             scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
+            UIStyleHelper.ConfigureTouchScroll(scroll);
             tray.gameObject.AddComponent<RectMask2D>();
 
             var content = UIStyleHelper.CreateRect("JournalContent", tray.transform);
@@ -244,10 +248,10 @@ namespace ColdHer.Presentation
                 _journal.gameObject.SetActive(false);
             }, useSerif: true);
             var closeRt = closeBtn.GetComponent<RectTransform>();
-            closeRt.anchorMin = new Vector2(0.5f, 0.058f);
-            closeRt.anchorMax = new Vector2(0.5f, 0.058f);
+            closeRt.anchorMin = new Vector2(0.5f, 0.048f);
+            closeRt.anchorMax = new Vector2(0.5f, 0.048f);
             closeRt.pivot = new Vector2(0.5f, 0f);
-            closeRt.sizeDelta = new Vector2(220f, 48f);
+            closeRt.sizeDelta = new Vector2(UIStyleHelper.Pick(220f, 306f, 264f), UIStyleHelper.Pick(48f, 68f, 58f));
             _journal.gameObject.SetActive(false);
         }
 
@@ -255,6 +259,17 @@ namespace ColdHer.Presentation
         {
             if (_session == null) return;
             UpdateClock();
+            if (Input.GetKeyDown(KeyCode.Escape) && (_replay == null || !_replay.IsActive))
+            {
+                if (_journal != null && _journal.gameObject.activeSelf)
+                {
+                    AudioManager.EnsureInstance().PlayUiClick();
+                    _journal.gameObject.SetActive(false);
+                }
+                else if (_gameHud != null && _gameHud.TryConsumeBackKey()) { }
+                else if (_logs != null && _logs.TryCloseJournalOnBack()) { }
+                else ClearSelection();
+            }
             if (_lastView != null && !_lastView.HasEndgame && (_replay == null || !_replay.IsActive))
             {
                 DebugPerspectiveOverlay.HandleHotkeys(

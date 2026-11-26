@@ -22,6 +22,7 @@ namespace ColdHer.UI
 
         // 折叠态：皮面调查手账按钮 + 红蜡未读数角标
         private GameObject _collapsedJournalRoot;
+        private RectTransform _collapsedJournalRect;
         private UIMotionJuice _collapsedJournalJuice;
         private GameObject _unreadBadgeRoot;
         private TMP_Text _unreadBadgeText;
@@ -29,11 +30,23 @@ namespace ColdHer.UI
 
         // 展开态：泛黄横线手账记录页（横线与 TMP 真实行距逐像素对齐）
         private GameObject _expandedJournalRoot;
+        private RectTransform _expandedJournalRect;
         private UIMotionJuice _expandedJournalJuice;
         private TMP_Text _logContentText;
         private readonly List<RectTransform> _ruledLines = new List<RectTransform>();
         private bool _isExpanded;
         private readonly List<string> _logs = new List<string>();
+        private MobileAdaptiveCanvas _mobileCanvas;
+        private UiSafeInsets _safeInsets = UiSafeInsets.Zero;
+
+        public bool IsJournalExpanded => _isExpanded;
+
+        public bool TryCloseJournalOnBack()
+        {
+            if (!_isExpanded) return false;
+            ToggleDrawer();
+            return true;
+        }
 
         // 至多 5 名 AI 同学的日式漫画风格对话框（粗墨圆角气泡 + 无缝指向尾巴 + 顶部角色铭签）
         private const int MaxBubbleSlots = GameState.MaxPlayerCount - 1;
@@ -79,18 +92,47 @@ namespace ColdHer.UI
 
         private void Awake()
         {
+            _mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(transform);
+            if (_mobileCanvas != null) _safeInsets = _mobileCanvas.CurrentInsets;
             BuildRuntimeUI();
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged += HandleLayoutMetricsChanged;
+                HandleLayoutMetricsChanged(_mobileCanvas.CurrentInsets, _mobileCanvas.CurrentCanvasSize);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged -= HandleLayoutMetricsChanged;
+            }
+        }
+
+        private void HandleLayoutMetricsChanged(UiSafeInsets insets, Vector2 canvasSize)
+        {
+            _safeInsets = insets;
+            float leftX = UIStyleHelper.IsMobile ? insets.Left + 18f : 22f;
+            float bottomY = UIStyleHelper.IsMobile ? insets.Bottom + 18f : 20f;
+            float demoTopY = UIStyleHelper.IsMobile ? -insets.Top - 88f : -76f;
+
+            if (_collapsedJournalRect != null) _collapsedJournalRect.anchoredPosition = new Vector2(leftX, bottomY);
+            if (_expandedJournalRect != null) _expandedJournalRect.anchoredPosition = new Vector2(leftX, bottomY);
+            if (_demoReasoningRect != null) _demoReasoningRect.anchoredPosition = new Vector2(leftX, demoTopY);
+            RelayoutActiveBubbles();
         }
 
         private void BuildRuntimeUI()
         {
             // 1a. 左下角折叠态「皮面调查手账本」按钮（大幅释放左下桌面视野）
             var tabRt = UIStyleHelper.CreateRect("JournalCollapsedBtn", transform);
+            _collapsedJournalRect = tabRt;
             tabRt.anchorMin = new Vector2(0f, 0f);
             tabRt.anchorMax = new Vector2(0f, 0f);
             tabRt.pivot = new Vector2(0f, 0f);
             tabRt.anchoredPosition = new Vector2(22f, 20f);
-            tabRt.sizeDelta = new Vector2(90f, 114f);
+            tabRt.sizeDelta = new Vector2(UIStyleHelper.Pick(90f, 126f, 108f), UIStyleHelper.Pick(114f, 156f, 134f));
 
             var bookImg = tabRt.gameObject.AddComponent<Image>();
             bookImg.sprite = ResourceLoader.LoadUISprite("ui_journal_tab");
@@ -113,10 +155,12 @@ namespace ColdHer.UI
             captionPill.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             captionPill.rectTransform.pivot = new Vector2(0.5f, 0f);
             captionPill.rectTransform.anchoredPosition = new Vector2(0f, -6f);
-            captionPill.rectTransform.sizeDelta = new Vector2(88f, 24f);
+            captionPill.rectTransform.sizeDelta = new Vector2(UIStyleHelper.Pick(88f, 132f, 110f), UIStyleHelper.Pick(24f, 40f, 32f));
             captionPill.raycastTarget = false;
             var capTxt = UIStyleHelper.CreateText("Txt", captionPill.transform, "调查手账", 13.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            UIStyleHelper.StretchFull(capTxt.rectTransform, 4f, 0f);
+            capTxt.enableWordWrapping = false;
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(capTxt, 11.5f, 13.5f);
+            UIStyleHelper.StretchFull(capTxt.rectTransform, 6f, 0f);
 
             // 右上红蜡未读角标
             var badgeSeal = UIStyleHelper.CreateIcon("UnreadWaxBadge", tabRt, "ui_wax_seal");
@@ -124,7 +168,8 @@ namespace ColdHer.UI
             badgeSeal.rectTransform.anchorMax = new Vector2(1f, 1f);
             badgeSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             badgeSeal.rectTransform.anchoredPosition = new Vector2(-6f, -10f);
-            badgeSeal.rectTransform.sizeDelta = new Vector2(32f, 32f);
+            float badgeSz = UIStyleHelper.Pick(32f, 48f, 40f);
+            badgeSeal.rectTransform.sizeDelta = new Vector2(badgeSz, badgeSz);
             _unreadBadgeText = UIStyleHelper.CreateText("Count", badgeSeal.transform, "0", 13.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true);
             UIStyleHelper.StretchFull(_unreadBadgeText.rectTransform);
             _unreadBadgeRoot = badgeSeal.gameObject;
@@ -135,13 +180,20 @@ namespace ColdHer.UI
             // 1b. 左下角展开态「泛黄牛皮纸调查手账页」（改用无烘焙横线的纯净旧纸底 + 程序化逐行对齐横线与红竖栏线）
             var pageImg = UIStyleHelper.CreateDossierPage("ActionLogJournalPage", transform, 0.98f);
             var prt = pageImg.rectTransform;
+            _expandedJournalRect = prt;
             prt.anchorMin = new Vector2(0f, 0f);
             prt.anchorMax = new Vector2(0f, 0f);
             prt.pivot = new Vector2(0f, 0f);
             prt.anchoredPosition = new Vector2(22f, 20f);
-            prt.sizeDelta = new Vector2(424f, 316f);
+            prt.sizeDelta = new Vector2(UIStyleHelper.Pick(424f, 628f, 526f), UIStyleHelper.Pick(316f, 476f, 396f));
             _expandedJournalJuice = prt.gameObject.AddComponent<UIMotionJuice>();
             _expandedJournalJuice.HoverScale = 1f;
+
+            float marginX = UIStyleHelper.Pick(34f, 42f, 38f);
+            float textLeftX = UIStyleHelper.Pick(46f, 54f, 50f);
+            float headerH = UIStyleHelper.Pick(34f, 52f, 44f);
+            float headerRuleY = UIStyleHelper.Pick(-49f, -68f, -58f);
+            float bodyTopInset = UIStyleHelper.Pick(-60f, -80f, -70f);
 
             // 左侧手账暗红竖向装订/边栏线（严格位于文字左侧 12px 处，绝不压字）
             var marginLine = UIStyleHelper.CreatePanel("JournalMarginRule", prt, new Color(0.68f, 0.24f, 0.22f, 0.38f), addOutline: false);
@@ -149,7 +201,7 @@ namespace ColdHer.UI
             marginLine.rectTransform.anchorMin = new Vector2(0f, 0f);
             marginLine.rectTransform.anchorMax = new Vector2(0f, 1f);
             marginLine.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            marginLine.rectTransform.anchoredPosition = new Vector2(34f, 0f);
+            marginLine.rectTransform.anchoredPosition = new Vector2(marginX, 0f);
             marginLine.rectTransform.sizeDelta = new Vector2(1.5f, -32f);
 
             var header = UIStyleHelper.CreateRect("JournalHeader", prt);
@@ -157,12 +209,14 @@ namespace ColdHer.UI
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
             header.anchoredPosition = new Vector2(0f, -12f);
-            header.sizeDelta = new Vector2(0f, 34f);
+            header.sizeDelta = new Vector2(0f, headerH);
 
-            var title = UIStyleHelper.CreateText("LogTitle", header, "圣莉莉旧校舍 · 调查手账", 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.Left, bold: true, useSerif: true);
+            var title = UIStyleHelper.CreateText("LogTitle", header, "圣莉莉旧校舍 · 调查手账", 18.5f, UIStyleHelper.InkDark, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
+            title.enableWordWrapping = false;
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(title, 14.5f, 18.5f);
             title.rectTransform.anchorMin = new Vector2(0f, 0f);
-            title.rectTransform.anchorMax = new Vector2(0.76f, 1f);
-            title.rectTransform.offsetMin = new Vector2(46f, 0f);
+            title.rectTransform.anchorMax = new Vector2(0.75f, 1f);
+            title.rectTransform.offsetMin = new Vector2(textLeftX, 0f);
             title.rectTransform.offsetMax = Vector2.zero;
 
             var closeBtn = UIStyleHelper.CreatePillButton("CloseJournalBtn", header, "合上", 13.5f, Color.white, ToggleDrawer);
@@ -171,7 +225,7 @@ namespace ColdHer.UI
             cbrt.anchorMax = new Vector2(1f, 0.5f);
             cbrt.pivot = new Vector2(1f, 0.5f);
             cbrt.anchoredPosition = new Vector2(-18f, 0f);
-            cbrt.sizeDelta = new Vector2(64f, 26f);
+            cbrt.sizeDelta = new Vector2(UIStyleHelper.Pick(64f, 114f, 90f), UIStyleHelper.Pick(26f, 48f, 38f));
 
             // 标题栏下方暗红双横线（清晰隔开标题与正文手账横格）
             var headRuleTop = UIStyleHelper.CreatePanel("HeaderRuleTop", prt, new Color(0.58f, 0.18f, 0.16f, 0.44f), addOutline: false);
@@ -179,7 +233,7 @@ namespace ColdHer.UI
             headRuleTop.rectTransform.anchorMin = new Vector2(0f, 1f);
             headRuleTop.rectTransform.anchorMax = new Vector2(1f, 1f);
             headRuleTop.rectTransform.pivot = new Vector2(0.5f, 1f);
-            headRuleTop.rectTransform.anchoredPosition = new Vector2(0f, -49f);
+            headRuleTop.rectTransform.anchoredPosition = new Vector2(0f, headerRuleY);
             headRuleTop.rectTransform.sizeDelta = new Vector2(-36f, 1.5f);
 
             var headRuleSub = UIStyleHelper.CreatePanel("HeaderRuleSub", prt, new Color(0.58f, 0.18f, 0.16f, 0.24f), addOutline: false);
@@ -187,24 +241,24 @@ namespace ColdHer.UI
             headRuleSub.rectTransform.anchorMin = new Vector2(0f, 1f);
             headRuleSub.rectTransform.anchorMax = new Vector2(1f, 1f);
             headRuleSub.rectTransform.pivot = new Vector2(0.5f, 1f);
-            headRuleSub.rectTransform.anchoredPosition = new Vector2(0f, -52f);
+            headRuleSub.rectTransform.anchoredPosition = new Vector2(0f, headerRuleY - 3f);
             headRuleSub.rectTransform.sizeDelta = new Vector2(-36f, 1f);
 
             _logContentText = UIStyleHelper.CreateText("LogText", prt, "等待发牌…", 14.5f, UIStyleHelper.InkDark, TextAlignmentOptions.TopLeft);
-            _logContentText.lineSpacing = 14f;
+            _logContentText.lineSpacing = UIStyleHelper.Pick(14f, 16f, 15f);
             _logContentText.paragraphSpacing = 0f;
             _logContentText.overflowMode = TextOverflowModes.Truncate;
             _logContentText.rectTransform.anchorMin = Vector2.zero;
             _logContentText.rectTransform.anchorMax = Vector2.one;
-            _logContentText.rectTransform.offsetMin = new Vector2(46f, 18f);
-            _logContentText.rectTransform.offsetMax = new Vector2(-20f, -60f);
+            _logContentText.rectTransform.offsetMin = new Vector2(textLeftX, 20f);
+            _logContentText.rectTransform.offsetMax = new Vector2(-22f, bodyTopInset);
 
             // 预创建手账正文细横线池（挂在正文同级底层，按 TMP 实测基线与行距动态精确对齐）
             var rulesLayer = UIStyleHelper.CreateRect("JournalRuledLines", prt);
             rulesLayer.anchorMin = Vector2.zero;
             rulesLayer.anchorMax = Vector2.one;
-            rulesLayer.offsetMin = new Vector2(46f, 18f);
-            rulesLayer.offsetMax = new Vector2(-20f, -60f);
+            rulesLayer.offsetMin = new Vector2(textLeftX, 20f);
+            rulesLayer.offsetMax = new Vector2(-22f, bodyTopInset);
             rulesLayer.SetSiblingIndex(_logContentText.transform.GetSiblingIndex());
 
             _ruledLines.Clear();
@@ -259,7 +313,7 @@ namespace ColdHer.UI
                 var nameTag = UIStyleHelper.CreateComicNameTag("SpeakerTag", rt, 0.99f);
                 nameTag.raycastTarget = false;
                 var nrt = nameTag.rectTransform;
-                nrt.sizeDelta = new Vector2(116f, 32f);
+                nrt.sizeDelta = new Vector2(UIStyleHelper.Pick(116f, 160f, 138f), UIStyleHelper.Pick(32f, 44f, 38f));
 
                 ApplyBubbleTailSide(trt, nrt, fallbackRight[i]);
 
@@ -274,11 +328,11 @@ namespace ColdHer.UI
                 _bubbleJuices[i] = juice;
 
                 var txt = UIStyleHelper.CreateText("Text", rt, "", 16.5f, new Color(0.10f, 0.08f, 0.07f, 1f), TextAlignmentOptions.MidlineLeft, bold: true);
-                txt.lineSpacing = 4f;
+                txt.lineSpacing = UIStyleHelper.Pick(4f, 5f, 4.5f);
                 txt.rectTransform.anchorMin = Vector2.zero;
                 txt.rectTransform.anchorMax = Vector2.one;
-                txt.rectTransform.offsetMin = new Vector2(28f, 19f);
-                txt.rectTransform.offsetMax = new Vector2(-30f, -19f);
+                txt.rectTransform.offsetMin = new Vector2(UIStyleHelper.Pick(28f, 32f, 30f), UIStyleHelper.Pick(19f, 22f, 20f));
+                txt.rectTransform.offsetMax = new Vector2(UIStyleHelper.Pick(-30f, -32f, -30f), UIStyleHelper.Pick(-19f, -22f, -20f));
 
                 _bubbleRoots[i] = body.gameObject;
                 _bubbleRects[i] = rt;
@@ -298,21 +352,21 @@ namespace ColdHer.UI
             drt.anchorMin = new Vector2(0f, 1f);
             drt.anchorMax = new Vector2(0f, 1f);
             drt.pivot = new Vector2(0f, 1f);
-            drt.anchoredPosition = new Vector2(24f, -76f);
-            drt.sizeDelta = new Vector2(510f, 122f);
+            drt.anchoredPosition = new Vector2(24f, UIStyleHelper.Pick(-76f, -88f, -82f));
+            drt.sizeDelta = new Vector2(UIStyleHelper.Pick(510f, 680f, 595f), UIStyleHelper.Pick(122f, 176f, 148f));
 
-            var demoTitle = UIStyleHelper.CreateText("Title", drt, "F2 演示透视 · AI 实时推理意图", 16.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.TopLeft, bold: true, useSerif: true);
+            var demoTitle = UIStyleHelper.CreateText("Title", drt, UIStyleHelper.IsMobile ? "透视模式 · AI 实时推理意图" : "F2 演示透视 · AI 实时推理意图", 16.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.TopLeft, bold: true, useSerif: true);
             demoTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             demoTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             demoTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
             demoTitle.rectTransform.anchoredPosition = new Vector2(0f, -12f);
-            demoTitle.rectTransform.sizeDelta = new Vector2(-36f, 24f);
+            demoTitle.rectTransform.sizeDelta = new Vector2(-36f, UIStyleHelper.Pick(24f, 38f, 30f));
 
             _demoReasoningText = UIStyleHelper.CreateText("Body", drt, "", 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
             _demoReasoningText.rectTransform.anchorMin = Vector2.zero;
             _demoReasoningText.rectTransform.anchorMax = Vector2.one;
-            _demoReasoningText.rectTransform.offsetMin = new Vector2(18f, 10f);
-            _demoReasoningText.rectTransform.offsetMax = new Vector2(-16f, -38f);
+            _demoReasoningText.rectTransform.offsetMin = new Vector2(18f, 12f);
+            _demoReasoningText.rectTransform.offsetMax = new Vector2(-16f, UIStyleHelper.Pick(-38f, -54f, -46f));
 
             _demoReasoningRoot = demoPanel.gameObject;
             _demoReasoningRoot.SetActive(false);
@@ -512,24 +566,26 @@ namespace ColdHer.UI
 
             if (_bubbleRoutines[idx] != null) StopCoroutine(_bubbleRoutines[idx]);
             _bubbleRoots[idx].SetActive(true);
-            float nameTagW = 104f;
+            float nameTagW = UIStyleHelper.Pick(104f, 148f, 126f);
+            float nameTagH = UIStyleHelper.Pick(32f, 44f, 38f);
             if (_bubbleNameTexts[idx] != null)
             {
                 _bubbleNameTexts[idx].text = $"<color=#D6423A>◆</color> {seatName}";
                 Vector2 namePref = _bubbleNameTexts[idx].GetPreferredValues();
-                nameTagW = Mathf.Clamp(namePref.x + 30f, 96f, 224f);
+                nameTagW = Mathf.Clamp(namePref.x + 34f, UIStyleHelper.Pick(96f, 136f, 116f), UIStyleHelper.Pick(224f, 300f, 260f));
                 if (_bubbleNameTagRects[idx] != null)
                 {
-                    _bubbleNameTagRects[idx].sizeDelta = new Vector2(nameTagW, 32f);
+                    _bubbleNameTagRects[idx].sizeDelta = new Vector2(nameTagW, nameTagH);
                 }
             }
             _bubbleTexts[idx].text = message;
 
             // 根据台词长度自适应漫画气泡尺寸，短句干脆紧凑、长句舒展不挤边，同时保证能完整承托角色铭牌
-            Vector2 pref = _bubbleTexts[idx].GetPreferredValues(message, 252f, 0f);
-            float minBubbleW = Mathf.Max(224f, nameTagW + 64f);
-            float targetW = Mathf.Clamp(pref.x + 62f, minBubbleW, 328f);
-            float targetH = Mathf.Clamp(pref.y + 44f, 86f, 128f);
+            float maxTextW = UIStyleHelper.Pick(252f, 356f, 304f);
+            Vector2 pref = _bubbleTexts[idx].GetPreferredValues(message, maxTextW, 0f);
+            float minBubbleW = Mathf.Max(UIStyleHelper.Pick(224f, 296f, 260f), nameTagW + 64f);
+            float targetW = Mathf.Clamp(pref.x + UIStyleHelper.Pick(62f, 70f, 66f), minBubbleW, UIStyleHelper.Pick(328f, 444f, 386f));
+            float targetH = Mathf.Clamp(pref.y + UIStyleHelper.Pick(44f, 52f, 48f), UIStyleHelper.Pick(86f, 114f, 100f), UIStyleHelper.Pick(128f, 178f, 152f));
             if (_bubbleRects[idx] != null)
             {
                 _bubbleRects[idx].sizeDelta = new Vector2(targetW, targetH);
@@ -593,11 +649,13 @@ namespace ColdHer.UI
             if (inputs.Count == 0) return;
 
             _lastInspectorVisible = IsCardInspectorVisible();
-            var cfg = DialogueBubbleLayoutSolver.LayoutConfig.CreateDefault(
+            var cfg = DialogueBubbleLayoutSolver.LayoutConfig.CreateForViewport(
                 halfCanvas.x,
                 halfCanvas.y,
                 _lastInspectorVisible,
-                IsTutorialMentorVisible());
+                IsTutorialMentorVisible(),
+                MobileUiMetrics.ActiveProfile,
+                _safeInsets);
             cfg.CharacterHeadZones = CollectCharacterHeadZones(cam, parentRect, uiCam);
 
             var solved = DialogueBubbleLayoutSolver.Solve(inputs, cfg);
@@ -698,7 +756,10 @@ namespace ColdHer.UI
             if (_demoReasoningRect != null)
             {
                 int lines = string.IsNullOrEmpty(text) ? 1 : text.Split('\n').Length;
-                _demoReasoningRect.sizeDelta = new Vector2(510f, Mathf.Clamp(62f + lines * 24f, 122f, 210f));
+                float panelW = UIStyleHelper.Pick(510f, 680f, 595f);
+                float baseH = UIStyleHelper.Pick(62f, 84f, 72f);
+                float lineH = UIStyleHelper.Pick(24f, 34f, 29f);
+                _demoReasoningRect.sizeDelta = new Vector2(panelW, Mathf.Clamp(baseH + lines * lineH, UIStyleHelper.Pick(122f, 176f, 148f), UIStyleHelper.Pick(210f, 300f, 256f)));
             }
         }
 

@@ -43,7 +43,15 @@ namespace ColdHer.UI
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1140f, 742f);
+            float artW = UIStyleHelper.Pick(400f, 340f, 370f);
+            float artH = UIStyleHelper.Pick(186f, 152f, 168f);
+            UIStyleHelper.FitModalWindow(
+                win,
+                transform,
+                UIStyleHelper.Pick(1140f, 1680f, 1420f),
+                UIStyleHelper.Pick(742f, 896f, 820f),
+                topOverhang: artH * 0.5f + 10f);
+            win.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(0f, -18f, -10f));
             _windowJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _windowJuice.HoverScale = 1f;
 
@@ -54,7 +62,7 @@ namespace ColdHer.UI
             artRt.anchorMax = new Vector2(0.5f, 1f);
             artRt.pivot = new Vector2(0.5f, 0.5f);
             artRt.anchoredPosition = new Vector2(0f, 8f);
-            artRt.sizeDelta = new Vector2(400f, 186f);
+            artRt.sizeDelta = new Vector2(artW, artH);
 
             // 右上红蜡「结案」官方印章（带盖章落点动画）
             var seal = UIStyleHelper.CreateIcon("CaseClosedSeal", win, "ui_wax_seal");
@@ -75,19 +83,25 @@ namespace ColdHer.UI
             divider.rectTransform.sizeDelta = new Vector2(0f, 6f);
 
             _headlineText = UIStyleHelper.CreateText("Headline", win, "", 20.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_headlineText, 15.5f, 20.5f);
             _headlineText.rectTransform.anchorMin = new Vector2(0.06f, 0.818f);
             _headlineText.rectTransform.anchorMax = new Vector2(0.90f, 0.892f);
             _headlineText.rectTransform.offsetMin = Vector2.zero;
             _headlineText.rectTransform.offsetMax = Vector2.zero;
 
             var metricsPill = UIStyleHelper.CreateBrassPill("MetricsPill", win, 0.96f);
-            metricsPill.rectTransform.anchorMin = new Vector2(0.10f, 0.742f);
-            metricsPill.rectTransform.anchorMax = new Vector2(0.90f, 0.806f);
+            metricsPill.rectTransform.anchorMin = new Vector2(UIStyleHelper.Pick(0.10f, 0.05f), 0.742f);
+            metricsPill.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.90f, 0.95f), 0.806f);
             metricsPill.rectTransform.offsetMin = Vector2.zero;
             metricsPill.rectTransform.offsetMax = Vector2.zero;
             metricsPill.raycastTarget = false;
 
             _metricsText = UIStyleHelper.CreateText("Metrics", metricsPill.transform, "", 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+            if (UIStyleHelper.IsMobile)
+            {
+                _metricsText.enableWordWrapping = false;
+                UIStyleHelper.ApplyAutoSize(_metricsText, 13.5f, 17f);
+            }
             UIStyleHelper.StretchFull(_metricsText.rectTransform, 18f, 2f);
 
             // 中央嵌入式暗夜天鹅绒牌槽：承托 4 位嫌疑人最终底牌
@@ -116,11 +130,12 @@ namespace ColdHer.UI
             prioCard.raycastTarget = false;
 
             _priorityBreakdownText = UIStyleHelper.CreateText("PriorityBreakdown", prioCard.transform, "", 15.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_priorityBreakdownText, 12.5f, 15.5f);
             UIStyleHelper.StretchFull(_priorityBreakdownText.rectTransform, 18f, 8f);
 
             var btnRow = UIStyleHelper.CreateRect("ButtonsRow", win);
-            btnRow.anchorMin = new Vector2(0.10f, 0.048f);
-            btnRow.anchorMax = new Vector2(0.90f, 0.132f);
+            btnRow.anchorMin = new Vector2(0.08f, UIStyleHelper.Pick(0.048f, 0.040f));
+            btnRow.anchorMax = new Vector2(0.92f, UIStyleHelper.Pick(0.132f, 0.136f));
             btnRow.offsetMin = Vector2.zero;
             btnRow.offsetMax = Vector2.zero;
             var bhlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -129,18 +144,21 @@ namespace ColdHer.UI
             bhlg.childControlWidth = false;
             bhlg.childControlHeight = false;
 
+            float endBtnW = UIStyleHelper.Pick(216f, 294f, 256f);
+            float endBtnH = UIStyleHelper.Pick(52f, 68f, 60f);
+
             var reviewBtn = UIStyleHelper.CreateButton("ReviewBtn", btnRow, "复盘本局", 19.5f, new Color(0.52f, 0.37f, 0.16f, 0.98f), () => _onReviewClicked?.Invoke());
             _reviewButton = reviewBtn;
-            reviewBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
+            reviewBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(endBtnW, endBtnH);
             reviewBtn.gameObject.SetActive(false);
 
             var replayBtn = UIStyleHelper.CreateButton("ReplayBtn", btnRow, "再开一局", 19.5f, new Color(0.18f, 0.39f, 0.32f, 0.98f), () => _director?.RestartNewMatch());
             _replayButton = replayBtn;
-            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
+            replayBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(endBtnW, endBtnH);
 
             var menuBtn = UIStyleHelper.CreateButton("BackMenuBtn", btnRow, "返回主菜单", 19.5f, new Color(0.32f, 0.25f, 0.19f, 0.98f), () => _director?.ReturnToMainMenu());
             _menuButton = menuBtn;
-            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(216f, 52f);
+            menuBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(endBtnW, endBtnH);
         }
 
         private string _baseConclusion;
@@ -174,7 +192,7 @@ namespace ColdHer.UI
                 if (sp != null) _artTitleImg.sprite = sp;
             }
 
-            _headlineText.text = $"{result.Headline}   <size=16.5><color=#D8CCB8>{result.DetailReason}</color></size>";
+            _headlineText.text = UIStyleHelper.FormatRichText($"{result.Headline}   <size=16.5><color=#D8CCB8>{result.DetailReason}</color></size>");
 
             string prisonStr;
             if (result.ImprisonedPlayerIds != null && result.ImprisonedPlayerIds.Count > 0)
@@ -197,8 +215,12 @@ namespace ColdHer.UI
 
             UIStyleHelper.ClearChildren(_identitiesRow);
             int seatCount = state != null ? state.SeatCount : (result.FinalIdentities != null ? result.FinalIdentities.Length : GameState.DefaultPlayerCount);
-            float cardW = seatCount <= 3 ? 264f : (seatCount == 4 ? 236f : (seatCount == 5 ? 192f : 160f));
-            float cardH = seatCount <= 4 ? 276f : (seatCount == 5 ? 272f : 268f);
+            float cardW = UIStyleHelper.Pick(
+                seatCount <= 3 ? 264f : (seatCount == 4 ? 236f : (seatCount == 5 ? 192f : 160f)),
+                seatCount <= 3 ? 380f : (seatCount == 4 ? 336f : (seatCount == 5 ? 280f : 236f)));
+            float cardH = UIStyleHelper.Pick(
+                seatCount <= 4 ? 276f : (seatCount == 5 ? 272f : 268f),
+                326f);
             float spacing = seatCount <= 3 ? 26f : (seatCount == 4 ? 18f : (seatCount == 5 ? 12f : 10f));
             float captionFont = seatCount <= 3 ? 15.5f : (seatCount == 4 ? 15f : (seatCount == 5 ? 13.5f : 12.5f));
             float subFont = seatCount <= 4 ? 13f : (seatCount == 5 ? 12f : 11f);
@@ -220,7 +242,7 @@ namespace ColdHer.UI
                 box.raycastTarget = false;
 
                 var artRt = UIStyleHelper.CreateRect("Art", box.transform);
-                artRt.anchorMin = new Vector2(0.11f, 0.30f);
+                artRt.anchorMin = new Vector2(0.11f, UIStyleHelper.IsMobile ? 0.35f : 0.30f);
                 artRt.anchorMax = new Vector2(0.89f, 0.94f);
                 artRt.offsetMin = Vector2.zero;
                 artRt.offsetMax = Vector2.zero;
@@ -244,8 +266,9 @@ namespace ColdHer.UI
                 string badges = (isWin ? "<color=#F7D57E>[胜]</color> " : "") + (isImprisoned ? "<color=#F0867E>[监禁]</color>" : "");
                 string caption = $"<b><color=#FAF0DC>{p + 1}号 · {seatName}{selfTag}</color></b> {badges}\n<color=#E6CFA0>{spec.DisplayName}</color> <size={subFont}><color=#C0B39E>（优先 {spec.VictoryPriority}）</color></size>\n<size={subFont}><color=#B7AA96>怀疑值：{result.DoubtSums[p]}</color></size>";
                 var txt = UIStyleHelper.CreateText("Caption", box.transform, caption, captionFont, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
-                txt.rectTransform.anchorMin = new Vector2(0.03f, 0.03f);
-                txt.rectTransform.anchorMax = new Vector2(0.97f, 0.29f);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(txt, 11.5f, captionFont);
+                txt.rectTransform.anchorMin = new Vector2(0.03f, 0.02f);
+                txt.rectTransform.anchorMax = new Vector2(0.97f, UIStyleHelper.IsMobile ? 0.34f : 0.29f);
                 txt.rectTransform.offsetMin = Vector2.zero;
                 txt.rectTransform.offsetMax = Vector2.zero;
             }

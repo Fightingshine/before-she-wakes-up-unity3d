@@ -44,6 +44,7 @@ namespace ColdHer.UI
         private Action _onLaunchTutorial;
         private bool _allowTutorialLaunch = true;
         private int _currentTab;
+        private float _fittedWindowWidth = 1460f;
 
         public bool IsOpen => _root != null && _root.activeSelf;
 
@@ -103,8 +104,16 @@ namespace ColdHer.UI
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1460f, 844f);
-            win.anchoredPosition = new Vector2(0f, -14f);
+            float artW = UIStyleHelper.Pick(348f, 300f, 328f);
+            float artH = UIStyleHelper.Pick(162f, 134f, 150f);
+            Vector2 fittedWin = UIStyleHelper.FitModalWindow(
+                win,
+                backdrop,
+                UIStyleHelper.Pick(1460f, 1760f, 1600f),
+                UIStyleHelper.Pick(844f, 916f, 880f),
+                topOverhang: artH * 0.5f + 10f);
+            _fittedWindowWidth = fittedWin.x;
+            win.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(-14f, -22f, -18f));
             _windowJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _windowJuice.HoverScale = 1f;
 
@@ -114,7 +123,7 @@ namespace ColdHer.UI
             _artTitleImg.rectTransform.anchorMax = new Vector2(0.5f, 1f);
             _artTitleImg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             _artTitleImg.rectTransform.anchoredPosition = new Vector2(0f, 8f);
-            _artTitleImg.rectTransform.sizeDelta = new Vector2(348f, 162f);
+            _artTitleImg.rectTransform.sizeDelta = new Vector2(artW, artH);
 
             // 右上红蜡官方印章（避开 34px 雕花铆钉角）
             var seal = UIStyleHelper.CreateIcon("RulesWaxSeal", win, "ui_wax_seal");
@@ -127,8 +136,8 @@ namespace ColdHer.UI
 
             // 顶部 4 页签切换条（完整位于顶框艺术字下方）
             var tabBar = UIStyleHelper.CreateRect("TabBar", win);
-            tabBar.anchorMin = new Vector2(0.06f, 0.858f);
-            tabBar.anchorMax = new Vector2(0.94f, 0.916f);
+            tabBar.anchorMin = new Vector2(UIStyleHelper.Pick(0.06f, 0.042f, 0.05f), UIStyleHelper.Pick(0.858f, 0.844f, 0.850f));
+            tabBar.anchorMax = new Vector2(UIStyleHelper.Pick(0.94f, 0.958f, 0.95f), UIStyleHelper.Pick(0.916f, 0.918f, 0.918f));
             tabBar.offsetMin = Vector2.zero;
             tabBar.offsetMax = Vector2.zero;
             var thlg = tabBar.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -151,6 +160,8 @@ namespace ColdHer.UI
                 juice.PressScale = 0.96f;
 
                 var label = UIStyleHelper.CreateText("Label", tabImg.transform, TabTitles[i], 18f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: true);
+                label.enableWordWrapping = false;
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(label, 14f, 18f);
                 UIStyleHelper.StretchFull(label.rectTransform, 10f, 2f);
 
                 _tabButtons[i] = btn;
@@ -159,15 +170,15 @@ namespace ColdHer.UI
             }
 
             var ruleLine = UIStyleHelper.CreateGoldDivider("TabDivider", win, 0.56f);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.05f, 0.846f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.95f, 0.850f);
+            ruleLine.rectTransform.anchorMin = new Vector2(0.05f, UIStyleHelper.Pick(0.846f, 0.834f, 0.840f));
+            ruleLine.rectTransform.anchorMax = new Vector2(0.95f, UIStyleHelper.Pick(0.850f, 0.838f, 0.844f));
             ruleLine.rectTransform.offsetMin = Vector2.zero;
             ruleLine.rectTransform.offsetMax = Vector2.zero;
 
             // 中央内容区（严格留在 25px 内框安全区内）
             var contentRoot = UIStyleHelper.CreateRect("TabContentRoot", win);
-            contentRoot.anchorMin = new Vector2(0.036f, 0.126f);
-            contentRoot.anchorMax = new Vector2(0.964f, 0.836f);
+            contentRoot.anchorMin = new Vector2(0.036f, UIStyleHelper.Pick(0.126f, 0.132f, 0.128f));
+            contentRoot.anchorMax = new Vector2(0.964f, UIStyleHelper.Pick(0.836f, 0.826f, 0.832f));
             contentRoot.offsetMin = Vector2.zero;
             contentRoot.offsetMax = Vector2.zero;
 
@@ -178,8 +189,8 @@ namespace ColdHer.UI
 
             // 底部常驻行动栏（新手教学关直达按钮 + 关闭规则档案）
             var footer = UIStyleHelper.CreateRect("FooterRow", win);
-            footer.anchorMin = new Vector2(0.18f, 0.044f);
-            footer.anchorMax = new Vector2(0.82f, 0.106f);
+            footer.anchorMin = new Vector2(0.14f, UIStyleHelper.Pick(0.044f, 0.038f, 0.040f));
+            footer.anchorMax = new Vector2(0.86f, UIStyleHelper.Pick(0.106f, 0.118f, 0.112f));
             footer.offsetMin = Vector2.zero;
             footer.offsetMax = Vector2.zero;
             var fhlg = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -188,8 +199,9 @@ namespace ColdHer.UI
             fhlg.childControlWidth = false;
             fhlg.childControlHeight = false;
 
+            float footH = UIStyleHelper.Pick(48f, 66f, 58f);
             _footerTutorialBtn = UIStyleHelper.CreateButton("FooterTutorialBtn", footer, "进入新手教学关", 18.5f, UIStyleHelper.ButtonAccentJade, TriggerTutorialLaunch, useSerif: true);
-            _footerTutorialBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(268f, 48f);
+            _footerTutorialBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(UIStyleHelper.Pick(268f, 350f, 310f), footH);
             _footerTutorialText = _footerTutorialBtn.GetComponentInChildren<TMP_Text>();
 
             var closeBtn = UIStyleHelper.CreateButton("CloseRulesGuideBtn", footer, "合上规则档案", 18.5f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
@@ -197,7 +209,7 @@ namespace ColdHer.UI
                 AudioManager.EnsureInstance().PlayUiClick();
                 Close();
             }, useSerif: true);
-            closeBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(236f, 48f);
+            closeBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(UIStyleHelper.Pick(236f, 300f, 270f), footH);
 
             SetTutorialLaunchAllowed(_allowTutorialLaunch);
             SelectTab(TabBackground, playClickSound: false);
@@ -227,12 +239,19 @@ namespace ColdHer.UI
                 "<size=15><color=#EDE3D0>· <b>遗体调和</b>：翻开桌心调和区全部暗牌求手掌点数和，<b>≥ 本局目标阈值</b>（3人≥6 / 4人≥8 / 5人≥8 / 6人≥7）即「调和成功」，否则「调和失败」。\n" +
                 "· <b>怀疑与监禁</b>：翻开每人面前怀疑牌求和（<b>负分按 0 计</b>）；最高者被监禁，局部并列最高则<b>一并监禁</b>；<b>仅当全员怀疑点数完全相同时无人被监禁</b>。</color></size>";
 
-            var leftBody = UIStyleHelper.CreateText("StoryBody", leftTray.transform, storyText, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            leftBody.lineSpacing = 3.8f;
-            leftBody.enableAutoSizing = true;
-            leftBody.fontSizeMin = 12.5f;
-            leftBody.fontSizeMax = 15.5f;
-            UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 18f);
+            if (UIStyleHelper.IsMobile)
+            {
+                UIStyleHelper.CreateScrollableText("StoryBody", leftTray.transform, storyText, 15.2f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft, padX: 20f, padY: 16f, lineSpacing: 5.5f);
+            }
+            else
+            {
+                var leftBody = UIStyleHelper.CreateText("StoryBody", leftTray.transform, storyText, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+                leftBody.lineSpacing = 3.8f;
+                leftBody.enableAutoSizing = true;
+                leftBody.fontSizeMin = 12.5f;
+                leftBody.fontSizeMax = 15.5f;
+                UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 18f);
+            }
 
             // 右栏：1 → 5 胜负优先判定链（5 张高辨识度阵营铭板）
             var rightTray = UIStyleHelper.CreateVelvetTray("PriorityTray", page, 0.96f);
@@ -244,6 +263,7 @@ namespace ColdHer.UI
 
             var prioHeader = UIStyleHelper.CreateText("PrioHeader", rightTray.transform,
                 "◆ 1 → 5 胜负优先判定链（自上而下命中即停）", 18.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(prioHeader, 14f, 18f);
             prioHeader.rectTransform.anchorMin = new Vector2(0.04f, 0.90f);
             prioHeader.rectTransform.anchorMax = new Vector2(0.96f, 0.975f);
             prioHeader.rectTransform.offsetMin = Vector2.zero;
@@ -251,6 +271,7 @@ namespace ColdHer.UI
 
             var prioSub = UIStyleHelper.CreateText("PrioSub", rightTray.transform,
                 "高优先级条件一旦触发，低优先级阵营即使满足自身条件也不会获胜", 13.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(prioSub, 11.5f, 13.5f);
             prioSub.rectTransform.anchorMin = new Vector2(0.04f, 0.848f);
             prioSub.rectTransform.anchorMax = new Vector2(0.96f, 0.896f);
             prioSub.rectTransform.offsetMin = Vector2.zero;
@@ -290,7 +311,8 @@ namespace ColdHer.UI
                     TextAlignmentOptions.MidlineLeft,
                     useSerif: true);
                 txt.lineSpacing = 3.5f;
-                UIStyleHelper.StretchFull(txt.rectTransform, 20f, 6f);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(txt, 12.5f, 16f);
+                UIStyleHelper.StretchFull(txt.rectTransform, 18f, 6f);
             }
 
             return page.gameObject;
@@ -322,23 +344,31 @@ namespace ColdHer.UI
                 "· <b>【感染者】下回合触发</b>：正面打出当回合不触发效果；下一回合开始时若仍在你正面区（未被【保健委员】拿走）且手牌 ＞ 1 张，可从调和区拿 1 张暗牌回手。\n" +
                 "· <b>【外星人】查凶伪装</b>：他人正面打出【优等生】时，【犯人】持有者必须秘密回应，【外星人】持有者可自主选择<b>伪装为犯人回应</b>或保持沉默。</color></size>";
 
-            var leftBody = UIStyleHelper.CreateText("FlowBody", leftTray.transform, flowText, 15.2f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            leftBody.lineSpacing = 3.8f;
-            leftBody.enableAutoSizing = true;
-            leftBody.fontSizeMin = 12.2f;
-            leftBody.fontSizeMax = 15.2f;
-            UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 16f);
+            if (UIStyleHelper.IsMobile)
+            {
+                UIStyleHelper.CreateScrollableText("FlowBody", leftTray.transform, flowText, 14.8f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft, padX: 20f, padY: 16f, lineSpacing: 5.5f);
+            }
+            else
+            {
+                var leftBody = UIStyleHelper.CreateText("FlowBody", leftTray.transform, flowText, 15.2f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+                leftBody.lineSpacing = 3.8f;
+                leftBody.enableAutoSizing = true;
+                leftBody.fontSizeMin = 12.2f;
+                leftBody.fontSizeMax = 15.2f;
+                UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 16f);
+            }
 
             // 右栏上：3 ~ 6 人官方牌库预设卡片
             var rightTopTray = UIStyleHelper.CreateVelvetTray("PresetsTray", page, 0.96f);
             rightTopTray.raycastTarget = false;
-            rightTopTray.rectTransform.anchorMin = new Vector2(0.552f, 0.34f);
+            rightTopTray.rectTransform.anchorMin = new Vector2(0.552f, UIStyleHelper.Pick(0.34f, 0.37f, 0.35f));
             rightTopTray.rectTransform.anchorMax = new Vector2(1f, 1f);
             rightTopTray.rectTransform.offsetMin = Vector2.zero;
             rightTopTray.rectTransform.offsetMax = Vector2.zero;
 
             var presetsHead = UIStyleHelper.CreateText("PresetsHead", rightTopTray.transform,
                 "◆ 3 ~ 6 人官方牌库与旧校舍实景规则", 18f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(presetsHead, 14f, 17.5f);
             presetsHead.rectTransform.anchorMin = new Vector2(0.045f, 0.86f);
             presetsHead.rectTransform.anchorMax = new Vector2(0.955f, 0.965f);
             presetsHead.rectTransform.offsetMin = Vector2.zero;
@@ -372,6 +402,7 @@ namespace ColdHer.UI
                 var txt = UIStyleHelper.CreateText("Txt", card.transform,
                     $"<b><color=#F8E2B0>{p.PlayerCount} 人局 · {p.RoomTitle}</color></b>\n<size=13.5><color=#E0D6C4>{presetRows[i].diff}</color></size>",
                     15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, useSerif: true);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(txt, 12f, 15f);
                 UIStyleHelper.StretchFull(txt.rectTransform, 18f, 4f);
             }
 
@@ -379,20 +410,31 @@ namespace ColdHer.UI
             var rightBotTray = UIStyleHelper.CreateVelvetTray("ControlsTray", page, 0.96f);
             rightBotTray.raycastTarget = false;
             rightBotTray.rectTransform.anchorMin = new Vector2(0.552f, 0f);
-            rightBotTray.rectTransform.anchorMax = new Vector2(1f, 0.315f);
+            rightBotTray.rectTransform.anchorMax = new Vector2(1f, UIStyleHelper.Pick(0.315f, 0.348f, 0.328f));
             rightBotTray.rectTransform.offsetMin = Vector2.zero;
             rightBotTray.rectTransform.offsetMax = Vector2.zero;
 
-            string ctrlText =
-                "<size=17.5><b><color=#88CBE0>◆ 牌桌交互与实用快捷键</color></b></size>\n" +
-                "<size=14.5><color=#E6DCCB>· <b>悬停卡牌 / 人物</b>：右侧弹出高清卡面详情；悬停 3D 同学阅读角色档案与最近台词。\n" +
-                "· <b>选牌与取消</b>：点击手牌展开三枚印章；右键（移动端点击空白处）取消选中或退出怀疑选人。\n" +
-                "· <b>调查手账与私密手账</b>：左下角可翻看全盘公开行动日志；联机模式右上可翻阅私密查验记忆。\n" +
-                "· <b>视角与演示</b>：按住 <b>Tab</b> 俯身鸟瞰全桌 · <b>F2</b> 开关透视演示 · <b>F3</b> 切换调试人物视角。</color></size>";
+            string ctrlText = UIStyleHelper.IsMobile
+                ? "<size=17><b><color=#88CBE0>◆ 安卓触控操作指引</color></b></size>\n" +
+                  "<size=14><color=#E6DCCB>· <b>点击卡牌 / 人物</b>：随时点击任意牌面查看高清详情，点击 3D 同学查看角色档案；再次点击或点空白处关闭。\n" +
+                  "· <b>选牌与取消</b>：点击手牌展开三枚大印章；点击空白处或按系统返回键取消选中。\n" +
+                  "· <b>俯瞰与手账</b>：点右上「俯瞰」一键鸟瞰全桌，点左下「调查手账」翻看全盘公开行动记录。</color></size>"
+                : "<size=17.5><b><color=#88CBE0>◆ 牌桌交互与实用快捷键</color></b></size>\n" +
+                  "<size=14.5><color=#E6DCCB>· <b>悬停卡牌 / 人物</b>：右侧弹出高清卡面详情；悬停 3D 同学阅读角色档案与最近台词。\n" +
+                  "· <b>选牌与取消</b>：点击手牌展开三枚印章；右键（移动端点击空白处）取消选中或退出怀疑选人。\n" +
+                  "· <b>调查手账与私密手账</b>：左下角可翻看全盘公开行动日志；联机模式右上可翻阅私密查验记忆。\n" +
+                  "· <b>视角与演示</b>：按住 <b>Tab</b> 俯身鸟瞰全桌 · <b>F2</b> 开关透视演示 · <b>F3</b> 切换调试人物视角。</color></size>";
 
-            var ctrlBody = UIStyleHelper.CreateText("CtrlBody", rightBotTray.transform, ctrlText, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            ctrlBody.lineSpacing = 4f;
-            UIStyleHelper.StretchFull(ctrlBody.rectTransform, 22f, 14f);
+            if (UIStyleHelper.IsMobile)
+            {
+                UIStyleHelper.CreateScrollableText("CtrlBody", rightBotTray.transform, ctrlText, 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft, padX: 18f, padY: 12f, lineSpacing: 4.5f);
+            }
+            else
+            {
+                var ctrlBody = UIStyleHelper.CreateText("CtrlBody", rightBotTray.transform, ctrlText, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+                ctrlBody.lineSpacing = 4f;
+                UIStyleHelper.StretchFull(ctrlBody.rectTransform, 22f, 14f);
+            }
 
             return page.gameObject;
         }
@@ -405,13 +447,60 @@ namespace ColdHer.UI
             var tray = UIStyleHelper.CreateVelvetTray("CodexTray", page, 0.96f);
             UIStyleHelper.StretchFull(tray.rectTransform);
 
-            var gridRt = UIStyleHelper.CreateRect("CardGrid", tray.transform);
-            UIStyleHelper.StretchFull(gridRt, 14f, 12f);
+            RectTransform gridRt;
+            if (UIStyleHelper.IsMobile)
+            {
+                var scrollGo = new GameObject("CodexScroll", typeof(RectTransform), typeof(ScrollRect));
+                scrollGo.transform.SetParent(tray.transform, false);
+                var scrollRt = scrollGo.GetComponent<RectTransform>();
+                UIStyleHelper.StretchFull(scrollRt, 10f, 10f);
 
-            var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(254f, 180f);
-            grid.spacing = new Vector2(10f, 10f);
-            grid.childAlignment = TextAnchor.UpperCenter;
+                var vpGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+                vpGo.transform.SetParent(scrollRt, false);
+                var vpRt = vpGo.GetComponent<RectTransform>();
+                UIStyleHelper.StretchFull(vpRt);
+                vpGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+
+                gridRt = UIStyleHelper.CreateRect("CardGrid", vpRt);
+                gridRt.anchorMin = new Vector2(0f, 1f);
+                gridRt.anchorMax = new Vector2(1f, 1f);
+                gridRt.pivot = new Vector2(0.5f, 1f);
+                gridRt.anchoredPosition = Vector2.zero;
+                gridRt.sizeDelta = Vector2.zero;
+
+                var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+                int cols = UIStyleHelper.IsPhone ? 3 : 4;
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = cols;
+                float spacingX = 14f;
+                float usableGridW = Mathf.Max(900f, _fittedWindowWidth * 0.928f - 40f - spacingX * (cols - 1));
+                float cellW = Mathf.Floor(usableGridW / cols);
+                grid.cellSize = new Vector2(cellW, UIStyleHelper.IsPhone ? 256f : 216f);
+                grid.spacing = new Vector2(spacingX, 14f);
+                grid.padding = new RectOffset(8, 8, 8, 16);
+                grid.childAlignment = TextAnchor.UpperCenter;
+
+                var csf = gridRt.gameObject.AddComponent<ContentSizeFitter>();
+                csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+                var scroll = scrollGo.GetComponent<ScrollRect>();
+                scroll.viewport = vpRt;
+                scroll.content = gridRt;
+                scroll.horizontal = false;
+                scroll.vertical = true;
+                UIStyleHelper.ConfigureTouchScroll(scroll);
+            }
+            else
+            {
+                gridRt = UIStyleHelper.CreateRect("CardGrid", tray.transform);
+                UIStyleHelper.StretchFull(gridRt, 14f, 12f);
+
+                var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(254f, 180f);
+                grid.spacing = new Vector2(10f, 10f);
+                grid.childAlignment = TextAnchor.UpperCenter;
+            }
 
             var specs = CardSpec.AllSpecs();
             for (int i = 0; i < specs.Count; i++)
@@ -423,7 +512,7 @@ namespace ColdHer.UI
 
                 var thumbRt = UIStyleHelper.CreateRect("Thumb", item.transform);
                 thumbRt.anchorMin = new Vector2(0.04f, 0.06f);
-                thumbRt.anchorMax = new Vector2(0.44f, 0.94f);
+                thumbRt.anchorMax = new Vector2(UIStyleHelper.IsMobile ? 0.37f : 0.44f, 0.94f);
                 thumbRt.offsetMin = Vector2.zero;
                 thumbRt.offsetMax = Vector2.zero;
                 var thumb = thumbRt.gameObject.AddComponent<Image>();
@@ -441,8 +530,13 @@ namespace ColdHer.UI
                             + $"<size=12.5><color=#EFE6D5>{spec.ShortAbility}</color></size>\n"
                             + $"<size=11.8><color=#B8AB98>{spec.VictoryRule}</color></size>";
                 var txt = UIStyleHelper.CreateText("Info", item.transform, desc, 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-                txt.rectTransform.anchorMin = new Vector2(0.46f, 0.06f);
-                txt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
+                if (UIStyleHelper.IsMobile)
+                {
+                    txt.lineSpacing = 3.5f;
+                    UIStyleHelper.ApplyAutoSize(txt, 12.5f, 15f);
+                }
+                txt.rectTransform.anchorMin = new Vector2(UIStyleHelper.IsMobile ? 0.39f : 0.46f, 0.05f);
+                txt.rectTransform.anchorMax = new Vector2(0.96f, 0.95f);
                 txt.rectTransform.offsetMin = Vector2.zero;
                 txt.rectTransform.offsetMax = Vector2.zero;
             }
@@ -508,6 +602,7 @@ namespace ColdHer.UI
                 badge.rectTransform.offsetMax = Vector2.zero;
 
                 var titleTxt = UIStyleHelper.CreateText("Title", card.transform, l.title, 18f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: true);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(titleTxt, 14f, 17.5f);
                 titleTxt.rectTransform.anchorMin = new Vector2(0.05f, 0.74f);
                 titleTxt.rectTransform.anchorMax = new Vector2(0.95f, 0.86f);
                 titleTxt.rectTransform.offsetMin = Vector2.zero;
@@ -516,7 +611,7 @@ namespace ColdHer.UI
                 if (Enum.TryParse<CardType>(l.cardArt, out var cardType))
                 {
                     var artRt = UIStyleHelper.CreateRect("CardThumb", card.transform);
-                    artRt.anchorMin = new Vector2(0.24f, 0.34f);
+                    artRt.anchorMin = new Vector2(0.24f, UIStyleHelper.IsMobile ? 0.40f : 0.34f);
                     artRt.anchorMax = new Vector2(0.76f, 0.73f);
                     artRt.offsetMin = Vector2.zero;
                     artRt.offsetMax = Vector2.zero;
@@ -528,8 +623,9 @@ namespace ColdHer.UI
 
                 var descTxt = UIStyleHelper.CreateText("Desc", card.transform, l.desc, 13.8f, new Color(0.89f, 0.85f, 0.77f, 1f), TextAlignmentOptions.TopLeft);
                 descTxt.lineSpacing = 3.5f;
-                descTxt.rectTransform.anchorMin = new Vector2(0.08f, 0.05f);
-                descTxt.rectTransform.anchorMax = new Vector2(0.92f, 0.32f);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(descTxt, 11.5f, 13.8f);
+                descTxt.rectTransform.anchorMin = new Vector2(0.07f, 0.04f);
+                descTxt.rectTransform.anchorMax = new Vector2(0.93f, UIStyleHelper.IsMobile ? 0.39f : 0.32f);
                 descTxt.rectTransform.offsetMin = Vector2.zero;
                 descTxt.rectTransform.offsetMax = Vector2.zero;
             }
@@ -537,17 +633,18 @@ namespace ColdHer.UI
             // 醒目一键开练大按钮
             _pageTutorialBtn = UIStyleHelper.CreateButton("PageLaunchTutorialBtn", tray.transform, "立即进入 3D 新手教学关", 21f, UIStyleHelper.ButtonAccentWine, TriggerTutorialLaunch, useSerif: true);
             var lrt = _pageTutorialBtn.GetComponent<RectTransform>();
-            lrt.anchorMin = new Vector2(0.5f, 0.132f);
-            lrt.anchorMax = new Vector2(0.5f, 0.132f);
+            lrt.anchorMin = new Vector2(0.5f, UIStyleHelper.Pick(0.132f, 0.120f, 0.126f));
+            lrt.anchorMax = new Vector2(0.5f, UIStyleHelper.Pick(0.132f, 0.120f, 0.126f));
             lrt.pivot = new Vector2(0.5f, 0f);
-            lrt.sizeDelta = new Vector2(360f, 56f);
+            lrt.sizeDelta = new Vector2(UIStyleHelper.Pick(360f, 470f, 420f), UIStyleHelper.Pick(56f, 72f, 64f));
             _pageTutorialText = _pageTutorialBtn.GetComponentInChildren<TMP_Text>();
 
             _tutorialAvailabilityHint = UIStyleHelper.CreateText("TutHint", tray.transform,
                 "提示：新手教学关采用独立 4 人实景牌局，不会覆盖你的正式对局存档，也不计入战绩胜率。",
                 13.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
-            _tutorialAvailabilityHint.rectTransform.anchorMin = new Vector2(0.06f, 0.038f);
-            _tutorialAvailabilityHint.rectTransform.anchorMax = new Vector2(0.94f, 0.115f);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_tutorialAvailabilityHint, 11.5f, 13.5f);
+            _tutorialAvailabilityHint.rectTransform.anchorMin = new Vector2(0.06f, 0.028f);
+            _tutorialAvailabilityHint.rectTransform.anchorMax = new Vector2(0.94f, 0.110f);
             _tutorialAvailabilityHint.rectTransform.offsetMin = Vector2.zero;
             _tutorialAvailabilityHint.rectTransform.offsetMax = Vector2.zero;
 

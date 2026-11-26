@@ -47,13 +47,20 @@ namespace ColdHer.UI
         private void Build(Transform parent)
         {
             // 位于左上回合档案签正下方，零遮挡顶部针筒、引导条、中央印章坞与右侧检视框
+            var mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(parent);
+            UiSafeInsets safe = mobileCanvas != null ? mobileCanvas.CurrentInsets : UiSafeInsets.Zero;
+            float panelH = UIStyleHelper.Pick(96f, 144f, 120f);
+            float topBtnH = UIStyleHelper.Pick(26f, 44f, 36f);
+            float topRowY = UIStyleHelper.Pick(-20f, -28f, -24f);
+            float divY = UIStyleHelper.Pick(-38f, -56f, -48f);
+
             var panel = UIStyleHelper.CreateSmokedPanel("DebugBar", parent, 0.96f);
             var prt = panel.rectTransform;
             prt.anchorMin = new Vector2(0f, 1f);
             prt.anchorMax = new Vector2(0f, 1f);
             prt.pivot = new Vector2(0f, 1f);
-            prt.anchoredPosition = new Vector2(24f, -74f);
-            prt.sizeDelta = new Vector2(616f, 96f);
+            prt.anchoredPosition = new Vector2(UIStyleHelper.IsMobile ? safe.Left + 18f : 24f, UIStyleHelper.Pick(-74f, -88f, -80f) - safe.Top);
+            prt.sizeDelta = new Vector2(UIStyleHelper.Pick(616f, 820f, 718f), panelH);
             _panelRoot = panel.gameObject;
             _panelJuice = panel.gameObject.AddComponent<UIMotionJuice>();
             _panelJuice.HoverScale = 1f;
@@ -62,7 +69,7 @@ namespace ColdHer.UI
             dot.rectTransform.anchorMin = new Vector2(0f, 1f);
             dot.rectTransform.anchorMax = new Vector2(0f, 1f);
             dot.rectTransform.pivot = new Vector2(0f, 0.5f);
-            dot.rectTransform.anchoredPosition = new Vector2(14f, -20f);
+            dot.rectTransform.anchoredPosition = new Vector2(14f, topRowY);
 
             _headerText = UIStyleHelper.CreateText(
                 "DebugHeader",
@@ -74,12 +81,16 @@ namespace ColdHer.UI
                 bold: true,
                 useSerif: true);
             _headerText.enableWordWrapping = false;
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_headerText, 12f, 14.5f);
             _headerText.overflowMode = TextOverflowModes.Ellipsis;
             _headerText.rectTransform.anchorMin = new Vector2(0f, 1f);
             _headerText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _headerText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _headerText.rectTransform.offsetMin = new Vector2(30f, -34f);
-            _headerText.rectTransform.offsetMax = new Vector2(-178f, -6f);
+            _headerText.rectTransform.offsetMin = new Vector2(30f, divY + 4f);
+            _headerText.rectTransform.offsetMax = new Vector2(UIStyleHelper.Pick(-178f, -256f, -216f), -6f);
+
+            float resetW = UIStyleHelper.Pick(82f, 120f, 100f);
+            float exitW = UIStyleHelper.Pick(76f, 112f, 94f);
 
             var resetBtn = UIStyleHelper.CreatePillButton("DebugResetBtn", prt, "回本机 [0]", 13f, Color.white, () =>
             {
@@ -90,8 +101,8 @@ namespace ColdHer.UI
             rrt.anchorMin = new Vector2(1f, 1f);
             rrt.anchorMax = new Vector2(1f, 1f);
             rrt.pivot = new Vector2(1f, 0.5f);
-            rrt.anchoredPosition = new Vector2(-94f, -20f);
-            rrt.sizeDelta = new Vector2(82f, 26f);
+            rrt.anchoredPosition = new Vector2(-(exitW + 18f), topRowY);
+            rrt.sizeDelta = new Vector2(resetW, topBtnH);
 
             var exitBtn = UIStyleHelper.CreatePillButton("DebugExitBtn", prt, "退出 [F3]", 13f, UIStyleHelper.ButtonAccentWine, () =>
             {
@@ -102,14 +113,14 @@ namespace ColdHer.UI
             ert.anchorMin = new Vector2(1f, 1f);
             ert.anchorMax = new Vector2(1f, 1f);
             ert.pivot = new Vector2(1f, 0.5f);
-            ert.anchoredPosition = new Vector2(-12f, -20f);
-            ert.sizeDelta = new Vector2(76f, 26f);
+            ert.anchoredPosition = new Vector2(-12f, topRowY);
+            ert.sizeDelta = new Vector2(exitW, topBtnH);
 
             var div = UIStyleHelper.CreateGoldDivider("DebugDiv", prt, 0.45f);
             div.rectTransform.anchorMin = new Vector2(0.02f, 1f);
             div.rectTransform.anchorMax = new Vector2(0.98f, 1f);
             div.rectTransform.pivot = new Vector2(0.5f, 1f);
-            div.rectTransform.anchoredPosition = new Vector2(0f, -38f);
+            div.rectTransform.anchoredPosition = new Vector2(0f, divY);
             div.rectTransform.sizeDelta = new Vector2(0f, 2f);
 
             _buttonRow = UIStyleHelper.CreateRect("SeatButtons", prt);
@@ -117,7 +128,7 @@ namespace ColdHer.UI
             _buttonRow.anchorMax = new Vector2(1f, 0f);
             _buttonRow.pivot = new Vector2(0.5f, 0f);
             _buttonRow.offsetMin = new Vector2(12f, 10f);
-            _buttonRow.offsetMax = new Vector2(-12f, 48f);
+            _buttonRow.offsetMax = new Vector2(-12f, UIStyleHelper.Pick(48f, 72f, 60f));
             var hlg = _buttonRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 6f;
             hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -178,8 +189,9 @@ namespace ColdHer.UI
 
             // 根据席位数动态调宽，确保 3~6 人角色名都能单行清爽展示
             var prt = _panelRoot.GetComponent<RectTransform>();
-            float targetWidth = count <= 3 ? 470f : (count == 4 ? 548f : (count == 5 ? 642f : 736f));
-            prt.sizeDelta = new Vector2(targetWidth, 96f);
+            float baseWidth = count <= 3 ? 470f : (count == 4 ? 548f : (count == 5 ? 642f : 736f));
+            float targetWidth = UIStyleHelper.Pick(baseWidth, baseWidth * 1.32f, baseWidth * 1.16f);
+            prt.sizeDelta = new Vector2(targetWidth, UIStyleHelper.Pick(96f, 144f, 120f));
 
             string currentName = _seatNames[_activeSeat];
             string tag = _activeSeat == _ownSeat ? "本机" : "调试旁观";

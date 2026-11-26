@@ -188,6 +188,7 @@ namespace ColdHer.Core
                 return;
             }
             var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            request = AICardEvaluations.PreferLowValueNewsPass(observation, request, plan);
             if (request.AllowSkip && ShouldSkipHandChoice(observation, request, plan.Goal))
             {
                 ClearPendingZoneChoice();

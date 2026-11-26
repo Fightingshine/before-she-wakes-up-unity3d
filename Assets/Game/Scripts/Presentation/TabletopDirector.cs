@@ -159,6 +159,31 @@ namespace ColdHer.Presentation
         {
             if (_inPlaceReplay != null && _inPlaceReplay.IsActive) return;
 
+            // 安卓系统返回键 / ESC 逐级关闭浮层或取消选牌
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (hudController != null && hudController.TryConsumeBackKey())
+                    return;
+                if (actionLogPanel != null && actionLogPanel.TryCloseJournalOnBack())
+                    return;
+                if (_debugModeActive)
+                {
+                    ExitDebugPerspectiveMode(restoreVisuals: true);
+                    return;
+                }
+                if (atmosphereController != null && atmosphereController.IsTouchPeekActive)
+                {
+                    atmosphereController.SetTouchPeek(false);
+                    hudController?.SetTouchPeekState(false);
+                    return;
+                }
+                if (_selectedHandCard != null || (raycastController != null && raycastController.IsSelectingDoubtZone))
+                {
+                    HandleCancelSelection();
+                    return;
+                }
+            }
+
             // F2 一键切换透视视角
             if (Input.GetKeyDown(KeyCode.F2))
             {
@@ -460,6 +485,14 @@ namespace ColdHer.Presentation
             if (hudController != null) hudController.SetDemoXrayState(DemoXrayMode);
             RefreshAllCardVisualStates();
             RefreshDemoReasoningOverlay();
+        }
+
+        public void ToggleTouchPeek()
+        {
+            if (atmosphereController == null) return;
+            atmosphereController.ToggleTouchPeek();
+            AudioManager.EnsureInstance().PlayUiClick();
+            hudController?.SetTouchPeekState(atmosphereController.IsTouchPeekActive);
         }
 
         public void RequestSkipEndgameAnimation()
@@ -847,7 +880,9 @@ namespace ColdHer.Presentation
             if (ActiveViewSeat != HumanSeat)
             {
                 string viewName = Engine != null && Engine.State != null ? Engine.State.Players[ActiveViewSeat].SeatName : $"{ActiveViewSeat + 1}号位";
-                hudController?.ShowToast($"当前处于调试视角（{viewName}），按 0 或 F3 返回己方视角后可出牌");
+                hudController?.ShowToast(Application.isMobilePlatform
+                    ? $"当前处于观察视角（{viewName}），请点顶部「返回己方视角」后出牌"
+                    : $"当前处于调试视角（{viewName}），按 0 或 F3 返回己方视角后可出牌");
                 return;
             }
             if (card == null || card.CurrentZone != CardZone.Hand || card.OwnerPlayerId != HumanSeat) return;
@@ -1174,6 +1209,7 @@ namespace ColdHer.Presentation
                         }
                     }
                     if (atmosphereController != null) atmosphereController.SetEndgameFocus(true);
+                    hudController?.SetTouchPeekState(false);
                     yield return PlayEndgameRevealRoutine(evt.EndgameResult);
                     break;
             }

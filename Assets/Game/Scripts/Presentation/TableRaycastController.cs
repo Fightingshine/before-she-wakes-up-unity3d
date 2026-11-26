@@ -109,7 +109,7 @@ namespace ColdHer.Presentation
             switch (touch.phase)
             {
                 case TouchPhase.Began:
-                    float maxMovement = Mathf.Max(8f, Mathf.Min(Screen.width, Screen.height) * 0.015f);
+                    float maxMovement = Mathf.Max(14f, Mathf.Min(Screen.width, Screen.height) * 0.022f);
                     _touchTap.Begin(touch.fingerId, position.x, position.y, maxMovement, IsTouchOverUi(touch));
                     break;
                 case TouchPhase.Moved:
@@ -157,9 +157,25 @@ namespace ColdHer.Presentation
 
             if (!InputEnabled)
             {
-                // 对手思考或动画期间仍允许鼠标悬停人物查看人物档案，同时禁用卡牌与选人点击
+                if (Application.isMobilePlatform && clicked)
+                {
+                    // 移动端在对手回合或动画期间也支持轻点 3D 卡牌放大检视 / 轻点人物切换档案，再点同目标或空白处收起
+                    ClearZoneAndStudentHover();
+                    if (TryTouchInspectCard(ray))
+                    {
+                        ClearInspectStudentHover();
+                    }
+                    else
+                    {
+                        ClearHoveredCardOnly();
+                        UpdateStudentInspectRaycast(ray, toggleOnRepeat: true);
+                    }
+                    return;
+                }
+
+                // 桌面端对手思考或动画期间仍允许鼠标悬停人物查看人物档案，同时禁用卡牌与选人点击
                 ClearCardAndSelectionHover();
-                UpdateStudentInspectRaycast(ray);
+                UpdateStudentInspectRaycast(ray, toggleOnRepeat: false);
                 return;
             }
 
@@ -182,25 +198,57 @@ namespace ColdHer.Presentation
             }
             else
             {
-                UpdateCardRaycast(ray, clicked);
-                // 卡牌检视优先：仅当未悬停在 3D 卡牌上时才触发人物档案悬停，避免两个面板叠压
-                if (_hoveredCard != null)
+                bool touchMode = Application.isMobilePlatform && clicked;
+                bool cardHandled = UpdateCardRaycast(ray, clicked, touchMode);
+                // 卡牌检视优先：仅当未命中 3D 卡牌时才触发人物档案查看，避免两个面板叠压
+                if (cardHandled || _hoveredCard != null)
                 {
                     ClearInspectStudentHover();
                 }
                 else
                 {
-                    UpdateStudentInspectRaycast(ray);
+                    bool hitStudent = UpdateStudentInspectRaycast(ray, toggleOnRepeat: touchMode);
+                    if (touchMode && !hitStudent)
+                    {
+                        OnCancelRequested?.Invoke();
+                    }
                 }
             }
         }
 
-        private void UpdateStudentInspectRaycast(Ray ray)
+        private bool TryTouchInspectCard(Ray ray)
+        {
+            CardView hitCard = null;
+            if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, cardLayerMask))
+            {
+                hitCard = hit.collider.GetComponentInParent<CardView>();
+            }
+            if (hitCard == null) return false;
+
+            if (hitCard == _hoveredCard)
+            {
+                ClearHoveredCardOnly();
+                return true;
+            }
+
+            if (_hoveredCard != null) _hoveredCard.SetHovered(false);
+            _hoveredCard = hitCard;
+            OnCardHovered?.Invoke(_hoveredCard);
+            return true;
+        }
+
+        private bool UpdateStudentInspectRaycast(Ray ray, bool toggleOnRepeat)
         {
             StudentSelectTarget hitStudent = null;
             if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, doubtZoneLayerMask))
             {
                 hitStudent = hit.collider.GetComponentInParent<StudentSelectTarget>();
+            }
+
+            if (toggleOnRepeat && hitStudent != null && hitStudent == _inspectHoveredStudent)
+            {
+                ClearInspectStudentHover();
+                return true;
             }
 
             if (hitStudent != _inspectHoveredStudent)
@@ -210,14 +258,36 @@ namespace ColdHer.Presentation
                 if (_inspectHoveredStudent != null) _inspectHoveredStudent.SetInspectHovered(true);
                 OnStudentHovered?.Invoke(_inspectHoveredStudent != null ? _inspectHoveredStudent.SeatId : -1);
             }
+            return hitStudent != null;
         }
 
         internal void UpdateCardRaycast(Ray ray, bool clicked)
+        {
+            UpdateCardRaycast(ray, clicked, touchMode: false);
+        }
+
+        private bool UpdateCardRaycast(Ray ray, bool clicked, bool touchMode)
         {
             CardView hitCard = null;
             if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, cardLayerMask))
             {
                 hitCard = hit.collider.GetComponentInParent<CardView>();
+            }
+
+            // 移动端轻点不可操作卡牌（如场上正面牌/调和牌/怀疑牌）时支持再次轻点收起卡面检视框，不误触取消手牌选择
+            if (touchMode && hitCard != null && !hitCard.IsInteractable)
+            {
+                if (hitCard == _hoveredCard)
+                {
+                    ClearHoveredCardOnly();
+                }
+                else
+                {
+                    if (_hoveredCard != null) _hoveredCard.SetHovered(false);
+                    _hoveredCard = hitCard;
+                    OnCardHovered?.Invoke(_hoveredCard);
+                }
+                return true;
             }
 
             if (hitCard != _hoveredCard)
@@ -236,12 +306,14 @@ namespace ColdHer.Presentation
                 if (_hoveredCard != null && _hoveredCard.IsInteractable)
                 {
                     OnCardClicked?.Invoke(_hoveredCard);
+                    return true;
                 }
-                else
+                else if (!touchMode)
                 {
                     OnCancelRequested?.Invoke();
                 }
             }
+            return hitCard != null;
         }
 
         internal void UpdatePlayerTargetRaycast(Ray ray, bool clicked)
@@ -345,7 +417,7 @@ namespace ColdHer.Presentation
             }
         }
 
-        private void ClearCardAndSelectionHover()
+        private void ClearHoveredCardOnly()
         {
             if (_hoveredCard != null)
             {
@@ -353,6 +425,11 @@ namespace ColdHer.Presentation
                 _hoveredCard = null;
                 OnCardHovered?.Invoke(null);
             }
+        }
+
+        private void ClearCardAndSelectionHover()
+        {
+            ClearHoveredCardOnly();
             ClearZoneAndStudentHover();
         }
 

@@ -69,6 +69,18 @@ namespace ColdHer.UI
             Refresh();
         }
 
+        public void HandleBackAction()
+        {
+            AudioManager.EnsureInstance().PlayUiClick();
+            if (_kickDialog != null && _kickDialog.activeSelf)
+            {
+                _kickDialog.SetActive(false);
+                return;
+            }
+            if (_connection != null && (_connection.HasRoom || _connection.IsJoining)) _connection.LeaveRoom();
+            gameObject.SetActive(false);
+        }
+
         private void Build(Transform parent)
         {
             // 主弹窗采用固定参考尺寸黑曜黄铜框，与角色档案/选人弹窗保持统一视觉比例
@@ -76,7 +88,7 @@ namespace ColdHer.UI
             frame.anchorMin = new Vector2(0.5f, 0.5f);
             frame.anchorMax = new Vector2(0.5f, 0.5f);
             frame.pivot = new Vector2(0.5f, 0.5f);
-            frame.sizeDelta = new Vector2(1380f, 830f);
+            UIStyleHelper.FitModalWindow(frame, parent, UIStyleHelper.Pick(1380f, 1760f, 1580f), UIStyleHelper.Pick(830f, 940f, 890f));
             _frameJuice = frame.gameObject.AddComponent<UIMotionJuice>();
             _frameJuice.HoverScale = 1f;
 
@@ -84,8 +96,10 @@ namespace ColdHer.UI
             var inner = UIStyleHelper.CreateRect("InnerSafeArea", frame);
             inner.anchorMin = Vector2.zero;
             inner.anchorMax = Vector2.one;
-            inner.offsetMin = new Vector2(56f, 44f);
-            inner.offsetMax = new Vector2(-56f, -44f);
+            float padX = UIStyleHelper.Pick(56f, 48f, 52f);
+            float padY = UIStyleHelper.Pick(44f, 38f, 40f);
+            inner.offsetMin = new Vector2(padX, padY);
+            inner.offsetMax = new Vector2(-padX, -padY);
 
             // ==================== 顶部标题栏 ====================
             var header = UIStyleHelper.CreateRect("Header", inner);
@@ -100,35 +114,29 @@ namespace ColdHer.UI
 
             _title = UIStyleHelper.CreateText("Title", header, "局域网联机 · 旧校舍邀约", 28f, UIStyleHelper.AccentGold, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _title.enableWordWrapping = false;
-            _title.enableAutoSizing = true;
-            _title.fontSizeMin = 20f;
-            _title.fontSizeMax = 28f;
+            UIStyleHelper.ApplyAutoSize(_title, 20f, 28f);
             _title.overflowMode = TextOverflowModes.Ellipsis;
             _title.rectTransform.anchorMin = new Vector2(0f, 0.44f);
-            _title.rectTransform.anchorMax = new Vector2(0.84f, 0.98f);
+            _title.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.84f, 0.80f, 0.82f), 0.98f);
             _title.rectTransform.offsetMin = new Vector2(68f, 0f);
             _title.rectTransform.offsetMax = Vector2.zero;
 
             _subtitle = UIStyleHelper.CreateText("Subtitle", header, "同一局域网自动发现 · 开局后按随机抽中人物落座与称呼", 14.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Left, bold: false, useSerif: true);
             _subtitle.enableWordWrapping = false;
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_subtitle, 12f, 14.5f);
             _subtitle.overflowMode = TextOverflowModes.Ellipsis;
             _subtitle.rectTransform.anchorMin = new Vector2(0f, 0.04f);
-            _subtitle.rectTransform.anchorMax = new Vector2(0.84f, 0.44f);
+            _subtitle.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.84f, 0.80f, 0.82f), 0.44f);
             _subtitle.rectTransform.offsetMin = new Vector2(68f, 0f);
             _subtitle.rectTransform.offsetMax = Vector2.zero;
 
-            var backBtn = UIStyleHelper.CreatePillButton("返回", header, "返回主菜单", 16f, Color.white, () =>
-            {
-                AudioManager.EnsureInstance().PlayUiClick();
-                if (_connection != null && (_connection.HasRoom || _connection.IsJoining)) _connection.LeaveRoom();
-                gameObject.SetActive(false);
-            });
+            var backBtn = UIStyleHelper.CreatePillButton("返回", header, "返回主菜单", 16f, Color.white, HandleBackAction);
             var backRt = backBtn.GetComponent<RectTransform>();
             backRt.anchorMin = new Vector2(1f, 0.5f);
             backRt.anchorMax = new Vector2(1f, 0.5f);
             backRt.pivot = new Vector2(1f, 0.5f);
             backRt.anchoredPosition = new Vector2(-2f, 2f);
-            backRt.sizeDelta = new Vector2(132f, 40f);
+            backRt.sizeDelta = new Vector2(UIStyleHelper.Pick(132f, 196f, 164f), UIStyleHelper.Pick(40f, 58f, 50f));
 
             var headerDiv = UIStyleHelper.CreateGoldDivider("HeaderDivider", inner, 0.58f);
             Span(headerDiv.rectTransform, 0f, 0.870f, 1f, 0.876f);
@@ -196,14 +204,12 @@ namespace ColdHer.UI
 
             _rulePreview = UIStyleHelper.CreateText("RulePreview", createPad, "", 12.8f, UIStyleHelper.AccentCyan, TextAlignmentOptions.MidlineRight);
             _rulePreview.enableWordWrapping = false;
-            _rulePreview.enableAutoSizing = true;
-            _rulePreview.fontSizeMin = 10.5f;
-            _rulePreview.fontSizeMax = 13f;
+            UIStyleHelper.ApplyAutoSize(_rulePreview, 10.5f, 13f);
             _rulePreview.overflowMode = TextOverflowModes.Ellipsis;
             Span(_rulePreview.rectTransform, 0.43f, 0.502f, 1f, 0.556f);
 
             var seatGrid = UIStyleHelper.CreateRect("SeatGrid", createPad);
-            Span(seatGrid, 0f, 0.285f, 1f, 0.495f);
+            Span(seatGrid, 0f, UIStyleHelper.IsMobile ? 0.272f : 0.285f, 1f, 0.495f);
             for (int i = 0; i < SupportedSeatCounts.Length; i++)
             {
                 int count = SupportedSeatCounts[i];
@@ -232,7 +238,12 @@ namespace ColdHer.UI
                 var txt = UIStyleHelper.CreateText("Text", cardImg.transform,
                     $"<b>{count}人 · {preset.RoomTitle}</b>\n<size=12><color=#BFB29E>{preset.DeckSize}张 · 每人{preset.InitialHandSize}张</color></size>",
                     14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
-                UIStyleHelper.StretchFull(txt.rectTransform, 8f, 4f);
+                if (UIStyleHelper.IsMobile)
+                {
+                    txt.lineSpacing = -4f;
+                    UIStyleHelper.ApplyAutoSize(txt, 11.5f, 14.5f);
+                }
+                UIStyleHelper.StretchFull(txt.rectTransform, 10f, UIStyleHelper.IsMobile ? 8f : 4f);
                 _seatCardImages[idx] = cardImg;
                 _seatCardTexts[idx] = txt;
             }
@@ -240,10 +251,10 @@ namespace ColdHer.UI
 
             // 自由模式 / 积分模式 + 目标分
             var modeCaption = UIStyleHelper.CreateText("ModeCaption", createPad, "对局赛制", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, useSerif: true);
-            Span(modeCaption.rectTransform, 0f, 0.214f, 0.40f, 0.266f);
+            Span(modeCaption.rectTransform, 0f, UIStyleHelper.IsMobile ? 0.208f : 0.214f, 0.40f, UIStyleHelper.IsMobile ? 0.260f : 0.266f);
 
             var modeRow = UIStyleHelper.CreateRect("ModeRow", createPad);
-            Span(modeRow, 0f, 0.122f, 1f, 0.210f);
+            Span(modeRow, 0f, UIStyleHelper.IsMobile ? 0.118f : 0.122f, 1f, UIStyleHelper.IsMobile ? 0.204f : 0.210f);
             _modeBtn = UIStyleHelper.CreateButton("自由模式", modeRow, "自由模式", 16f, UIStyleHelper.ButtonNormal, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
@@ -297,7 +308,7 @@ namespace ColdHer.UI
             refRt.anchorMax = new Vector2(1f, 0.960f);
             refRt.pivot = new Vector2(1f, 0.5f);
             refRt.anchoredPosition = Vector2.zero;
-            refRt.sizeDelta = new Vector2(114f, 36f);
+            refRt.sizeDelta = new Vector2(UIStyleHelper.Pick(114f, 162f, 138f), UIStyleHelper.Pick(36f, 52f, 44f));
 
             var rightRule = UIStyleHelper.CreateGoldDivider("RightRule", listInner, 0.42f);
             Span(rightRule.rectTransform, 0f, 0.896f, 1f, 0.902f);
@@ -325,9 +336,7 @@ namespace ColdHer.UI
 
             _lobbySummary = UIStyleHelper.CreateText("LobbySummary", seatPad, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineRight, useSerif: true);
             _lobbySummary.enableWordWrapping = false;
-            _lobbySummary.enableAutoSizing = true;
-            _lobbySummary.fontSizeMin = 11.5f;
-            _lobbySummary.fontSizeMax = 14.5f;
+            UIStyleHelper.ApplyAutoSize(_lobbySummary, 11.5f, 14.5f);
             _lobbySummary.overflowMode = TextOverflowModes.Ellipsis;
             Span(_lobbySummary.rectTransform, 0.41f, 0.915f, 1f, 1f);
 
@@ -363,16 +372,16 @@ namespace ColdHer.UI
                 _connection?.StartRound();
             }, useSerif: true);
             var startRt = _start.GetComponent<RectTransform>();
-            startRt.anchorMin = new Vector2(0f, 0.06f);
-            startRt.anchorMax = new Vector2(0f, 0.94f);
+            startRt.anchorMin = new Vector2(0f, 0.04f);
+            startRt.anchorMax = new Vector2(0f, 0.96f);
             startRt.pivot = new Vector2(0f, 0.5f);
             startRt.anchoredPosition = Vector2.zero;
-            startRt.sizeDelta = new Vector2(236f, 0f);
+            startRt.sizeDelta = new Vector2(UIStyleHelper.Pick(236f, 304f, 270f), 0f);
 
             _lobbyHint = UIStyleHelper.CreateText("LobbyHint", actionBar, "", 15f, UIStyleHelper.TextMuted, TextAlignmentOptions.MidlineLeft, useSerif: true);
-            _lobbyHint.rectTransform.anchorMin = new Vector2(0f, 0.06f);
-            _lobbyHint.rectTransform.anchorMax = new Vector2(0.80f, 0.94f);
-            _lobbyHint.rectTransform.offsetMin = new Vector2(256f, 0f);
+            _lobbyHint.rectTransform.anchorMin = new Vector2(0f, 0.04f);
+            _lobbyHint.rectTransform.anchorMax = new Vector2(0.80f, 0.96f);
+            _lobbyHint.rectTransform.offsetMin = new Vector2(UIStyleHelper.Pick(256f, 322f, 288f), 0f);
             _lobbyHint.rectTransform.offsetMax = Vector2.zero;
 
             var leaveBtn = UIStyleHelper.CreateButton("离开房间", actionBar, "离开房间", 17.5f, new Color(0.28f, 0.22f, 0.18f, 0.98f), () =>
@@ -381,11 +390,11 @@ namespace ColdHer.UI
                 _connection?.LeaveRoom();
             }, useSerif: true);
             var leaveRt = leaveBtn.GetComponent<RectTransform>();
-            leaveRt.anchorMin = new Vector2(1f, 0.06f);
-            leaveRt.anchorMax = new Vector2(1f, 0.94f);
+            leaveRt.anchorMin = new Vector2(1f, 0.04f);
+            leaveRt.anchorMax = new Vector2(1f, 0.96f);
             leaveRt.pivot = new Vector2(1f, 0.5f);
             leaveRt.anchoredPosition = Vector2.zero;
-            leaveRt.sizeDelta = new Vector2(182f, 0f);
+            leaveRt.sizeDelta = new Vector2(UIStyleHelper.Pick(182f, 236f, 210f), 0f);
 
             _lobbyRoot.SetActive(false);
         }
@@ -400,7 +409,7 @@ namespace ColdHer.UI
             confirm.anchorMin = new Vector2(0.5f, 0.5f);
             confirm.anchorMax = new Vector2(0.5f, 0.5f);
             confirm.pivot = new Vector2(0.5f, 0.5f);
-            confirm.sizeDelta = new Vector2(560f, 310f);
+            UIStyleHelper.FitModalWindow(confirm, parent, UIStyleHelper.Pick(560f, 780f, 670f), UIStyleHelper.Pick(310f, 440f, 380f));
 
             var pad = UIStyleHelper.CreateRect("KickPad", confirm);
             pad.anchorMin = Vector2.zero;
@@ -563,17 +572,17 @@ namespace ColdHer.UI
 
                 var row = UIStyleHelper.CreateSuspectPlate($"SeatRow_{seat.Seat}", _seatRows, tint);
                 var le = row.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = capacity >= 6 ? 54f : 62f;
+                le.preferredHeight = capacity >= 6 ? UIStyleHelper.Pick(54f, 74f, 64f) : UIStyleHelper.Pick(62f, 84f, 72f);
 
                 var lbl = UIStyleHelper.CreateText("Label", row.transform, mainText, 17f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, useSerif: true);
-                Span(lbl.rectTransform, 0.035f, 0.06f, 0.72f, 0.94f);
+                Span(lbl.rectTransform, 0.035f, 0.06f, 0.70f, 0.94f);
 
                 var badgePill = UIStyleHelper.CreateBrassPill("Badge", row.transform, 0.92f);
                 badgePill.rectTransform.anchorMin = new Vector2(1f, 0.5f);
                 badgePill.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 badgePill.rectTransform.pivot = new Vector2(1f, 0.5f);
                 badgePill.rectTransform.anchoredPosition = new Vector2(-16f, 0f);
-                badgePill.rectTransform.sizeDelta = new Vector2(118f, 28f);
+                badgePill.rectTransform.sizeDelta = new Vector2(UIStyleHelper.Pick(118f, 168f, 144f), UIStyleHelper.Pick(28f, 44f, 36f));
                 var badgeTxt = UIStyleHelper.CreateText("BadgeTxt", badgePill.transform, badgeText, 13f, badgeColor, TextAlignmentOptions.Center, bold: true);
                 UIStyleHelper.StretchFull(badgeTxt.rectTransform, 6f, 0f);
             }
@@ -585,7 +594,7 @@ namespace ColdHer.UI
                     : new Color(0.19f, 0.165f, 0.145f, 0.94f);
                 var row = UIStyleHelper.CreateSuspectPlate($"ScoreRow_{person.Id}", _scoreRows, scoreTint);
                 var le = row.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 56f;
+                le.preferredHeight = UIStyleHelper.Pick(56f, 78f, 68f);
 
                 bool showKick = _connection.IsHost && stage == LanRoomPhase.Waiting && person.Online && person.Seat != 0;
                 string scoreLabel = $"{person.Nickname}   {person.Points} 分"
@@ -594,7 +603,7 @@ namespace ColdHer.UI
                 var lbl = UIStyleHelper.CreateText("Label", row.transform, scoreLabel, 16f,
                     person.Champion ? UIStyleHelper.AccentGold : UIStyleHelper.TextPrimary,
                     TextAlignmentOptions.MidlineLeft, bold: person.Champion, useSerif: true);
-                Span(lbl.rectTransform, 0.045f, 0.06f, showKick ? 0.72f : 0.955f, 0.94f);
+                Span(lbl.rectTransform, 0.045f, 0.06f, showKick ? 0.68f : 0.955f, 0.94f);
 
                 if (showKick)
                 {
@@ -613,7 +622,7 @@ namespace ColdHer.UI
                     krt.anchorMax = new Vector2(1f, 0.5f);
                     krt.pivot = new Vector2(1f, 0.5f);
                     krt.anchoredPosition = new Vector2(-12f, 0f);
-                    krt.sizeDelta = new Vector2(78f, 32f);
+                    krt.sizeDelta = new Vector2(UIStyleHelper.Pick(78f, 114f, 96f), UIStyleHelper.Pick(32f, 48f, 40f));
                 }
             }
         }
@@ -664,14 +673,14 @@ namespace ColdHer.UI
                 var card = UIStyleHelper.CreateSuspectPlate($"Room_{entry.RoomId:N}", _roomRows,
                     full ? new Color(0.18f, 0.16f, 0.15f, 0.88f) : new Color(0.24f, 0.20f, 0.165f, 0.97f));
                 var le = card.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 76f;
+                le.preferredHeight = UIStyleHelper.Pick(76f, 110f, 94f);
 
                 string line = $"{entry.RoomName} · {cap}人{preset.RoomTitle}\n"
                     + $"<size=13.5><color=#CBBCA2>房主：{entry.HostName}   |   {(entry.Mode == LanRoomMode.Score ? "积分赛" : "自由局")}   |   已入席 {entry.PlayerCount}/{cap}"
                     + (entry.ReturningPlayersOnly ? " · 仅原参赛者" : "") + "</color></size>";
                 var lbl = UIStyleHelper.CreateText("Label", card.transform, line, 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
                 lbl.lineSpacing = 3f;
-                Span(lbl.rectTransform, 0.032f, 0.08f, 0.77f, 0.92f);
+                Span(lbl.rectTransform, 0.032f, 0.08f, UIStyleHelper.Pick(0.77f, 0.74f, 0.76f), 0.92f);
 
                 var joinBtn = UIStyleHelper.CreateButton(full ? "已满" : "加入", card.transform,
                     full ? "席位已满" : "入席加入", 16f,
@@ -687,7 +696,7 @@ namespace ColdHer.UI
                 jrt.anchorMax = new Vector2(1f, 0.5f);
                 jrt.pivot = new Vector2(1f, 0.5f);
                 jrt.anchoredPosition = new Vector2(-14f, 0f);
-                jrt.sizeDelta = new Vector2(124f, 46f);
+                jrt.sizeDelta = new Vector2(UIStyleHelper.Pick(124f, 174f, 150f), UIStyleHelper.Pick(46f, 66f, 56f));
             }
         }
 
@@ -699,8 +708,7 @@ namespace ColdHer.UI
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport;
             scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 28f;
+            UIStyleHelper.ConfigureTouchScroll(scroll);
 
             var rows = UIStyleHelper.CreateRect("Rows", viewport);
             rows.anchorMin = new Vector2(0f, 1f);
@@ -753,6 +761,7 @@ namespace ColdHer.UI
             input.placeholder = hint;
             input.lineType = TMP_InputField.LineType.SingleLine;
             input.characterLimit = limit;
+            input.shouldHideMobileInput = false;
             input.caretColor = UIStyleHelper.AccentGold;
             input.selectionColor = new Color(0.84f, 0.71f, 0.46f, 0.28f);
             input.text = initial;

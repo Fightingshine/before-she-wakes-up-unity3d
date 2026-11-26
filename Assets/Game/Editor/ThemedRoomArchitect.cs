@@ -683,24 +683,25 @@ namespace ColdHer.Editor
             SchoolhouseRoomBuilder.CreateMeshObject("TableTopLowerLip", tableRoot.transform, polyMesh, darkWoodMat,
                 new Vector3(0f, -0.064f, 0f), Quaternion.identity, new Vector3(outerRadius - 0.055f, 0.020f, outerRadius - 0.055f));
             SchoolhouseRoomBuilder.CreateMeshObject("TableSurfacePad", tableRoot.transform, polyMesh, surfacePadMat,
-                new Vector3(0f, -0.003f, 0f), Quaternion.identity, new Vector3(feltOuterRadius + 0.006f, 0.006f, feltOuterRadius + 0.006f));
+                new Vector3(0f, -0.003f, 0f), Quaternion.identity, new Vector3(feltOuterRadius + 0.003f, 0.006f, feltOuterRadius + 0.003f));
 
-            float rimCenterIn = (outerInRadius + feltInRadius) * 0.5f;
-            float rimSegLen = 2f * outerRadius * sinHalf + (sides <= 6 ? 0.018f : 0.012f);
-            float inlayIn = feltInRadius + 0.005f;
-            float inlayLen = 2f * (inlayIn / cosHalf) * sinHalf + 0.010f;
+            // 采用无缝斜接多边形环形网格生成外圈木框与内圈金属镶边，彻底杜绝桌角共面 Z-Fighting 闪烁与顶点凸刺
+            float rimInnerRatio = feltOuterRadius / outerRadius;
+            Mesh rimRingMesh = SchoolhouseRoomBuilder.GetOrBuildPolygonRingMesh(
+                sides, rimInnerRatio, $"Rim_{Mathf.RoundToInt(rimInnerRatio * 1000f)}");
+            SchoolhouseRoomBuilder.CreateMeshObject("TableRimRing", tableRoot.transform, rimRingMesh, rimWoodMat,
+                new Vector3(0f, -0.020f, 0f), Quaternion.identity, new Vector3(outerRadius, 0.048f, outerRadius));
+
+            float inlayInnerIn = feltInRadius + 0.002f;
+            float inlayOuterIn = feltInRadius + 0.012f;
+            float inlayOuterR = inlayOuterIn / cosHalf;
+            float inlayInnerRatio = inlayInnerIn / inlayOuterIn;
+            Mesh inlayRingMesh = SchoolhouseRoomBuilder.GetOrBuildPolygonRingMesh(
+                sides, inlayInnerRatio, $"Inlay_{Mathf.RoundToInt(inlayInnerRatio * 1000f)}");
+            SchoolhouseRoomBuilder.CreateMeshObject("TableMetalInlayRing", tableRoot.transform, inlayRingMesh, metalInlayMat,
+                new Vector3(0f, 0.0044f, 0f), Quaternion.identity, new Vector3(inlayOuterR, 0.0024f, inlayOuterR));
+
             float stepDeg = 360f / sides;
-
-            for (int s = 0; s < sides; s++)
-            {
-                Quaternion rot = Quaternion.Euler(0f, s * stepDeg, 0f);
-                var rail = SchoolhouseRoomBuilder.CreateBox($"RimRail_{s}", tableRoot.transform,
-                    rot * new Vector3(0f, -0.020f, -rimCenterIn), new Vector3(rimSegLen, 0.048f, rimWidth), rimWoodMat);
-                rail.transform.rotation = rot;
-                var inlay = SchoolhouseRoomBuilder.CreateBox($"MetalInlay_{s}", tableRoot.transform,
-                    rot * new Vector3(0f, 0.0042f, -inlayIn), new Vector3(inlayLen, 0.003f, 0.010f), metalInlayMat);
-                inlay.transform.rotation = rot;
-            }
 
             if (isRoundPedestal)
             {

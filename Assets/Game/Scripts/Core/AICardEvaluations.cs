@@ -64,16 +64,10 @@ namespace ColdHer.Core
                 && ReadingCouldChangeHarmony(observation, noMoreOwnPoints);
             double healthCare = 0;
             if (hasHealthCare && HasNextTurn(observation))
-                foreach (var seat in observation.Players)
-                {
-                    if (seat.PlayerId == observation.ViewerPlayerId) continue;
-                    foreach (var card in seat.FaceUpCards)
-                    {
-                        if (!card.Type.HasValue || card.Type == CardType.HealthCare) continue;
-                        double value = AcquiredCardValue(observation, card.Type, plan);
-                        if (value >= 1.25) healthCare = Math.Max(healthCare, Math.Min(.55, .21 + .13 * value));
-                    }
-                }
+            {
+                double value = BestHealthCarePickup(observation, plan);
+                if (value >= 1.25) healthCare = Math.Min(.55, .21 + .13 * value);
+            }
             return new TurnPriorities(infection, read, healthCare);
         }
 
@@ -202,12 +196,41 @@ namespace ColdHer.Core
                     return points + (observation.OwnHand.Any(card => card.Type == CardType.Prisoner) ? 2.2 : .85);
                 case CardType.InfectedPerson:
                     return points + .85;
+                case CardType.HealthCare:
+                    return points + Math.Max(0, BestHealthCarePickup(observation, plan));
                 case CardType.Book:
                     return points + .25;
                 default:
                     return points;
             }
         }
+
+        internal static HandCardRequest PreferLowValueNewsPass(PlayerObservation observation, HandCardRequest request,
+            AIBottomCardPlan plan)
+        {
+            if (observation == null || request == null || request.CandidateTokens.Count <= 1
+                || !request.Prompt.StartsWith("【新闻部】", StringComparison.Ordinal))
+                return request;
+
+            var spareCards = request.CandidateTokens
+                .Select(token => observation.OwnHand.FirstOrDefault(card => card.SelectionToken == token))
+                .Where(card => card != null && !plan.Retains(card)).ToList();
+            if (spareCards.Count == 0) return request;
+
+            bool canPlayAgain = TurnsAvailable(observation, observation.ViewerPlayerId) > 0;
+            var scored = spareCards.Select(card => (card.SelectionToken,
+                Value: canPlayAgain ? AcquiredCardValue(observation, card.Type, plan) : 0)).ToList();
+            double lowest = scored.Min(item => item.Value);
+            return new HandCardRequest(request.Prompt,
+                scored.Where(item => item.Value == lowest).Select(item => item.SelectionToken), request.AllowSkip);
+        }
+
+        private static double BestHealthCarePickup(PlayerObservation observation, AIBottomCardPlan plan) =>
+            observation.Players.Where(seat => seat.PlayerId != observation.ViewerPlayerId)
+                .SelectMany(seat => seat.FaceUpCards)
+                .Where(card => card.Type.HasValue && card.Type != CardType.HealthCare)
+                .Select(card => AcquiredCardValue(observation, card.Type, plan))
+                .DefaultIfEmpty(0).Max();
 
         internal static ZoneCardRequest KeepHarmonyWhenPicking(PlayerObservation observation, ZoneCardRequest request, AIBottomCardPlan plan)
         {

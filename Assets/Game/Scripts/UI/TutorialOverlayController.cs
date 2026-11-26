@@ -21,6 +21,7 @@ namespace ColdHer.UI
         private TMP_Text _slideTitleText;
         private TMP_Text _slideSubtitleText;
         private TMP_Text _slideBodyText;
+        private ScrollRect _slideBodyScroll;
         private TMP_Text _slideNoteText;
         private GameObject _sampleCardsContainer;
         private Image _sampleCardAImg;
@@ -35,6 +36,8 @@ namespace ColdHer.UI
 
         // 左上角常驻非遮挡教学导师卡
         private GameObject _mentorCardRoot;
+        private RectTransform _mentorCardRect;
+        private MobileAdaptiveCanvas _mobileCanvas;
         private UIMotionJuice _mentorJuice;
         private TMP_Text _badgeText;
         private TMP_Text _titleText;
@@ -76,10 +79,32 @@ namespace ColdHer.UI
 
         private void BuildUI(Transform root)
         {
+            _mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(root);
             BuildRuleSlideModal(root);
             BuildCompactMentorCard(root);
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged += HandleLayoutMetricsChanged;
+                HandleLayoutMetricsChanged(_mobileCanvas.CurrentInsets, _mobileCanvas.CurrentCanvasSize);
+            }
             _slideBackdrop.SetActive(false);
             _mentorCardRoot.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged -= HandleLayoutMetricsChanged;
+            }
+        }
+
+        private void HandleLayoutMetricsChanged(UiSafeInsets insets, Vector2 canvasSize)
+        {
+            if (_mentorCardRect == null) return;
+            float leftX = UIStyleHelper.IsMobile ? insets.Left + 18f : 22f;
+            float topY = UIStyleHelper.IsMobile ? -insets.Top - 88f : -74f;
+            _mentorCardRect.anchoredPosition = new Vector2(leftX, topY);
         }
 
         private void BuildRuleSlideModal(Transform root)
@@ -92,7 +117,7 @@ namespace ColdHer.UI
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1060f, 600f);
+            UIStyleHelper.FitModalWindow(win, root, UIStyleHelper.Pick(1060f, 1640f, 1380f), UIStyleHelper.Pick(600f, 864f, 740f));
             _slideJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _slideJuice.HoverScale = 1f;
 
@@ -101,10 +126,15 @@ namespace ColdHer.UI
             badgePill.rectTransform.anchorMin = new Vector2(0f, 1f);
             badgePill.rectTransform.anchorMax = new Vector2(0f, 1f);
             badgePill.rectTransform.pivot = new Vector2(0f, 1f);
-            badgePill.rectTransform.anchoredPosition = new Vector2(44f, -38f);
-            badgePill.rectTransform.sizeDelta = new Vector2(246f, 32f);
+            badgePill.rectTransform.anchoredPosition = new Vector2(44f, UIStyleHelper.Pick(-38f, -34f));
+            badgePill.rectTransform.sizeDelta = new Vector2(UIStyleHelper.Pick(246f, 360f, 304f), UIStyleHelper.Pick(32f, 48f, 40f));
             badgePill.raycastTarget = false;
             _slideBadgeText = UIStyleHelper.CreateText("Txt", badgePill.transform, "官方规则导览 · 第 1 / 5 条", 14f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            if (UIStyleHelper.IsMobile)
+            {
+                _slideBadgeText.enableWordWrapping = false;
+                UIStyleHelper.ApplyAutoSize(_slideBadgeText, 12f, 14f);
+            }
             UIStyleHelper.StretchFull(_slideBadgeText.rectTransform, 8f, 0f);
 
             // 右上红蜡印章
@@ -118,15 +148,14 @@ namespace ColdHer.UI
             // 主标题与副标题（完整位于顶部黄铜内框之下）
             _slideTitleText = UIStyleHelper.CreateText("SlideTitle", win, "", 24.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Left, bold: true, useSerif: true);
             _slideTitleText.enableWordWrapping = false;
-            _slideTitleText.enableAutoSizing = true;
-            _slideTitleText.fontSizeMin = 18f;
-            _slideTitleText.fontSizeMax = 24.5f;
+            UIStyleHelper.ApplyAutoSize(_slideTitleText, 18f, 24.5f);
             _slideTitleText.rectTransform.anchorMin = new Vector2(0.042f, 0.805f);
             _slideTitleText.rectTransform.anchorMax = new Vector2(0.90f, 0.875f);
             _slideTitleText.rectTransform.offsetMin = Vector2.zero;
             _slideTitleText.rectTransform.offsetMax = Vector2.zero;
 
             _slideSubtitleText = UIStyleHelper.CreateText("SlideSub", win, "", 14.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Left, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_slideSubtitleText, 12f, 14.5f);
             _slideSubtitleText.rectTransform.anchorMin = new Vector2(0.042f, 0.758f);
             _slideSubtitleText.rectTransform.anchorMax = new Vector2(0.92f, 0.804f);
             _slideSubtitleText.rectTransform.offsetMin = Vector2.zero;
@@ -146,12 +175,20 @@ namespace ColdHer.UI
             bodyTray.rectTransform.offsetMin = Vector2.zero;
             bodyTray.rectTransform.offsetMax = Vector2.zero;
 
-            _slideBodyText = UIStyleHelper.CreateText("SlideBody", bodyTray.transform, "", 15.8f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            _slideBodyText.lineSpacing = 4.4f;
-            _slideBodyText.enableAutoSizing = true;
-            _slideBodyText.fontSizeMin = 12.5f;
-            _slideBodyText.fontSizeMax = 15.8f;
-            UIStyleHelper.StretchFull(_slideBodyText.rectTransform, 22f, 16f);
+            if (UIStyleHelper.IsMobile)
+            {
+                _slideBodyText = UIStyleHelper.CreateScrollableText("SlideBody", bodyTray.transform, "", 15.6f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft, padX: 20f, padY: 16f, lineSpacing: 5.5f);
+                _slideBodyScroll = bodyTray.GetComponentInChildren<ScrollRect>();
+            }
+            else
+            {
+                _slideBodyText = UIStyleHelper.CreateText("SlideBody", bodyTray.transform, "", 15.8f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+                _slideBodyText.lineSpacing = 4.4f;
+                _slideBodyText.enableAutoSizing = true;
+                _slideBodyText.fontSizeMin = 12.5f;
+                _slideBodyText.fontSizeMax = 15.8f;
+                UIStyleHelper.StretchFull(_slideBodyText.rectTransform, 22f, 16f);
+            }
 
             var cardsTray = UIStyleHelper.CreateVelvetTray("SlideCardsTray", win, 0.96f);
             cardsTray.raycastTarget = false;
@@ -179,9 +216,7 @@ namespace ColdHer.UI
             notePlate.rectTransform.offsetMax = Vector2.zero;
 
             _slideNoteText = UIStyleHelper.CreateText("SlideNote", notePlate.transform, "", 14.8f, new Color(0.98f, 0.88f, 0.64f, 1f), TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
-            _slideNoteText.enableAutoSizing = true;
-            _slideNoteText.fontSizeMin = 11.5f;
-            _slideNoteText.fontSizeMax = 14.8f;
+            UIStyleHelper.ApplyAutoSize(_slideNoteText, 11.5f, 14.8f);
             UIStyleHelper.StretchFull(_slideNoteText.rectTransform, 18f, 4f);
 
             // 底部按钮行（严格清出 25px 底框安全区）
@@ -230,7 +265,7 @@ namespace ColdHer.UI
             slot.offsetMax = Vector2.zero;
 
             var artRt = UIStyleHelper.CreateRect("Art", slot);
-            artRt.anchorMin = new Vector2(0.03f, 0.18f);
+            artRt.anchorMin = new Vector2(0.03f, UIStyleHelper.IsMobile ? 0.24f : 0.18f);
             artRt.anchorMax = new Vector2(0.97f, 0.99f);
             artRt.offsetMin = Vector2.zero;
             artRt.offsetMax = Vector2.zero;
@@ -239,8 +274,9 @@ namespace ColdHer.UI
             artImg.raycastTarget = false;
 
             captionTxt = UIStyleHelper.CreateText("Cap", slot, "", 12.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(captionTxt, 11f, 12.5f);
             captionTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
-            captionTxt.rectTransform.anchorMax = new Vector2(1f, 0.175f);
+            captionTxt.rectTransform.anchorMax = new Vector2(1f, UIStyleHelper.IsMobile ? 0.23f : 0.175f);
             captionTxt.rectTransform.offsetMin = Vector2.zero;
             captionTxt.rectTransform.offsetMax = Vector2.zero;
         }
@@ -249,11 +285,12 @@ namespace ColdHer.UI
         {
             var cardImg = UIStyleHelper.CreateObsidianModal("TutorialMentorCard", root, 0.96f);
             var crt = cardImg.rectTransform;
+            _mentorCardRect = crt;
             crt.anchorMin = new Vector2(0f, 1f);
             crt.anchorMax = new Vector2(0f, 1f);
             crt.pivot = new Vector2(0f, 1f);
-            crt.anchoredPosition = new Vector2(22f, -74f);
-            crt.sizeDelta = new Vector2(432f, 276f);
+            crt.anchoredPosition = new Vector2(22f, UIStyleHelper.Pick(-74f, -88f, -80f));
+            crt.sizeDelta = new Vector2(UIStyleHelper.Pick(432f, 560f, 496f), UIStyleHelper.Pick(276f, 404f, 340f));
             _mentorCardRoot = cardImg.gameObject;
             _mentorJuice = crt.gameObject.AddComponent<UIMotionJuice>();
             _mentorJuice.HoverScale = 1f;
@@ -264,14 +301,20 @@ namespace ColdHer.UI
             pad.offsetMin = new Vector2(30f, 26f);
             pad.offsetMax = new Vector2(-30f, -26f);
 
+            float topPillH = UIStyleHelper.Pick(26f, 42f, 34f);
             var badgePill = UIStyleHelper.CreateBrassPill("StepBadge", pad, 0.95f);
             badgePill.rectTransform.anchorMin = new Vector2(0f, 1f);
-            badgePill.rectTransform.anchorMax = new Vector2(0.68f, 1f);
+            badgePill.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.68f, 0.66f), 1f);
             badgePill.rectTransform.pivot = new Vector2(0f, 1f);
             badgePill.rectTransform.anchoredPosition = Vector2.zero;
-            badgePill.rectTransform.sizeDelta = new Vector2(0f, 26f);
+            badgePill.rectTransform.sizeDelta = new Vector2(0f, topPillH);
             badgePill.raycastTarget = false;
             _badgeText = UIStyleHelper.CreateText("BadgeTxt", badgePill.transform, "实战 ① / ③", 13.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            if (UIStyleHelper.IsMobile)
+            {
+                _badgeText.enableWordWrapping = false;
+                UIStyleHelper.ApplyAutoSize(_badgeText, 11.5f, 13.5f);
+            }
             UIStyleHelper.StretchFull(_badgeText.rectTransform, 6f, 0f);
 
             // 右上轻量「看规则」快捷胶囊（随时打开四页签规则速查）
@@ -285,13 +328,11 @@ namespace ColdHer.UI
             rrt.anchorMax = new Vector2(1f, 1f);
             rrt.pivot = new Vector2(1f, 1f);
             rrt.anchoredPosition = Vector2.zero;
-            rrt.sizeDelta = new Vector2(96f, 26f);
+            rrt.sizeDelta = new Vector2(UIStyleHelper.Pick(96f, 146f, 120f), topPillH);
 
             _titleText = UIStyleHelper.CreateText("LessonTitle", pad, "", 18f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
             _titleText.enableWordWrapping = false;
-            _titleText.enableAutoSizing = true;
-            _titleText.fontSizeMin = 14f;
-            _titleText.fontSizeMax = 18f;
+            UIStyleHelper.ApplyAutoSize(_titleText, 14f, 18f);
             _titleText.rectTransform.anchorMin = new Vector2(0f, 0.71f);
             _titleText.rectTransform.anchorMax = new Vector2(1f, 0.84f);
             _titleText.rectTransform.offsetMin = Vector2.zero;
@@ -299,51 +340,46 @@ namespace ColdHer.UI
 
             _instructionText = UIStyleHelper.CreateText("LessonInst", pad, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
             _instructionText.lineSpacing = 3.2f;
-            _instructionText.enableAutoSizing = true;
-            _instructionText.fontSizeMin = 12f;
-            _instructionText.fontSizeMax = 14.5f;
-            _instructionText.rectTransform.anchorMin = new Vector2(0f, 0.42f);
+            UIStyleHelper.ApplyAutoSize(_instructionText, 12f, 14.5f);
+            _instructionText.rectTransform.anchorMin = new Vector2(0f, UIStyleHelper.IsMobile ? 0.43f : 0.42f);
             _instructionText.rectTransform.anchorMax = new Vector2(1f, 0.695f);
             _instructionText.rectTransform.offsetMin = Vector2.zero;
             _instructionText.rectTransform.offsetMax = Vector2.zero;
 
             _tipText = UIStyleHelper.CreateText("LessonTip", pad, "", 12.6f, UIStyleHelper.TextMuted, TextAlignmentOptions.TopLeft);
             _tipText.lineSpacing = 2.4f;
-            _tipText.enableAutoSizing = true;
-            _tipText.fontSizeMin = 10.8f;
-            _tipText.fontSizeMax = 12.6f;
-            _tipText.rectTransform.anchorMin = new Vector2(0f, 0.175f);
-            _tipText.rectTransform.anchorMax = new Vector2(1f, 0.405f);
+            UIStyleHelper.ApplyAutoSize(_tipText, 10.8f, 12.6f);
+            _tipText.rectTransform.anchorMin = new Vector2(0f, UIStyleHelper.IsMobile ? 0.195f : 0.175f);
+            _tipText.rectTransform.anchorMax = new Vector2(1f, UIStyleHelper.IsMobile ? 0.415f : 0.405f);
             _tipText.rectTransform.offsetMin = Vector2.zero;
             _tipText.rectTransform.offsetMax = Vector2.zero;
 
             var fbImg = UIStyleHelper.CreateTintedPill("FeedbackStrip", pad, new Color(0.48f, 0.15f, 0.15f, 0.96f));
-            fbImg.rectTransform.anchorMin = new Vector2(0f, 0.175f);
-            fbImg.rectTransform.anchorMax = new Vector2(1f, 0.405f);
+            fbImg.rectTransform.anchorMin = new Vector2(0f, UIStyleHelper.IsMobile ? 0.195f : 0.175f);
+            fbImg.rectTransform.anchorMax = new Vector2(1f, UIStyleHelper.IsMobile ? 0.415f : 0.405f);
             fbImg.rectTransform.offsetMin = Vector2.zero;
             fbImg.rectTransform.offsetMax = Vector2.zero;
             fbImg.raycastTarget = false;
             _feedbackText = UIStyleHelper.CreateText("FbTxt", fbImg.transform, "", 12.8f, new Color(1f, 0.92f, 0.82f, 1f), TextAlignmentOptions.MidlineLeft, bold: true);
-            _feedbackText.enableAutoSizing = true;
-            _feedbackText.fontSizeMin = 10.5f;
-            _feedbackText.fontSizeMax = 12.8f;
+            UIStyleHelper.ApplyAutoSize(_feedbackText, 10.5f, 12.8f);
             UIStyleHelper.StretchFull(_feedbackText.rectTransform, 10f, 4f);
             _feedbackBar = fbImg.gameObject;
             _feedbackBar.SetActive(false);
 
+            float btnTopY = UIStyleHelper.IsMobile ? 0.175f : 0.15f;
             _skipBtn = UIStyleHelper.CreatePillButton("SkipTutGuideBtn", pad, "跳过指引(自由打)", 13f, Color.white, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _onSkipGuidance?.Invoke();
             });
-            SetAnchorSpan(_skipBtn.GetComponent<RectTransform>(), 0f, 0f, 0.56f, 0.15f);
+            SetAnchorSpan(_skipBtn.GetComponent<RectTransform>(), 0f, 0f, 0.56f, btnTopY);
 
             var quitTutBtn = UIStyleHelper.CreatePillButton("ExitTutBtn", pad, "退出教学", 13f, UIStyleHelper.ButtonAccentWine, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _onExitTutorial?.Invoke();
             }, useBrassStyle: false);
-            SetAnchorSpan(quitTutBtn.GetComponent<RectTransform>(), 0.60f, 0f, 1f, 0.15f);
+            SetAnchorSpan(quitTutBtn.GetComponent<RectTransform>(), 0.60f, 0f, 1f, btnTopY);
         }
 
         public void ShowRuleSlide(TutorialRuleSlide slide, bool canGoPrev, bool showSkipBriefing, string primaryButtonLabel)
@@ -360,7 +396,8 @@ namespace ColdHer.UI
             if (_slideBadgeText != null) _slideBadgeText.text = slide.StepBadge;
             if (_slideTitleText != null) _slideTitleText.text = slide.Title;
             if (_slideSubtitleText != null) _slideSubtitleText.text = slide.Subtitle;
-            if (_slideBodyText != null) _slideBodyText.text = slide.Body;
+            if (_slideBodyText != null) _slideBodyText.text = UIStyleHelper.FormatRichText(slide.Body);
+            if (_slideBodyScroll != null) _slideBodyScroll.verticalNormalizedPosition = 1f;
             if (_slideNoteText != null) _slideNoteText.text = "★ " + slide.HighlightNote;
 
             ApplySampleCard(_sampleCardAImg, _sampleCardALabel, slide.SampleCardA);

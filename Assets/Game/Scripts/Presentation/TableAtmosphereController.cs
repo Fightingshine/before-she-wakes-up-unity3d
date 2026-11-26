@@ -50,11 +50,23 @@ namespace ColdHer.Presentation
 
         private float _peekBlend;
         private float _peekYaw;
+        private bool _touchPeekActive;
 
         public bool IsPeekingRoom => _peekBlend > 0.05f;
+        public bool IsTouchPeekActive => _touchPeekActive;
         public bool IsEndgameFocus => _isEndgameFocus;
         public int ActiveViewSeat => _activeViewSeat;
         public int SeatCount => MatchRulePreset.IsSupported(seatCount) ? seatCount : GameState.DefaultPlayerCount;
+
+        public void ToggleTouchPeek()
+        {
+            _touchPeekActive = !_touchPeekActive;
+        }
+
+        public void SetTouchPeek(bool active)
+        {
+            _touchPeekActive = active;
+        }
 
         public void ConfigureCameraGeometry(
             int seats,
@@ -94,10 +106,22 @@ namespace ColdHer.Presentation
 
         private void Start()
         {
-            // 运行时统一开启 4x MSAA、8 逐像素光源与强制各向异性过滤，确保室内三色温光照与卡面文字均锐利稳定
-            if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
-            if (QualitySettings.pixelLightCount < 8) QualitySettings.pixelLightCount = 8;
-            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            if (Application.isMobilePlatform)
+            {
+                // 安卓端统一锁 60fps 稳帧，并采用 2x MSAA / 4 逐像素光源 / 按需各向异性过滤，平衡卡面清晰度与移动 GPU 功耗
+                Application.targetFrameRate = 60;
+                QualitySettings.vSyncCount = 0;
+                QualitySettings.antiAliasing = 2;
+                QualitySettings.pixelLightCount = 4;
+                QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+            }
+            else
+            {
+                // 桌面端统一开启 4x MSAA、8 逐像素光源与强制各向异性过滤，确保室内三色温光照与卡面文字均锐利稳定
+                if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
+                if (QualitySettings.pixelLightCount < 8) QualitySettings.pixelLightCount = 8;
+                QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            }
 
             _config = ResourceLoader.LoadGameConfig();
             if (_config != null)
@@ -164,6 +188,7 @@ namespace ColdHer.Presentation
         public void SetEndgameFocus(bool endgame)
         {
             _isEndgameFocus = endgame;
+            if (endgame) _touchPeekActive = false;
         }
 
         private void ApplyCameraPoseImmediate()
@@ -226,12 +251,12 @@ namespace ColdHer.Presentation
 
         private void LateUpdate()
         {
-            if (!enableTabPeek || peekCameraTransform == null)
+            if (peekCameraTransform == null || (!enableTabPeek && !_touchPeekActive && _peekBlend <= 0.0005f))
             {
                 return;
             }
 
-            bool wantPeek = !_isEndgameFocus && Input.GetKey(KeyCode.Tab);
+            bool wantPeek = !_isEndgameFocus && ((enableTabPeek && Input.GetKey(KeyCode.Tab)) || _touchPeekActive);
             float targetBlend = wantPeek ? 1f : 0f;
             _peekBlend = Mathf.MoveTowards(_peekBlend, targetBlend, Time.unscaledDeltaTime * peekBlendSpeed);
 
@@ -246,7 +271,9 @@ namespace ColdHer.Presentation
                 return;
             }
 
-            float normMouseX = Mathf.Clamp((Input.mousePosition.x / Mathf.Max(1f, Screen.width)) * 2f - 1f, -1f, 1f);
+            float normMouseX = Application.isMobilePlatform
+                ? 0f
+                : Mathf.Clamp((Input.mousePosition.x / Mathf.Max(1f, Screen.width)) * 2f - 1f, -1f, 1f);
             float targetYaw = wantPeek ? normMouseX * peekMaxYaw : 0f;
             _peekYaw = Mathf.Lerp(_peekYaw, targetYaw, Time.unscaledDeltaTime * 6.5f);
 

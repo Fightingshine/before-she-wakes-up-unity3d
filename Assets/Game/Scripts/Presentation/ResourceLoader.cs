@@ -107,13 +107,28 @@ namespace ColdHer.Presentation
             }
             else if (resourcePath.StartsWith("CardArt/"))
             {
-                // 3D 斜视角卡牌与右侧大图检视强制启用 16x 各向异性过滤与锐利负 Mip 偏移，防止降级到模糊 Mip
-                tex.anisoLevel = 16;
-                tex.filterMode = FilterMode.Trilinear;
-                tex.mipMapBias = -0.90f;
+                ApplyCardArtTextureTuning(tex);
             }
             TextureCache[resourcePath] = tex;
             return tex;
+        }
+
+        private static void ApplyCardArtTextureTuning(Texture2D tex)
+        {
+            if (tex == null) return;
+            tex.filterMode = FilterMode.Trilinear;
+            if (Application.isMobilePlatform)
+            {
+                // 安卓端采用 8x 各向异性过滤与适度负 Mip 偏移，在保持 3D 卡面文字清晰的同时降低移动端采样带宽
+                tex.anisoLevel = 8;
+                tex.mipMapBias = -0.65f;
+            }
+            else
+            {
+                // 3D 斜视角卡牌与右侧大图检视强制启用 16x 各向异性过滤与锐利负 Mip 偏移，防止降级到模糊 Mip
+                tex.anisoLevel = 16;
+                tex.mipMapBias = -0.90f;
+            }
         }
 
         public static Sprite LoadCardSprite(CardType type)
@@ -226,6 +241,7 @@ namespace ColdHer.Presentation
                     var req = Resources.LoadAsync<Texture2D>(paths[i]);
                     yield return req;
                     var tex = req.asset as Texture2D;
+                    if (tex != null) ApplyCardArtTextureTuning(tex);
                     TextureCache[paths[i]] = tex != null ? tex : GetFallbackTexture();
                 }
                 done++;

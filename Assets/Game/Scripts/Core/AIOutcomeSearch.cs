@@ -328,7 +328,10 @@ namespace ColdHer.Core
             int? transfer = AIMultiSeatTactics.PreferredTransferToken(observation, request);
             if (transfer.HasValue) return transfer;
             var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
-            var tokens = request.CandidateTokens.ToList();
+            var eligible = AICardEvaluations.PreferLowValueNewsPass(observation, request, plan);
+            if (eligible != request && !eligible.AllowSkip && eligible.CandidateTokens.Count == 1)
+                return eligible.CandidateTokens[0];
+            var tokens = eligible.CandidateTokens.ToList();
             if (request.AllowSkip) tokens.Add(-1);
             var choices = tokens.Select(token => new ReplayChoice
             {

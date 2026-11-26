@@ -2024,6 +2024,86 @@ namespace ColdHer.Editor
             return mesh;
         }
 
+        /// <summary>
+        /// 生成无缝斜接（Mitered）的正 K 边形空心环形棱柱网格（外半径 1，内半径 innerRadiusRatio，Y ∈ [-0.5, +0.5]），
+        /// 彻底避免多边形桌框/描金条在桌角用多个同高方条交叉拼接导致的 Z-Fighting 闪烁与顶点毛刺。
+        /// </summary>
+        internal static Mesh GetOrBuildPolygonRingMesh(int sides, float innerRadiusRatio, string assetSuffix)
+        {
+            float rIn = Mathf.Clamp(innerRadiusRatio, 0.05f, 0.995f);
+            string meshPath = $"{RoomMaterialsDir}/PolyRing_K{sides}_{assetSuffix}.asset";
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            bool isNew = mesh == null;
+            if (isNew) mesh = new Mesh { name = $"PolyRing_K{sides}_{assetSuffix}" };
+            else mesh.Clear();
+
+            var verts = new List<Vector3>(sides * 16);
+            var uvs = new List<Vector2>(sides * 16);
+            var tris = new List<int>(sides * 24);
+
+            var ringX = new float[sides];
+            var ringZ = new float[sides];
+            float step = 360f / sides;
+            for (int i = 0; i < sides; i++)
+            {
+                // 与 GetOrBuildPolygonPrismMesh 严格同相：0 号边朝向 -Z（正南平直边）
+                float rad = (i + 0.5f) * step * Mathf.Deg2Rad;
+                ringX[i] = -Mathf.Sin(rad);
+                ringZ[i] = -Mathf.Cos(rad);
+            }
+
+            float edgeLenScale = Mathf.Max(0.25f, 2f * Mathf.Sin(Mathf.PI / sides));
+            float radialUvSpan = Mathf.Clamp(1f - rIn, 0.05f, 1f);
+
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                Vector3 o0Top = new Vector3(ringX[i], 0.5f, ringZ[i]);
+                Vector3 o1Top = new Vector3(ringX[next], 0.5f, ringZ[next]);
+                Vector3 i0Top = new Vector3(ringX[i] * rIn, 0.5f, ringZ[i] * rIn);
+                Vector3 i1Top = new Vector3(ringX[next] * rIn, 0.5f, ringZ[next] * rIn);
+
+                Vector3 o0Bot = new Vector3(ringX[i], -0.5f, ringZ[i]);
+                Vector3 o1Bot = new Vector3(ringX[next], -0.5f, ringZ[next]);
+                Vector3 i0Bot = new Vector3(ringX[i] * rIn, -0.5f, ringZ[i] * rIn);
+                Vector3 i1Bot = new Vector3(ringX[next] * rIn, -0.5f, ringZ[next] * rIn);
+
+                Vector3 outward = new Vector3(ringX[i] + ringX[next], 0f, ringZ[i] + ringZ[next]).normalized;
+                float uEdge = edgeLenScale;
+
+                // 顶面 (+Y)：木纹沿每条桌边方向自然斜接，零重叠
+                AddOrientedQuad(verts, uvs, tris, i0Top, o0Top, o1Top, i1Top,
+                    new Vector2(0f, 0f), new Vector2(0f, radialUvSpan), new Vector2(uEdge, radialUvSpan), new Vector2(uEdge, 0f),
+                    Vector3.up);
+
+                // 底面 (-Y)
+                AddOrientedQuad(verts, uvs, tris, i0Bot, o0Bot, o1Bot, i1Bot,
+                    new Vector2(0f, 0f), new Vector2(0f, radialUvSpan), new Vector2(uEdge, radialUvSpan), new Vector2(uEdge, 0f),
+                    Vector3.down);
+
+                // 外侧垂直壁
+                AddOrientedQuad(verts, uvs, tris, o0Bot, o0Top, o1Top, o1Bot,
+                    new Vector2(0f, 0f), new Vector2(0f, 0.16f), new Vector2(uEdge, 0.16f), new Vector2(uEdge, 0f),
+                    outward);
+
+                // 内侧垂直壁（面向牌布内圈）
+                AddOrientedQuad(verts, uvs, tris, i0Bot, i0Top, i1Top, i1Bot,
+                    new Vector2(0f, 0f), new Vector2(0f, 0.16f), new Vector2(uEdge, 0.16f), new Vector2(uEdge, 0f),
+                    -outward);
+            }
+
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            if (isNew) AssetDatabase.CreateAsset(mesh, meshPath);
+            else EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
         internal static GameObject CreateMeshObject(
             string name,
             Transform parent,

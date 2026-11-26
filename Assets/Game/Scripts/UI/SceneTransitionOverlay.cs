@@ -57,6 +57,7 @@ namespace ColdHer.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
+            MobileAdaptiveCanvas.EnsureOnCanvas(transform);
 
             gameObject.AddComponent<GraphicRaycaster>();
 
@@ -69,20 +70,22 @@ namespace ColdHer.UI
             UIStyleHelper.StretchFull(bg.rectTransform);
 
             var seal = UIStyleHelper.CreateIcon("LoadSeal", bg.transform, "ui_wax_seal");
-            seal.rectTransform.anchorMin = new Vector2(0.5f, 0.58f);
-            seal.rectTransform.anchorMax = new Vector2(0.5f, 0.58f);
+            seal.rectTransform.anchorMin = new Vector2(0.5f, 0.60f);
+            seal.rectTransform.anchorMax = new Vector2(0.5f, 0.60f);
             seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            seal.rectTransform.sizeDelta = new Vector2(76f, 76f);
+            float sealSize = UIStyleHelper.Pick(76f, 108f, 92f);
+            seal.rectTransform.sizeDelta = new Vector2(sealSize, sealSize);
 
             _statusText = UIStyleHelper.CreateText("Status", bg.transform, "正在步入圣莉莉旧校舍…", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            _statusText.rectTransform.anchorMin = new Vector2(0.25f, 0.47f);
-            _statusText.rectTransform.anchorMax = new Vector2(0.75f, 0.53f);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_statusText, 20f, 26f);
+            _statusText.rectTransform.anchorMin = new Vector2(0.15f, 0.46f);
+            _statusText.rectTransform.anchorMax = new Vector2(0.85f, 0.54f);
             _statusText.rectTransform.offsetMin = Vector2.zero;
             _statusText.rectTransform.offsetMax = Vector2.zero;
 
             var barBg = UIStyleHelper.CreateTintedPill("ProgressBg", bg.transform, new Color(0.20f, 0.16f, 0.12f, 0.94f));
-            barBg.rectTransform.anchorMin = new Vector2(0.37f, 0.435f);
-            barBg.rectTransform.anchorMax = new Vector2(0.63f, 0.444f);
+            barBg.rectTransform.anchorMin = new Vector2(UIStyleHelper.Pick(0.37f, 0.30f), 0.425f);
+            barBg.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.63f, 0.70f), UIStyleHelper.Pick(0.434f, 0.442f));
             barBg.rectTransform.offsetMin = Vector2.zero;
             barBg.rectTransform.offsetMax = Vector2.zero;
 

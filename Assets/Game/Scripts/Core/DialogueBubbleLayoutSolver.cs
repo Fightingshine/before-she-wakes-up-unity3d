@@ -84,31 +84,60 @@ namespace ColdHer.Core
                 bool rightInspectorVisible = false,
                 bool leftTutorialMentorVisible = false)
             {
+                return CreateForViewport(
+                    halfCanvasW,
+                    halfCanvasH,
+                    rightInspectorVisible,
+                    leftTutorialMentorVisible,
+                    UiLayoutProfile.Desktop,
+                    UiSafeInsets.Zero);
+            }
+
+            public static LayoutConfig CreateForViewport(
+                float halfCanvasW,
+                float halfCanvasH,
+                bool rightInspectorVisible,
+                bool leftTutorialMentorVisible,
+                UiLayoutProfile profile,
+                UiSafeInsets safeInsets)
+            {
+                bool isMobile = profile != UiLayoutProfile.Desktop;
+                bool isPhone = profile == UiLayoutProfile.MobilePhone;
+                float topPad = safeInsets.Top;
+                float bottomPad = safeInsets.Bottom;
+                float sidePad = Math.Max(safeInsets.Left, safeInsets.Right);
+
                 var exclusions = new List<Rect2D>(3);
-                // 顶部中央针筒液位条 + 悬浮引导条（ToastBar 位于 anchorY=0.835，底部约距顶 198px，留出充足呼吸间隙）
-                exclusions.Add(new Rect2D(-330f, 330f, halfCanvasH - 226f, halfCanvasH));
+                // 顶部中央针筒液位条 + 悬浮引导条
+                float topCenterHalfW = isPhone ? 406f : (isMobile ? 366f : 330f);
+                float topCenterDepth = isPhone ? 276f : (isMobile ? 250f : 226f);
+                exclusions.Add(new Rect2D(-topCenterHalfW, topCenterHalfW, halfCanvasH - topCenterDepth - topPad, halfCanvasH));
                 if (rightInspectorVisible)
                 {
-                    // 右侧高清实体卡面放大检视框（width=394, right pad=18, y=[-345..+309]）
-                    exclusions.Add(new Rect2D(halfCanvasW - 432f, halfCanvasW, -365f, 340f));
+                    float inspReserveW = (isPhone ? 464f : (isMobile ? 446f : 432f)) + safeInsets.Right;
+                    float inspHalfH = isPhone ? 390f : 365f;
+                    exclusions.Add(new Rect2D(halfCanvasW - inspReserveW, halfCanvasW, -inspHalfH, inspHalfH - 25f));
                 }
                 if (leftTutorialMentorVisible)
                 {
-                    // 左上新手教学导师卡（left pad=22, width=416, top offset=74..330）
-                    exclusions.Add(new Rect2D(-halfCanvasW + 16f, -halfCanvasW + 448f, halfCanvasH - 340f, halfCanvasH - 66f));
+                    float leftX = -halfCanvasW + safeInsets.Left + 16f;
+                    float mentorW = isPhone ? 576f : (isMobile ? 510f : 432f);
+                    float mentorTop = halfCanvasH - (isPhone ? 80f : 66f) - topPad;
+                    float mentorBottom = mentorTop - (isPhone ? 410f : (isMobile ? 344f : 274f));
+                    exclusions.Add(new Rect2D(leftX, leftX + mentorW, mentorBottom, mentorTop));
                 }
 
                 return new LayoutConfig
                 {
                     HalfCanvasW = halfCanvasW,
                     HalfCanvasH = halfCanvasH,
-                    EdgePadX = 24f,
-                    TopOuterMargin = 92f,
-                    BottomSafeMargin = 228f,
-                    TopExt = 22f,
-                    BottomExt = 22f,
-                    BubbleGapX = 16f,
-                    BubbleGapY = 14f,
+                    EdgePadX = (isMobile ? 20f : 24f) + sidePad,
+                    TopOuterMargin = (isPhone ? 106f : (isMobile ? 98f : 92f)) + topPad,
+                    BottomSafeMargin = (isPhone ? 248f : (isMobile ? 238f : 228f)) + bottomPad,
+                    TopExt = isPhone ? 28f : (isMobile ? 25f : 22f),
+                    BottomExt = isPhone ? 24f : 22f,
+                    BubbleGapX = isPhone ? 14f : 16f,
+                    BubbleGapY = isPhone ? 12f : 14f,
                     ExclusionZones = exclusions.ToArray(),
                     CharacterHeadZones = Array.Empty<Rect2D>()
                 };

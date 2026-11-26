@@ -67,6 +67,13 @@ namespace ColdHer.Editor
             {
                 Debug.Log("[ProjectSceneBuilder] 检测到场景需要升级或缺少 3/5/6 人场景，正在自动重建全套 5 场景…");
                 RebuildScenesOnlyInternal(reopenActiveScene: true);
+                return;
+            }
+
+            if (NeedsPolygonTableRingUpgrade())
+            {
+                Debug.Log("[ProjectSceneBuilder] 检测到 3/5/6 人牌桌仍使用旧版拼接边框，正在自动升级为无缝环形网格以消除桌角闪烁…");
+                RebuildThemedVariantsOnly(reopenActiveScene: true);
             }
         }
 
@@ -75,6 +82,29 @@ namespace ColdHer.Editor
             return !File.Exists(ScenesDir + "/TabletopScene_3P.unity")
                 || !File.Exists(ScenesDir + "/TabletopScene_5P.unity")
                 || !File.Exists(ScenesDir + "/TabletopScene_6P.unity");
+        }
+
+        private static bool NeedsPolygonTableRingUpgrade()
+        {
+            try
+            {
+                string[] paths =
+                {
+                    ScenesDir + "/TabletopScene_3P.unity",
+                    ScenesDir + "/TabletopScene_5P.unity",
+                    ScenesDir + "/TabletopScene_6P.unity"
+                };
+                foreach (string p in paths)
+                {
+                    if (!File.Exists(p)) return true;
+                    if (!File.ReadAllText(p).Contains("TableRimRing")) return true;
+                }
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool NeedsFourWallSceneUpgrade(string mainMenuPath, string tabletopPath)
@@ -620,6 +650,7 @@ namespace ColdHer.Editor
                 AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
             }
 
+            EnableClearDynamicDataOnBuild(fontAsset);
             EditorUtility.SetDirty(fontAsset);
             AssetDatabase.SaveAssets();
             return fontAsset;
@@ -674,9 +705,22 @@ namespace ColdHer.Editor
                 AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
             }
 
+            EnableClearDynamicDataOnBuild(fontAsset);
             EditorUtility.SetDirty(fontAsset);
             AssetDatabase.SaveAssets();
             return fontAsset;
+        }
+
+        private static void EnableClearDynamicDataOnBuild(TMP_FontAsset fontAsset)
+        {
+            if (fontAsset == null) return;
+            var so = new SerializedObject(fontAsset);
+            var prop = so.FindProperty("m_ClearDynamicDataOnBuild");
+            if (prop != null && !prop.boolValue)
+            {
+                prop.boolValue = true;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static GameConfigSO BuildGameConfigAsset()

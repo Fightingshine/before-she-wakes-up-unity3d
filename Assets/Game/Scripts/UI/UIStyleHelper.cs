@@ -1,4 +1,5 @@
 using System;
+using ColdHer.Core;
 using ColdHer.Presentation;
 using TMPro;
 using UnityEngine;
@@ -252,6 +253,150 @@ namespace ColdHer.UI
             return img;
         }
 
+        // ==================== 移动端自适应排版与安全区辅助 ====================
+
+        public static bool IsMobile => MobileUiMetrics.IsMobile;
+        public static bool IsPhone => MobileUiMetrics.IsPhone;
+
+        public static float Pick(float desktop, float phone, float? tablet = null)
+        {
+            return MobileUiMetrics.Pick(desktop, phone, tablet);
+        }
+
+        public static float ScaleFont(float desktopSize)
+        {
+            return MobileUiMetrics.ScaleFontSize(desktopSize);
+        }
+
+        public static string FormatRichText(string content)
+        {
+            return MobileUiMetrics.ScaleRichTextSizes(content);
+        }
+
+        public static void ApplyAutoSize(TMP_Text txt, float desktopMin, float desktopMax)
+        {
+            if (txt == null) return;
+            float scaledMax = MobileUiMetrics.ScaleFontSize(desktopMax);
+            float scaledMin = MobileUiMetrics.ScaleFontMin(desktopMin, scaledMax);
+            txt.enableAutoSizing = true;
+            txt.fontSizeMax = scaledMax;
+            txt.fontSizeMin = scaledMin;
+            txt.fontSize = scaledMax;
+        }
+
+        public static void ConfigureTouchScroll(ScrollRect scroll)
+        {
+            if (scroll == null) return;
+            if (MobileUiMetrics.IsMobile)
+            {
+                scroll.movementType = ScrollRect.MovementType.Elastic;
+                scroll.elasticity = 0.08f;
+                scroll.inertia = true;
+                scroll.decelerationRate = 0.135f;
+                scroll.scrollSensitivity = 42f;
+            }
+            else
+            {
+                scroll.movementType = ScrollRect.MovementType.Clamped;
+                scroll.scrollSensitivity = 36f;
+            }
+        }
+
+        public static Vector2 FitModalWindow(
+            RectTransform win,
+            Transform canvasContext,
+            float desiredW,
+            float desiredH,
+            float topOverhang = 0f,
+            float marginX = 24f,
+            float marginY = 20f)
+        {
+            if (win == null) return new Vector2(desiredW, desiredH);
+            if (!MobileUiMetrics.IsMobile)
+            {
+                var size = new Vector2(desiredW, desiredH);
+                win.sizeDelta = size;
+                return size;
+            }
+
+            var adapter = MobileAdaptiveCanvas.EnsureOnCanvas(canvasContext != null ? canvasContext : win);
+            Vector2 canvasSize = adapter != null
+                ? adapter.CurrentCanvasSize
+                : new Vector2(MobileUiMetrics.ReferenceWidth, MobileUiMetrics.ReferenceHeight);
+            UiSafeInsets insets = adapter != null ? adapter.CurrentInsets : UiSafeInsets.Zero;
+
+            MobileUiMetrics.FitModalSize(
+                desiredW, desiredH,
+                canvasSize.x, canvasSize.y,
+                insets, topOverhang, marginX, marginY,
+                out float fittedW, out float fittedH);
+            var fitted = new Vector2(fittedW, fittedH);
+            win.sizeDelta = fitted;
+            return fitted;
+        }
+
+        public static TextMeshProUGUI CreateScrollableText(
+            string name,
+            Transform parent,
+            string content,
+            float fontSize,
+            Color color,
+            TextAlignmentOptions align = TextAlignmentOptions.TopLeft,
+            float padX = 22f,
+            float padY = 16f,
+            float lineSpacing = 4.5f,
+            bool bold = false,
+            bool useSerif = false)
+        {
+            var scrollGo = new GameObject(name + "_Scroll", typeof(RectTransform), typeof(ScrollRect));
+            scrollGo.transform.SetParent(parent, false);
+            var scrollRt = scrollGo.GetComponent<RectTransform>();
+            StretchFull(scrollRt, 6f, 6f);
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+            viewport.transform.SetParent(scrollRt, false);
+            var vpRt = viewport.GetComponent<RectTransform>();
+            StretchFull(vpRt);
+            // 透明底图保证移动端手指在任意文字留白处均可顺畅拖动滚动
+            var vpImg = viewport.GetComponent<Image>();
+            vpImg.color = new Color(0f, 0f, 0f, 0f);
+            vpImg.raycastTarget = true;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(vpRt, false);
+            var contentRt = contentGo.GetComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = Vector2.zero;
+
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            int px = Mathf.RoundToInt(padX);
+            int py = Mathf.RoundToInt(padY);
+            vlg.padding = new RectOffset(px, px, py, py + 8);
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var txt = CreateText(name, contentRt, content, fontSize, color, align, bold, useSerif);
+            txt.lineSpacing = lineSpacing;
+
+            var scroll = scrollGo.GetComponent<ScrollRect>();
+            scroll.viewport = vpRt;
+            scroll.content = contentRt;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            ConfigureTouchScroll(scroll);
+            return txt;
+        }
+
         // ==================== 双字体雕刻排版（融入暗夜卡牌质感，杜绝贴图漂浮违和感） ====================
 
         public static TextMeshProUGUI CreateText(
@@ -268,15 +413,16 @@ namespace ColdHer.UI
             var txt = rt.gameObject.AddComponent<TextMeshProUGUI>();
             var font = useSerif ? ResourceLoader.LoadChineseSerifFont() : ResourceLoader.LoadChineseFont();
             if (font != null) txt.font = font;
-            txt.text = content;
-            txt.fontSize = fontSize;
+            float resolvedSize = MobileUiMetrics.ScaleFontSize(fontSize);
+            txt.text = MobileUiMetrics.ScaleRichTextSizes(content);
+            txt.fontSize = resolvedSize;
             txt.color = color;
             txt.alignment = align;
             txt.enableWordWrapping = true;
             txt.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
             txt.raycastTarget = false;
 
-            ApplyCardGameTypography(txt, color, fontSize, bold, useSerif);
+            ApplyCardGameTypography(txt, color, resolvedSize, bold, useSerif);
             return txt;
         }
 
@@ -341,11 +487,17 @@ namespace ColdHer.UI
                 withWaxSeal ? 24f : 20f,
                 withWaxSeal ? TextPrimary : new Color(0.90f, 0.86f, 0.78f, 1f),
                 TextAlignmentOptions.Left,
-                bold: withWaxSeal,
+                bold: withWaxSeal || IsMobile,
                 useSerif: true);
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Ellipsis;
+            if (IsMobile)
+            {
+                ApplyAutoSize(txt, withWaxSeal ? 18f : 16f, withWaxSeal ? 24f : 20f);
+            }
             txt.rectTransform.anchorMin = new Vector2(0f, 0f);
-            txt.rectTransform.anchorMax = new Vector2(withWaxSeal ? 0.78f : 0.72f, 1f);
-            txt.rectTransform.offsetMin = new Vector2(56f, 0f);
+            txt.rectTransform.anchorMax = new Vector2(withWaxSeal ? 0.78f : (initialBadge != null ? 0.71f : 0.90f), 1f);
+            txt.rectTransform.offsetMin = new Vector2(Pick(56f, 64f, 60f), 0f);
             txt.rectTransform.offsetMax = Vector2.zero;
 
             badgeLabel = null;
@@ -355,12 +507,14 @@ namespace ColdHer.UI
                 pill.rectTransform.anchorMin = new Vector2(1f, 0.5f);
                 pill.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 pill.rectTransform.pivot = new Vector2(1f, 0.5f);
-                pill.rectTransform.anchoredPosition = new Vector2(-34f, 0f);
-                pill.rectTransform.sizeDelta = new Vector2(78f, 26f);
+                pill.rectTransform.anchoredPosition = new Vector2(Pick(-34f, -32f, -34f), 0f);
+                pill.rectTransform.sizeDelta = new Vector2(Pick(78f, 120f, 98f), Pick(26f, 40f, 32f));
                 pill.raycastTarget = false;
 
-                badgeLabel = CreateText("BadgeTxt", pill.transform, initialBadge, 13f, AccentEmerald, TextAlignmentOptions.Center);
-                StretchFull(badgeLabel.rectTransform, 4f, 0f);
+                badgeLabel = CreateText("BadgeTxt", pill.transform, initialBadge, 13f, AccentEmerald, TextAlignmentOptions.Center, bold: IsMobile);
+                badgeLabel.enableWordWrapping = false;
+                if (IsMobile) ApplyAutoSize(badgeLabel, 11.5f, 13f);
+                StretchFull(badgeLabel.rectTransform, 6f, 0f);
             }
 
             if (withWaxSeal)
@@ -369,8 +523,9 @@ namespace ColdHer.UI
                 seal.rectTransform.anchorMin = new Vector2(1f, 0.5f);
                 seal.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 seal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                seal.rectTransform.anchoredPosition = new Vector2(-34f, 2f);
-                seal.rectTransform.sizeDelta = new Vector2(66f, 66f);
+                seal.rectTransform.anchoredPosition = new Vector2(Pick(-34f, -40f, -36f), 2f);
+                float sealSize = Pick(66f, 78f, 72f);
+                seal.rectTransform.sizeDelta = new Vector2(sealSize, sealSize);
                 seal.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -8f);
             }
 
@@ -379,7 +534,7 @@ namespace ColdHer.UI
             juice.PressScale = 0.95f;
             juice.SetRestTilt(restTiltDeg);
             juice.HoverTiltDeg = 0f;
-            juice.HoverSlideX = 16f;
+            juice.HoverSlideX = IsMobile ? 8f : 16f;
             return btn;
         }
 
@@ -402,21 +557,26 @@ namespace ColdHer.UI
             var btn = ConfigureButtonTransition(rt.gameObject, img, onClick);
 
             var icon = CreateIcon("SealIcon", rt, iconSpriteName);
-            icon.rectTransform.anchorMin = new Vector2(0.5f, 0.46f);
-            icon.rectTransform.anchorMax = new Vector2(0.5f, 0.94f);
+            icon.rectTransform.anchorMin = new Vector2(0.5f, IsMobile ? 0.50f : 0.46f);
+            icon.rectTransform.anchorMax = new Vector2(0.5f, 0.95f);
             icon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            icon.rectTransform.offsetMin = new Vector2(-34f, 0f);
-            icon.rectTransform.offsetMax = new Vector2(34f, 0f);
+            float halfIconW = Pick(34f, 44f, 38f);
+            icon.rectTransform.offsetMin = new Vector2(-halfIconW, 0f);
+            icon.rectTransform.offsetMax = new Vector2(halfIconW, 0f);
 
             var titleTxt = CreateText("Title", rt, title, 18f, accentTitleColor, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            titleTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.22f);
-            titleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.45f);
+            titleTxt.enableWordWrapping = false;
+            if (IsMobile) ApplyAutoSize(titleTxt, 15f, 18f);
+            titleTxt.rectTransform.anchorMin = new Vector2(0.04f, IsMobile ? 0.25f : 0.22f);
+            titleTxt.rectTransform.anchorMax = new Vector2(0.96f, IsMobile ? 0.49f : 0.45f);
             titleTxt.rectTransform.offsetMin = Vector2.zero;
             titleTxt.rectTransform.offsetMax = Vector2.zero;
 
             var subTxt = CreateText("Subtitle", rt, subtitle, 12.5f, TextMuted, TextAlignmentOptions.Center);
+            subTxt.enableWordWrapping = false;
+            if (IsMobile) ApplyAutoSize(subTxt, 11f, 12.5f);
             subTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.04f);
-            subTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.23f);
+            subTxt.rectTransform.anchorMax = new Vector2(0.96f, IsMobile ? 0.25f : 0.23f);
             subTxt.rectTransform.offsetMin = Vector2.zero;
             subTxt.rectTransform.offsetMax = Vector2.zero;
 
@@ -445,7 +605,12 @@ namespace ColdHer.UI
             var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
 
             var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: true, useSerif: useSerif);
-            StretchFull(txt.rectTransform, 18f, 6f);
+            if (IsMobile && (string.IsNullOrEmpty(label) || !label.Contains("\n")))
+            {
+                txt.enableWordWrapping = false;
+                ApplyAutoSize(txt, Mathf.Max(13f, fontSize - 4f), fontSize);
+            }
+            StretchFull(txt.rectTransform, Pick(18f, 16f, 18f), Pick(6f, 5f, 6f));
 
             var juice = img.gameObject.AddComponent<UIMotionJuice>();
             juice.HoverScale = 1.05f;
@@ -472,8 +637,13 @@ namespace ColdHer.UI
             if (useBrassStyle) img.color = tintColor;
 
             var btn = ConfigureButtonTransition(img.gameObject, img, onClick);
-            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: false, useSerif: true);
-            StretchFull(txt.rectTransform, 12f, 2f);
+            var txt = CreateText("Label", img.transform, label, fontSize, TextPrimary, TextAlignmentOptions.Center, bold: IsMobile, useSerif: true);
+            if (IsMobile)
+            {
+                txt.enableWordWrapping = false;
+                ApplyAutoSize(txt, Mathf.Max(12f, fontSize - 3.5f), fontSize);
+            }
+            StretchFull(txt.rectTransform, Pick(12f, 10f, 12f), 2f);
 
             var juice = img.gameObject.AddComponent<UIMotionJuice>();
             juice.HoverScale = 1.05f;

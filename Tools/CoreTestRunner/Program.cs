@@ -120,6 +120,7 @@ namespace CoreTestRunner
                 ("AI_PrefersUsefulHealthCareSkill", AI_PrefersUsefulHealthCareSkill),
                 ("AI_HealthCareTakesUsefulSkillOverBook", AI_HealthCareTakesUsefulSkillOverBook),
                 ("AI_BookUsesPointsWhenReadingCannotHelp", AI_BookUsesPointsWhenReadingCannotHelp),
+                ("AI_NewsPassesLeastUsefulSpareCard", AI_NewsPassesLeastUsefulSpareCard),
                 ("AI_InfectionIdentityDependsOnExpectedHarmony", AI_InfectionIdentityDependsOnExpectedHarmony),
                 ("AI_InfectionForecastUsesFutureMovesAndClock", AI_InfectionForecastUsesFutureMovesAndClock),
                 ("AI_InfectionSkillSkipsTakingTheDecisivePoint", AI_InfectionSkillSkipsTakingTheDecisivePoint),
@@ -237,6 +238,7 @@ namespace CoreTestRunner
             tests.AddRange(ReplayTests.Cases());
             tests.AddRange(MultiPlayerRulesAndLanTests.Cases());
             tests.AddRange(DialogueAndTutorialTests.Cases());
+            tests.AddRange(AndroidUiTests.Cases());
             if (args != null && args.Length > 0)
             {
                 var requested = new HashSet<string>(args, StringComparer.OrdinalIgnoreCase);

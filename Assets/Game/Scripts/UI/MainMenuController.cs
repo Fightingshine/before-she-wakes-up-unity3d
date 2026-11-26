@@ -28,15 +28,23 @@ namespace ColdHer.UI
 
         private RulesGuideModal _rulesGuideModal;
         private GameObject _settingsModal;
+        private RectTransform _settingsWindow;
         private UIMotionJuice _settingsJuice;
         private GameObject _replayArchiveModal;
+        private RectTransform _replayArchiveWindow;
         private UIMotionJuice _replayArchiveJuice;
         private GameObject _playerCountModal;
+        private RectTransform _playerCountWindow;
         private UIMotionJuice _playerCountJuice;
         private RectTransform _replayListContent;
         private TMP_Text _replayEmptyText;
         private TMP_Text _replayCountText;
         private TMP_Text _statsText;
+        private RectTransform _titleLogoRect;
+        private RectTransform _titleDividerRect;
+        private RectTransform _tagRootRect;
+        private RectTransform _noticeRect;
+        private MobileAdaptiveCanvas _mobileCanvas;
 
         private Slider _masterSlider;
         private Slider _bgmSlider;
@@ -50,16 +58,38 @@ namespace ColdHer.UI
 
         private void Start()
         {
-            if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
-            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            _mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(transform);
+            if (UIStyleHelper.IsMobile)
+            {
+                QualitySettings.antiAliasing = 2;
+                QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+            }
+            else
+            {
+                if (QualitySettings.antiAliasing < 4) QualitySettings.antiAliasing = 4;
+                QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            }
 
             RemoveCoverCharacters();
 
             _config = ResourceLoader.LoadGameConfig();
             AudioManager.EnsureInstance().PlayBgm();
             BuildMenuUI();
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged += HandleLayoutMetricsChanged;
+                HandleLayoutMetricsChanged(_mobileCanvas.CurrentInsets, _mobileCanvas.CurrentCanvasSize);
+            }
             RefreshMenuState();
             if (LanRoomConnection.Existing is LanRoomConnection lan && (lan.HasRoom || lan.ShowLobbyOnMain)) OpenLanRooms();
+        }
+
+        private void OnDestroy()
+        {
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged -= HandleLayoutMetricsChanged;
+            }
         }
 
         private static void RemoveCoverCharacters()
@@ -84,6 +114,79 @@ namespace ColdHer.UI
                 backgroundCamera.position = new Vector3(-0.46f + Mathf.Sin(t) * 0.08f, 0.98f + Mathf.Cos(t * 0.7f) * 0.02f, -1.94f);
                 backgroundCamera.LookAt(new Vector3(0.20f, 0.34f, 0.50f));
             }
+
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                TryHandleBackKey();
+            }
+        }
+
+        private void TryHandleBackKey()
+        {
+            if (_rulesGuideModal != null && _rulesGuideModal.IsOpen)
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _rulesGuideModal.Close();
+                return;
+            }
+            if (_settingsModal != null && _settingsModal.activeSelf)
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                SaveCurrentAudioProfile();
+                _settingsModal.SetActive(false);
+                return;
+            }
+            if (_replayArchiveModal != null && _replayArchiveModal.activeSelf)
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _replayArchiveModal.SetActive(false);
+                return;
+            }
+            if (_playerCountModal != null && _playerCountModal.activeSelf)
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _playerCountModal.SetActive(false);
+                return;
+            }
+            if (_lanRoomPanel != null && _lanRoomPanel.gameObject.activeSelf)
+            {
+                _lanRoomPanel.HandleBackAction();
+            }
+        }
+
+        private void HandleLayoutMetricsChanged(UiSafeInsets insets, Vector2 canvasSize)
+        {
+            if (!UIStyleHelper.IsMobile) return;
+            float leftShift = insets.Left;
+            float rightShift = insets.Right;
+            float topShift = insets.Top;
+
+            if (_titleLogoRect != null)
+            {
+                _titleLogoRect.offsetMin = new Vector2(leftShift, -topShift * 0.4f);
+                _titleLogoRect.offsetMax = new Vector2(leftShift, -topShift * 0.4f);
+            }
+            if (_titleDividerRect != null)
+            {
+                _titleDividerRect.offsetMin = new Vector2(leftShift, -topShift * 0.4f);
+                _titleDividerRect.offsetMax = new Vector2(leftShift, -topShift * 0.4f);
+            }
+            if (_tagRootRect != null)
+            {
+                _tagRootRect.anchoredPosition = new Vector2(leftShift, -topShift * 0.4f);
+            }
+            if (_noticeRect != null)
+            {
+                _noticeRect.offsetMin = new Vector2(0f, -topShift);
+                _noticeRect.offsetMax = new Vector2(-rightShift, -topShift);
+            }
+
+            if (_settingsWindow != null)
+                UIStyleHelper.FitModalWindow(_settingsWindow, transform, UIStyleHelper.Pick(800f, 1240f, 1020f), UIStyleHelper.Pick(560f, 820f, 690f));
+            if (_replayArchiveWindow != null)
+                UIStyleHelper.FitModalWindow(_replayArchiveWindow, transform, UIStyleHelper.Pick(1060f, 1580f, 1340f), UIStyleHelper.Pick(700f, 890f, 790f));
+            if (_playerCountWindow != null)
+                UIStyleHelper.FitModalWindow(_playerCountWindow, transform, UIStyleHelper.Pick(1260f, 1680f, 1480f), UIStyleHelper.Pick(552f, 760f, 660f));
         }
 
         private void BuildMenuUI()
@@ -91,7 +194,7 @@ namespace ColdHer.UI
             // 1. 左侧温暖熏黑渐变暗幕（零硬边，让 3D 木桌与复古卡牌自然融出）
             var leftScrim = UIStyleHelper.CreateScrim("MenuLeftGradient", transform, "ui_gradient_left", new Color(1f, 1f, 1f, 0.92f), raycastTarget: false);
             leftScrim.rectTransform.anchorMin = new Vector2(0f, 0f);
-            leftScrim.rectTransform.anchorMax = new Vector2(0.54f, 1f);
+            leftScrim.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.54f, 0.60f, 0.56f), 1f);
             leftScrim.rectTransform.offsetMin = Vector2.zero;
             leftScrim.rectTransform.offsetMax = Vector2.zero;
 
@@ -100,8 +203,9 @@ namespace ColdHer.UI
             if (logoSprite != null)
             {
                 var logoRt = UIStyleHelper.CreateRect("TitleLogo", transform);
-                logoRt.anchorMin = new Vector2(0.038f, 0.675f);
-                logoRt.anchorMax = new Vector2(0.458f, 0.905f);
+                _titleLogoRect = logoRt;
+                logoRt.anchorMin = new Vector2(0.038f, UIStyleHelper.Pick(0.675f, 0.725f, 0.700f));
+                logoRt.anchorMax = new Vector2(UIStyleHelper.Pick(0.458f, 0.480f, 0.468f), UIStyleHelper.Pick(0.905f, 0.955f, 0.930f));
                 logoRt.offsetMin = Vector2.zero;
                 logoRt.offsetMax = Vector2.zero;
 
@@ -114,46 +218,59 @@ namespace ColdHer.UI
             else
             {
                 var fallbackTitle = UIStyleHelper.CreateText("GameTitle", transform, "冰冷的她醒来之前", 58f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left, bold: true, useSerif: true);
+                _titleLogoRect = fallbackTitle.rectTransform;
                 fallbackTitle.rectTransform.anchorMin = new Vector2(0.055f, 0.72f);
-                fallbackTitle.rectTransform.anchorMax = new Vector2(0.44f, 0.88f);
+                fallbackTitle.rectTransform.anchorMax = new Vector2(0.44f, 0.92f);
                 fallbackTitle.rectTransform.offsetMin = Vector2.zero;
                 fallbackTitle.rectTransform.offsetMax = Vector2.zero;
             }
 
             // 3. 精致渐隐古铜金线（去掉多余说明小字，保持高级电影感留白）
             var div = UIStyleHelper.CreateGoldDivider("TitleDivider", transform, 0.72f);
-            div.rectTransform.anchorMin = new Vector2(0.048f, 0.648f);
-            div.rectTransform.anchorMax = new Vector2(0.40f, 0.654f);
+            _titleDividerRect = div.rectTransform;
+            div.rectTransform.anchorMin = new Vector2(0.048f, UIStyleHelper.Pick(0.648f, 0.702f, 0.675f));
+            div.rectTransform.anchorMax = new Vector2(UIStyleHelper.Pick(0.40f, 0.44f, 0.42f), UIStyleHelper.Pick(0.654f, 0.708f, 0.681f));
             div.rectTransform.offsetMin = Vector2.zero;
             div.rectTransform.offsetMax = Vector2.zero;
 
             // 4. 七枚微错落「手撕熏黑牛皮纸档案签」按钮（独立锚点以支持自由右滑 + 微妙自然纸张倾角）
-            float stepY = Mathf.Min(tagStepY, 61f);
+            float stepY = UIStyleHelper.IsMobile
+                ? UIStyleHelper.Pick(61f, 82f, 72f)
+                : Mathf.Min(tagStepY, 61f);
+            float firstGap = UIStyleHelper.Pick(68f, 94f, 80f);
+            float startW = UIStyleHelper.Pick(404f, 540f, 472f);
+            float startH = UIStyleHelper.Pick(62f, 86f, 74f);
+            float itemW = UIStyleHelper.Pick(382f, 515f, 448f);
+            float itemH = UIStyleHelper.Pick(54f, 74f, 64f);
+            float quitW = UIStyleHelper.Pick(344f, 470f, 408f);
+            float quitH = UIStyleHelper.Pick(50f, 68f, 58f);
+
             var tagRoot = UIStyleHelper.CreateRect("ArchiveTagList", transform);
-            tagRoot.anchorMin = new Vector2(0.048f, 0.625f);
-            tagRoot.anchorMax = new Vector2(0.048f, 0.625f);
+            _tagRootRect = tagRoot;
+            tagRoot.anchorMin = new Vector2(0.048f, UIStyleHelper.Pick(0.625f, 0.685f, 0.655f));
+            tagRoot.anchorMax = new Vector2(0.048f, UIStyleHelper.Pick(0.625f, 0.685f, 0.655f));
             tagRoot.pivot = new Vector2(0f, 1f);
             tagRoot.anchoredPosition = Vector2.zero;
-            tagRoot.sizeDelta = new Vector2(440f, 470f);
+            tagRoot.sizeDelta = new Vector2(startW + 40f, firstGap + stepY * 5f + quitH + 24f);
 
             var startBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnNewMatch", tagRoot, "开始新的牌局", OnClickStartNew,
                 out _, initialBadge: null, withWaxSeal: true, restTiltDeg: 0.6f);
-            PlaceTag(startBtn.GetComponent<RectTransform>(), 0f, 0f, 404f, 62f);
+            PlaceTag(startBtn.GetComponent<RectTransform>(), 0f, 0f, startW, startH);
 
             _continueButton = UIStyleHelper.CreatePaperTagButton(
                 "BtnContinue", tagRoot, "继续上次牌局", OnClickContinue,
                 out _continueBadgeText, initialBadge: "可继续", withWaxSeal: false, restTiltDeg: -0.5f);
-            PlaceTag(_continueButton.GetComponent<RectTransform>(), 8f, -68f, 386f, 54f);
+            PlaceTag(_continueButton.GetComponent<RectTransform>(), 8f, -firstGap, itemW + 4f, itemH);
 
             var lanBtn = UIStyleHelper.CreatePaperTagButton("BtnLanRooms", tagRoot, "局域网联机", OpenLanRooms,
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.25f);
-            PlaceTag(lanBtn.GetComponent<RectTransform>(), 4f, -68f - stepY, 382f, 54f);
+            PlaceTag(lanBtn.GetComponent<RectTransform>(), 4f, -firstGap - stepY, itemW, itemH);
 
             var replayBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnReplayArchive", tagRoot, "对局复盘档案", OpenReplayArchive,
                 out _replayBadgeText, initialBadge: "0 局", withWaxSeal: false, restTiltDeg: -0.35f);
-            PlaceTag(replayBtn.GetComponent<RectTransform>(), 8f, -68f - stepY * 2f, 382f, 54f);
+            PlaceTag(replayBtn.GetComponent<RectTransform>(), 8f, -firstGap - stepY * 2f, itemW, itemH);
 
             var encycBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnEncyclopedia", tagRoot, "规则速查与角色图鉴", () =>
@@ -162,7 +279,7 @@ namespace ColdHer.UI
                     _rulesGuideModal?.Open(RulesGuideModal.TabBackground);
                 },
                 out _, initialBadge: "含教学", withWaxSeal: false, restTiltDeg: 0.45f);
-            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -68f - stepY * 3f, 382f, 54f);
+            PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -firstGap - stepY * 3f, itemW, itemH);
 
             var setBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnSettings", tagRoot, "战绩统计与音频设置", () =>
@@ -173,17 +290,18 @@ namespace ColdHer.UI
                     _settingsJuice?.PlayPopIn(0.92f);
                 },
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: -0.4f);
-            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -68f - stepY * 4f, 378f, 54f);
+            PlaceTag(setBtn.GetComponent<RectTransform>(), 10f, -firstGap - stepY * 4f, itemW - 4f, itemH);
 
             var quitBtn = UIStyleHelper.CreatePaperTagButton(
                 "BtnQuit", tagRoot, "离开旧校舍", OnClickQuit,
                 out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.3f);
-            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -68f - stepY * 5f - 8f, 344f, 50f);
+            PlaceTag(quitBtn.GetComponent<RectTransform>(), 6f, -firstGap - stepY * 5f - 8f, quitW, quitH);
 
             // 5. 右上异常/存档提示胶囊
             var notice = UIStyleHelper.CreateBrassPill("NoticeBar", transform, 0.96f);
-            notice.rectTransform.anchorMin = new Vector2(0.55f, 0.90f);
-            notice.rectTransform.anchorMax = new Vector2(0.96f, 0.955f);
+            _noticeRect = notice.rectTransform;
+            notice.rectTransform.anchorMin = new Vector2(UIStyleHelper.Pick(0.55f, 0.50f, 0.53f), UIStyleHelper.Pick(0.90f, 0.892f, 0.896f));
+            notice.rectTransform.anchorMax = new Vector2(0.96f, 0.962f);
             notice.rectTransform.offsetMin = Vector2.zero;
             notice.rectTransform.offsetMax = Vector2.zero;
 
@@ -192,12 +310,14 @@ namespace ColdHer.UI
             noticeSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             noticeSeal.rectTransform.pivot = new Vector2(0f, 0.5f);
             noticeSeal.rectTransform.anchoredPosition = new Vector2(12f, 0f);
-            noticeSeal.rectTransform.sizeDelta = new Vector2(28f, 28f);
+            float ns = UIStyleHelper.Pick(28f, 38f, 32f);
+            noticeSeal.rectTransform.sizeDelta = new Vector2(ns, ns);
 
             _noticeText = UIStyleHelper.CreateText("NoticeTxt", notice.transform, "", 16.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Left);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_noticeText, 13.5f, 16.5f);
             _noticeText.rectTransform.anchorMin = Vector2.zero;
             _noticeText.rectTransform.anchorMax = Vector2.one;
-            _noticeText.rectTransform.offsetMin = new Vector2(48f, 4f);
+            _noticeText.rectTransform.offsetMin = new Vector2(ns + 20f, 4f);
             _noticeText.rectTransform.offsetMax = new Vector2(-18f, -4f);
             _noticeBar = notice.gameObject;
             _noticeBar.SetActive(false);
@@ -254,10 +374,11 @@ namespace ColdHer.UI
             _settingsModal = bg.gameObject;
 
             var win = UIStyleHelper.CreateObsidianModal("SettingsWindow", bg.transform, 0.99f).rectTransform;
+            _settingsWindow = win;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(800f, 560f);
+            UIStyleHelper.FitModalWindow(win, transform, UIStyleHelper.Pick(800f, 1240f, 1020f), UIStyleHelper.Pick(560f, 820f, 690f));
             _settingsJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _settingsJuice.HoverScale = 1f;
 
@@ -289,6 +410,11 @@ namespace ColdHer.UI
             statsTray.rectTransform.offsetMax = Vector2.zero;
 
             _statsText = UIStyleHelper.CreateText("Stats", statsTray.transform, "", 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft);
+            if (UIStyleHelper.IsMobile)
+            {
+                _statsText.lineSpacing = 5f;
+                UIStyleHelper.ApplyAutoSize(_statsText, 14f, 17.5f);
+            }
             UIStyleHelper.StretchFull(_statsText.rectTransform, 24f, 12f);
 
             // 嵌入式音频控制铭牌
@@ -340,10 +466,11 @@ namespace ColdHer.UI
             _replayArchiveModal = bg.gameObject;
 
             var win = UIStyleHelper.CreateObsidianModal("ReplayArchiveWindow", bg.transform, 0.99f).rectTransform;
+            _replayArchiveWindow = win;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1060f, 700f);
+            UIStyleHelper.FitModalWindow(win, transform, UIStyleHelper.Pick(1060f, 1580f, 1340f), UIStyleHelper.Pick(700f, 890f, 790f));
             _replayArchiveJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _replayArchiveJuice.HoverScale = 1f;
 
@@ -416,8 +543,7 @@ namespace ColdHer.UI
             scroll.content = _replayListContent;
             scroll.horizontal = false;
             scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 36f;
+            UIStyleHelper.ConfigureTouchScroll(scroll);
 
             _replayEmptyText = UIStyleHelper.CreateText(
                 "EmptyHint",
@@ -435,10 +561,10 @@ namespace ColdHer.UI
                 _replayArchiveModal.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.050f);
-            crt.anchorMax = new Vector2(0.5f, 0.050f);
+            crt.anchorMin = new Vector2(0.5f, 0.044f);
+            crt.anchorMax = new Vector2(0.5f, 0.044f);
             crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(246f, 48f);
+            crt.sizeDelta = new Vector2(UIStyleHelper.Pick(246f, 320f, 280f), UIStyleHelper.Pick(48f, 68f, 58f));
 
             _replayArchiveModal.SetActive(false);
         }
@@ -468,8 +594,9 @@ namespace ColdHer.UI
                 var row = UIStyleHelper.CreateSuspectPlate($"ReplayRow_{i}", _replayListContent, tint);
                 row.raycastTarget = false;
                 var le = row.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 82f;
-                le.minHeight = 82f;
+                float rowH = UIStyleHelper.Pick(82f, 124f, 102f);
+                le.preferredHeight = rowH;
+                le.minHeight = rowH;
 
                 string timeStr = DateTimeOffset.TryParse(item.RecordedAtUtc, out var parsedUtc)
                     ? parsedUtc.ToLocalTime().ToString("MM-dd HH:mm")
@@ -546,8 +673,10 @@ namespace ColdHer.UI
             var sliderGo = new GameObject($"Slider_{label}", typeof(RectTransform), typeof(Slider));
             sliderGo.transform.SetParent(parent, false);
             var srt = sliderGo.GetComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0.40f, anchorY + 0.085f);
-            srt.anchorMax = new Vector2(0.94f, anchorY + 0.165f);
+            float trackPadY = UIStyleHelper.Pick(0.085f, 0.055f, 0.070f);
+            float trackTopY = UIStyleHelper.Pick(0.165f, 0.195f, 0.180f);
+            srt.anchorMin = new Vector2(0.40f, anchorY + trackPadY);
+            srt.anchorMax = new Vector2(0.94f, anchorY + trackTopY);
             srt.offsetMin = Vector2.zero;
             srt.offsetMax = Vector2.zero;
 
@@ -559,9 +688,17 @@ namespace ColdHer.UI
             var fill = UIStyleHelper.CreateTintedPill("Fill", fillArea, new Color(0.76f, 0.54f, 0.25f, 0.96f));
             UIStyleHelper.StretchFull(fill.rectTransform);
 
+            float handleSize = UIStyleHelper.Pick(22f, 44f, 34f);
             var handleArea = UIStyleHelper.CreateRect("HandleArea", srt);
-            UIStyleHelper.StretchFull(handleArea);
-            var handle = UIStyleHelper.CreateDot("Handle", handleArea, 22f, UIStyleHelper.AccentGold);
+            handleArea.anchorMin = new Vector2(0f, 0.5f);
+            handleArea.anchorMax = new Vector2(1f, 0.5f);
+            handleArea.pivot = new Vector2(0.5f, 0.5f);
+            handleArea.anchoredPosition = Vector2.zero;
+            handleArea.sizeDelta = new Vector2(0f, handleSize);
+            var handle = UIStyleHelper.CreateDot("Handle", handleArea, handleSize, UIStyleHelper.AccentGold);
+            handle.rectTransform.sizeDelta = new Vector2(handleSize, 0f);
+            handle.preserveAspect = true;
+            handle.raycastTarget = true;
 
             var slider = sliderGo.GetComponent<Slider>();
             slider.fillRect = fill.rectTransform;
@@ -580,10 +717,11 @@ namespace ColdHer.UI
             _playerCountModal = bg.gameObject;
 
             var win = UIStyleHelper.CreateObsidianModal("PlayerCountWindow", bg.transform, 0.99f).rectTransform;
+            _playerCountWindow = win;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1260f, 552f);
+            UIStyleHelper.FitModalWindow(win, transform, UIStyleHelper.Pick(1260f, 1680f, 1480f), UIStyleHelper.Pick(552f, 760f, 660f));
             _playerCountJuice = win.gameObject.AddComponent<UIMotionJuice>();
             _playerCountJuice.HoverScale = 1f;
 
@@ -664,10 +802,10 @@ namespace ColdHer.UI
                 _playerCountModal.SetActive(false);
             }, useSerif: true);
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.058f);
-            crt.anchorMax = new Vector2(0.5f, 0.058f);
+            crt.anchorMin = new Vector2(0.5f, 0.048f);
+            crt.anchorMax = new Vector2(0.5f, 0.048f);
             crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(236f, 48f);
+            crt.sizeDelta = new Vector2(UIStyleHelper.Pick(236f, 320f, 276f), UIStyleHelper.Pick(48f, 68f, 58f));
 
             _playerCountModal.SetActive(false);
         }

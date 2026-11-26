@@ -60,7 +60,7 @@ namespace ColdHer.UI
             artRt.anchorMax = new Vector2(0.5f, 1f);
             artRt.pivot = new Vector2(0.5f, 0.5f);
             artRt.anchoredPosition = new Vector2(0f, 6f);
-            artRt.sizeDelta = new Vector2(360f, 168f);
+            artRt.sizeDelta = new Vector2(UIStyleHelper.Pick(360f, 320f, 340f), UIStyleHelper.Pick(168f, 144f, 156f));
 
             // 兜底标题（仅当艺术字贴图缺失时显示）
             _fallbackTitleText = UIStyleHelper.CreateText("FallbackTitle", _windowRect, "", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
@@ -68,7 +68,7 @@ namespace ColdHer.UI
             _fallbackTitleText.rectTransform.anchorMax = new Vector2(0.92f, 1f);
             _fallbackTitleText.rectTransform.pivot = new Vector2(0.5f, 1f);
             _fallbackTitleText.rectTransform.anchoredPosition = new Vector2(0f, -20f);
-            _fallbackTitleText.rectTransform.sizeDelta = new Vector2(0f, 40f);
+            _fallbackTitleText.rectTransform.sizeDelta = new Vector2(0f, UIStyleHelper.Pick(40f, 54f, 46f));
             _fallbackTitleText.gameObject.SetActive(false);
 
             // 精致复古古铜分割线（位于艺术字下方）
@@ -76,16 +76,17 @@ namespace ColdHer.UI
             divider.rectTransform.anchorMin = new Vector2(0.12f, 1f);
             divider.rectTransform.anchorMax = new Vector2(0.88f, 1f);
             divider.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            divider.rectTransform.anchoredPosition = new Vector2(0f, -66f);
+            divider.rectTransform.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(-66f, -62f, -64f));
             divider.rectTransform.sizeDelta = new Vector2(0f, 6f);
 
             // 精炼氛围引导文案（紧贴分割线下方，高对比暖象牙字带深墨微阴影）
             _bodyText = UIStyleHelper.CreateText("Body", _windowRect, "", 17.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, bold: false, useSerif: true);
-            _bodyText.rectTransform.anchorMin = new Vector2(0.06f, 1f);
-            _bodyText.rectTransform.anchorMax = new Vector2(0.94f, 1f);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_bodyText, 13.5f, 17.5f);
+            _bodyText.rectTransform.anchorMin = new Vector2(0.05f, 1f);
+            _bodyText.rectTransform.anchorMax = new Vector2(0.95f, 1f);
             _bodyText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _bodyText.rectTransform.anchoredPosition = new Vector2(0f, -76f);
-            _bodyText.rectTransform.sizeDelta = new Vector2(0f, 46f);
+            _bodyText.rectTransform.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(-76f, -72f, -74f));
+            _bodyText.rectTransform.sizeDelta = new Vector2(0f, UIStyleHelper.Pick(46f, 66f, 56f));
 
             // 嵌入式暗夜天鹅绒牌槽托盘（紧包卡牌或嫌疑人状态板，彻底杜绝大空白）
             var trayImg = UIStyleHelper.CreateVelvetTray("ContentTray", _windowRect, 0.96f);
@@ -93,8 +94,8 @@ namespace ColdHer.UI
             _trayRect = trayImg.rectTransform;
             _trayRect.anchorMin = new Vector2(0f, 0f);
             _trayRect.anchorMax = new Vector2(1f, 1f);
-            _trayRect.offsetMin = new Vector2(36f, 92f);
-            _trayRect.offsetMax = new Vector2(-36f, -128f);
+            _trayRect.offsetMin = new Vector2(36f, UIStyleHelper.Pick(92f, 114f, 102f));
+            _trayRect.offsetMax = new Vector2(-36f, UIStyleHelper.Pick(-128f, -144f, -136f));
 
             var contentRt = UIStyleHelper.CreateRect("ContentContainer", _trayRect);
             UIStyleHelper.StretchFull(contentRt, 16f, 12f);
@@ -102,11 +103,12 @@ namespace ColdHer.UI
 
             // 托盘下方细语推论提示行（无额外提示时自动隐藏）
             _hintStripText = UIStyleHelper.CreateText("HintStrip", _windowRect, "", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
-            _hintStripText.rectTransform.anchorMin = new Vector2(0.06f, 0f);
-            _hintStripText.rectTransform.anchorMax = new Vector2(0.94f, 0f);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_hintStripText, 12f, 14.5f);
+            _hintStripText.rectTransform.anchorMin = new Vector2(0.05f, 0f);
+            _hintStripText.rectTransform.anchorMax = new Vector2(0.95f, 0f);
             _hintStripText.rectTransform.pivot = new Vector2(0.5f, 0f);
-            _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, 84f);
-            _hintStripText.rectTransform.sizeDelta = new Vector2(0f, 26f);
+            _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(84f, 104f, 94f));
+            _hintStripText.rectTransform.sizeDelta = new Vector2(0f, UIStyleHelper.Pick(26f, 40f, 32f));
             _hintStripText.gameObject.SetActive(false);
 
             // 底部厚重金属雕边确认/跳过按钮行
@@ -114,8 +116,8 @@ namespace ColdHer.UI
             _footerRect.anchorMin = new Vector2(0.08f, 0f);
             _footerRect.anchorMax = new Vector2(0.92f, 0f);
             _footerRect.pivot = new Vector2(0.5f, 0f);
-            _footerRect.anchoredPosition = new Vector2(0f, 32f);
-            _footerRect.sizeDelta = new Vector2(0f, 52f);
+            _footerRect.anchoredPosition = new Vector2(0f, UIStyleHelper.Pick(32f, 28f, 30f));
+            _footerRect.sizeDelta = new Vector2(0f, UIStyleHelper.Pick(52f, 68f, 60f));
             var fhlg = _footerRect.gameObject.AddComponent<HorizontalLayoutGroup>();
             fhlg.spacing = 24f;
             fhlg.childAlignment = TextAnchor.MiddleCenter;
@@ -132,10 +134,13 @@ namespace ColdHer.UI
         public void ShowSelectTarget(GameState state, string prompt, List<int> candidates, Action<int> onChosen)
         {
             int count = candidates != null ? candidates.Count : 0;
-            float btnW = count <= 3 ? 204f : (count == 4 ? 184f : 162f);
-            float spacing = count <= 3 ? 18f : 12f;
-            float modalW = Mathf.Clamp(count * (btnW + spacing) + 120f, 560f, 1140f);
-            Prepare("ui_arttitle_secret_inspect", "指定调查对象", prompt, modalW, 344f, showFooter: false, hintText: null);
+            float btnW = UIStyleHelper.Pick(
+                count <= 3 ? 204f : (count == 4 ? 184f : 162f),
+                count <= 3 ? 290f : (count == 4 ? 260f : 226f));
+            float btnH = UIStyleHelper.Pick(128f, 180f, 154f);
+            float spacing = count <= 3 ? 18f : 14f;
+            float modalW = Mathf.Clamp(count * (btnW + spacing) + 132f, UIStyleHelper.Pick(560f, 760f), UIStyleHelper.Pick(1140f, 1600f));
+            Prepare("ui_arttitle_secret_inspect", "指定调查对象", prompt, modalW, UIStyleHelper.Pick(344f, 464f, 404f), showFooter: false, hintText: null);
             ConfigureHorizontalLayout(spacing: spacing);
 
             for (int i = 0; i < count; i++)
@@ -149,7 +154,7 @@ namespace ColdHer.UI
                     Hide();
                     onChosen?.Invoke(pid);
                 });
-                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(btnW, 128f);
+                btn.GetComponent<RectTransform>().sizeDelta = new Vector2(btnW, btnH);
             }
         }
 
@@ -261,12 +266,12 @@ namespace ColdHer.UI
         public void ShowAlienBluffPrompt(string topStudentUserName, Action<bool> onChosen)
         {
             string prompt = $"{topStudentUserName} 发动了【优等生】秘密查凶！你正持有【外星人】（被监禁即优先 1 独胜）";
-            Prepare("ui_arttitle_alien_bluff", "【外星人】秘密伪装抉择", prompt, 836f, 430f, showFooter: false, hintText: null);
-            ConfigureHorizontalLayout(spacing: 24f);
+            Prepare("ui_arttitle_alien_bluff", "【外星人】秘密伪装抉择", prompt, UIStyleHelper.Pick(836f, 1220f, 1020f), UIStyleHelper.Pick(430f, 588f, 510f), showFooter: false, hintText: null);
+            ConfigureHorizontalLayout(spacing: UIStyleHelper.Pick(24f, 30f, 26f));
 
             // 左侧：发光【外星人】实体卡面展示（邪恶铭刻 / 小丑牌式核心道具聚焦）
             var previewPlate = UIStyleHelper.CreateSuspectPlate("AlienCardFrame", _contentContainer, new Color(0.28f, 0.20f, 0.34f, 0.98f));
-            previewPlate.rectTransform.sizeDelta = new Vector2(158f, 224f);
+            previewPlate.rectTransform.sizeDelta = new Vector2(UIStyleHelper.Pick(158f, 224f, 190f), UIStyleHelper.Pick(224f, 316f, 270f));
             previewPlate.raycastTarget = false;
             var artRt = UIStyleHelper.CreateRect("Art", previewPlate.transform);
             UIStyleHelper.StretchFull(artRt, 10f, 10f);
@@ -276,10 +281,13 @@ namespace ColdHer.UI
             artImg.raycastTarget = false;
 
             // 右侧：双行厚重金属质感决策块
+            float colW = UIStyleHelper.Pick(546f, 780f, 664f);
+            float colH = UIStyleHelper.Pick(218f, 306f, 262f);
+            float btnH = UIStyleHelper.Pick(96f, 138f, 118f);
             var rightCol = UIStyleHelper.CreateRect("ChoiceColumn", _contentContainer);
-            rightCol.sizeDelta = new Vector2(546f, 218f);
+            rightCol.sizeDelta = new Vector2(colW, colH);
             var vlg = rightCol.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 18f;
+            vlg.spacing = UIStyleHelper.Pick(18f, 22f, 20f);
             vlg.childAlignment = TextAnchor.MiddleCenter;
             vlg.childControlWidth = true;
             vlg.childControlHeight = false;
@@ -296,7 +304,7 @@ namespace ColdHer.UI
                     Hide();
                     onChosen?.Invoke(true);
                 });
-            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(546f, 96f);
+            yesBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(colW, btnH);
 
             var noBtn = UIStyleHelper.CreateButton(
                 "BluffNo",
@@ -310,7 +318,7 @@ namespace ColdHer.UI
                     Hide();
                     onChosen?.Invoke(false);
                 });
-            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(546f, 96f);
+            noBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(colW, btnH);
         }
 
         public void ShowPrivateReveal(PrivateRevealInfo info, Action onAcknowledged)
@@ -368,11 +376,14 @@ namespace ColdHer.UI
             var activeState = director != null && director.Engine != null ? director.Engine.State : null;
             int seatCount = activeState != null ? activeState.SeatCount : GameState.DefaultPlayerCount;
             int otherCount = Mathf.Max(2, seatCount - 1);
-            float plateW = otherCount <= 3 ? 216f : (otherCount == 4 ? 190f : 166f);
-            float spacing = otherCount <= 3 ? 18f : 12f;
-            float modalW = Mathf.Clamp(otherCount * (plateW + spacing) + 120f, 640f, 1080f);
+            float plateW = UIStyleHelper.Pick(
+                otherCount <= 3 ? 216f : (otherCount == 4 ? 190f : 166f),
+                otherCount <= 3 ? 304f : (otherCount == 4 ? 268f : 230f));
+            float plateH = UIStyleHelper.Pick(152f, 224f, 188f);
+            float spacing = otherCount <= 3 ? 18f : 14f;
+            float modalW = Mathf.Clamp(otherCount * (plateW + spacing) + 132f, UIStyleHelper.Pick(640f, 840f), UIStyleHelper.Pick(1080f, 1600f));
 
-            Prepare("ui_arttitle_secret_check", info.Title, subtitle, modalW, 434f, showFooter: true, hintText: hint);
+            Prepare("ui_arttitle_secret_check", info.Title, subtitle, modalW, UIStyleHelper.Pick(434f, 594f, 514f), showFooter: true, hintText: hint);
             ConfigureHorizontalLayout(spacing: spacing);
 
             for (int p = 0; p < seatCount; p++)
@@ -387,7 +398,7 @@ namespace ColdHer.UI
                     ? new Color(0.56f, 0.16f, 0.17f, 0.98f)
                     : new Color(0.22f, 0.21f, 0.25f, 0.96f);
                 var plate = UIStyleHelper.CreateSuspectPlate($"Suspect_{p}", _contentContainer, plateTint);
-                plate.rectTransform.sizeDelta = new Vector2(plateW, 152f);
+                plate.rectTransform.sizeDelta = new Vector2(plateW, plateH);
                 plate.raycastTarget = false;
 
                 var pJuice = plate.gameObject.AddComponent<UIMotionJuice>();
@@ -415,9 +426,7 @@ namespace ColdHer.UI
                     bold: true,
                     useSerif: true);
                 nameTxt.enableWordWrapping = false;
-                nameTxt.enableAutoSizing = true;
-                nameTxt.fontSizeMin = 17f;
-                nameTxt.fontSizeMax = 24f;
+                UIStyleHelper.ApplyAutoSize(nameTxt, 17f, 24f);
                 nameTxt.overflowMode = TextOverflowModes.Ellipsis;
                 nameTxt.rectTransform.anchorMin = new Vector2(0.08f, 0.58f);
                 nameTxt.rectTransform.anchorMax = new Vector2(0.92f, 0.88f);
@@ -429,8 +438,8 @@ namespace ColdHer.UI
                     ? new Color(0.28f, 0.06f, 0.07f, 0.92f)
                     : new Color(0.11f, 0.11f, 0.14f, 0.86f);
                 var statusPill = UIStyleHelper.CreateTintedPill("StatusPill", plate.transform, badgeBg);
-                statusPill.rectTransform.anchorMin = new Vector2(0.14f, 0.27f);
-                statusPill.rectTransform.anchorMax = new Vector2(0.86f, 0.52f);
+                statusPill.rectTransform.anchorMin = new Vector2(0.10f, 0.27f);
+                statusPill.rectTransform.anchorMax = new Vector2(0.90f, 0.54f);
                 statusPill.rectTransform.offsetMin = Vector2.zero;
                 statusPill.rectTransform.offsetMax = Vector2.zero;
                 statusPill.raycastTarget = false;
@@ -444,6 +453,11 @@ namespace ColdHer.UI
                     TextAlignmentOptions.Center,
                     bold: true,
                     useSerif: true);
+                if (UIStyleHelper.IsMobile)
+                {
+                    statusTxt.enableWordWrapping = false;
+                    UIStyleHelper.ApplyAutoSize(statusTxt, 12.5f, 15.5f);
+                }
                 UIStyleHelper.StretchFull(statusTxt.rectTransform, 6f, 0f);
 
                 // 底部注脚
@@ -454,8 +468,9 @@ namespace ColdHer.UI
                     12.5f,
                     responded ? new Color(0.96f, 0.78f, 0.74f, 1f) : new Color(0.58f, 0.56f, 0.54f, 1f),
                     TextAlignmentOptions.Center);
-                subTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.07f);
-                subTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.24f);
+                if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(subTxt, 11f, 12.5f);
+                subTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.06f);
+                subTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.25f);
                 subTxt.rectTransform.offsetMin = Vector2.zero;
                 subTxt.rectTransform.offsetMax = Vector2.zero;
             }
@@ -489,11 +504,12 @@ namespace ColdHer.UI
 
             if (cardCount <= 6)
             {
-                cardW = cardCount <= 5 ? 164f : 152f;
-                cardH = cardCount <= 5 ? 264f : 246f;
+                cardW = UIStyleHelper.Pick(cardCount <= 5 ? 164f : 152f, cardCount <= 5 ? 216f : 196f);
+                cardH = UIStyleHelper.Pick(cardCount <= 5 ? 264f : 246f, cardCount <= 5 ? 352f : 322f);
                 float spacing = cardCount <= 5 ? 16f : 12f;
-                float modalW = Mathf.Clamp(cardCount * (cardW + spacing) + 124f, 540f, 1120f);
-                float modalH = (showFooter ? 244f : 186f) + cardH;
+                float modalW = Mathf.Clamp(cardCount * (cardW + spacing) + 128f, UIStyleHelper.Pick(540f, 760f), UIStyleHelper.Pick(1120f, 1620f));
+                float chromeH = UIStyleHelper.Pick(showFooter ? 244f : 186f, showFooter ? 286f : 214f);
+                float modalH = chromeH + cardH;
                 Prepare(artTitleSprite, fallbackTitle, prompt, modalW, modalH, showFooter, hintText);
                 ConfigureHorizontalLayout(spacing);
             }
@@ -501,11 +517,12 @@ namespace ColdHer.UI
             {
                 // 7~12 张（例如官方 24 张局后期调和区）：自动切换双排规整网格，绝不截断漏牌！
                 int cols = Mathf.CeilToInt(cardCount / 2f);
-                cardW = cols <= 5 ? 148f : 134f;
-                cardH = cols <= 5 ? 218f : 202f;
-                float modalW = Mathf.Clamp(cols * (cardW + 12f) + 124f, 780f, 1160f);
-                float modalH = (showFooter ? 260f : 202f) + cardH * 2f + 12f;
-                Prepare(artTitleSprite, fallbackTitle, prompt, modalW, Mathf.Min(modalH, 740f), showFooter, hintText);
+                cardW = UIStyleHelper.Pick(cols <= 5 ? 148f : 134f, cols <= 5 ? 196f : 176f);
+                cardH = UIStyleHelper.Pick(cols <= 5 ? 218f : 202f, cols <= 5 ? 276f : 254f);
+                float modalW = Mathf.Clamp(cols * (cardW + 12f) + 128f, UIStyleHelper.Pick(780f, 960f), UIStyleHelper.Pick(1160f, 1660f));
+                float chromeH = UIStyleHelper.Pick(showFooter ? 260f : 202f, showFooter ? 288f : 220f);
+                float modalH = chromeH + cardH * 2f + 12f;
+                Prepare(artTitleSprite, fallbackTitle, prompt, modalW, Mathf.Min(modalH, UIStyleHelper.Pick(740f, 880f)), showFooter, hintText);
                 ConfigureGridLayout(cardW, cardH, 12f, 10f, cols);
             }
         }
@@ -522,7 +539,7 @@ namespace ColdHer.UI
             UIStyleHelper.ClearChildren(_contentContainer);
             UIStyleHelper.ClearChildren(_footerContainer);
 
-            _windowRect.sizeDelta = new Vector2(width, height);
+            UIStyleHelper.FitModalWindow(_windowRect, transform, width, height, topOverhang: UIStyleHelper.Pick(84f, 76f));
 
             var sp = !string.IsNullOrEmpty(artTitleSprite) ? ResourceLoader.LoadUISprite(artTitleSprite) : null;
             if (sp != null && _artTitleImg != null)
@@ -545,16 +562,19 @@ namespace ColdHer.UI
             if (hasHint)
             {
                 _hintStripText.text = hintText;
-                _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, showFooter ? 90f : 32f);
+                _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, showFooter ? UIStyleHelper.Pick(90f, 106f) : 32f);
             }
 
             _footerRect.gameObject.SetActive(showFooter);
 
             // 紧致计算天鹅绒托盘上下留边，严格避开 25px 外层黑曜黄铜边框
-            float bottomMargin = showFooter ? (hasHint ? 122f : 96f) : (hasHint ? 62f : 36f);
+            float bottomMargin = showFooter
+                ? (hasHint ? UIStyleHelper.Pick(122f, 152f) : UIStyleHelper.Pick(96f, 112f))
+                : (hasHint ? UIStyleHelper.Pick(62f, 78f) : 36f);
             _trayRect.offsetMin = new Vector2(36f, bottomMargin);
-            _trayRect.offsetMax = new Vector2(-36f, -124f);
+            _trayRect.offsetMax = new Vector2(-36f, UIStyleHelper.Pick(-124f, -142f));
 
+            transform.SetAsLastSibling();
             _backdrop.SetActive(true);
             _backdrop.transform.SetAsLastSibling();
             _windowJuice?.PlayPopIn(0.90f);
@@ -607,7 +627,7 @@ namespace ColdHer.UI
             cardPanel.rectTransform.sizeDelta = new Vector2(cardW, cardH);
 
             var artRt = UIStyleHelper.CreateRect("Art", cardPanel.transform);
-            artRt.anchorMin = new Vector2(0.06f, 0.24f);
+            artRt.anchorMin = new Vector2(0.06f, UIStyleHelper.IsMobile ? 0.29f : 0.24f);
             artRt.anchorMax = new Vector2(0.94f, 0.95f);
             artRt.offsetMin = Vector2.zero;
             artRt.offsetMax = Vector2.zero;
@@ -621,8 +641,9 @@ namespace ColdHer.UI
                 : $"<size=12.5><color=#DFD2BC>{subtitle}</color></size>";
 
             var txt = UIStyleHelper.CreateText("Caption", cardPanel.transform, caption, 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
-            txt.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
-            txt.rectTransform.anchorMax = new Vector2(0.96f, 0.23f);
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(txt, 11.5f, 14.5f);
+            txt.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
+            txt.rectTransform.anchorMax = new Vector2(0.96f, UIStyleHelper.IsMobile ? 0.28f : 0.23f);
             txt.rectTransform.offsetMin = Vector2.zero;
             txt.rectTransform.offsetMax = Vector2.zero;
 
@@ -656,7 +677,7 @@ namespace ColdHer.UI
         private void AddFooterButton(string label, Color color, UnityEngine.Events.UnityAction onClick)
         {
             var btn = UIStyleHelper.CreateButton("FooterBtn", _footerContainer, label, 18.5f, color, onClick, useSerif: true);
-            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(264f, 52f);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(UIStyleHelper.Pick(264f, 348f, 306f), UIStyleHelper.Pick(52f, 68f, 60f));
         }
     }
 }

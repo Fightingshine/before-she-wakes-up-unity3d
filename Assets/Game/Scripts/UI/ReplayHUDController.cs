@@ -16,6 +16,8 @@ namespace ColdHer.UI
     public sealed class ReplayHUDController : MonoBehaviour
     {
         private GameObject _root;
+        private RectTransform _deckRect;
+        private MobileAdaptiveCanvas _mobileCanvas;
         private TMP_Text _stepBadgeText;
         private TMP_Text _prisonerBadgeText;
         private Image _prisonerBadgeBg;
@@ -55,15 +57,27 @@ namespace ColdHer.UI
         {
             _root = gameObject;
             _totalFrames = record != null && record.Frames != null ? record.Frames.Count : 1;
+            _mobileCanvas = MobileAdaptiveCanvas.EnsureOnCanvas(transform);
 
-            // 顶部统一暗夜熏黑黄铜播控台（1340x132，稳居顶部安全带，零遮挡牌桌与人物）
+            float deckW = UIStyleHelper.Pick(1340f, 1740f, 1540f);
+            float deckH = UIStyleHelper.Pick(132f, 200f, 166f);
+            float row1H = UIStyleHelper.Pick(32f, 54f, 44f);
+            float row2H = UIStyleHelper.Pick(34f, 54f, 44f);
+            float row3H = UIStyleHelper.Pick(34f, 56f, 46f);
+            float row2Y = UIStyleHelper.Pick(-48f, -72f, -60f);
+            float exitW = UIStyleHelper.Pick(102f, 146f, 124f);
+            float prisonerW = UIStyleHelper.Pick(276f, 332f, 304f);
+            float stepW = UIStyleHelper.Pick(226f, 286f, 256f);
+
+            // 顶部统一暗夜熏黑黄铜播控台（稳居顶部安全带，零遮挡牌桌与人物）
             var deck = UIStyleHelper.CreateSmokedPanel("ReplayTopDeck", transform, 0.95f);
             var drt = deck.rectTransform;
+            _deckRect = drt;
             drt.anchorMin = new Vector2(0.5f, 1f);
             drt.anchorMax = new Vector2(0.5f, 1f);
             drt.pivot = new Vector2(0.5f, 1f);
             drt.anchoredPosition = new Vector2(0f, -10f);
-            drt.sizeDelta = new Vector2(1340f, 132f);
+            drt.sizeDelta = new Vector2(deckW, deckH);
 
             // ========== 第 1 行：步数状态 + 主视角切换 + 犯人追踪 + 退出 ==========
             var row1 = UIStyleHelper.CreateRect("Row1_Header", drt);
@@ -71,7 +85,7 @@ namespace ColdHer.UI
             row1.anchorMax = new Vector2(1f, 1f);
             row1.pivot = new Vector2(0.5f, 1f);
             row1.anchoredPosition = new Vector2(0f, -10f);
-            row1.sizeDelta = new Vector2(-36f, 32f);
+            row1.sizeDelta = new Vector2(-36f, row1H);
 
             var stepPill = UIStyleHelper.CreateBrassPill("StepBadge", row1, 0.96f);
             stepPill.raycastTarget = false;
@@ -79,29 +93,30 @@ namespace ColdHer.UI
             stepPill.rectTransform.anchorMax = new Vector2(0f, 1f);
             stepPill.rectTransform.pivot = new Vector2(0f, 0.5f);
             stepPill.rectTransform.anchoredPosition = Vector2.zero;
-            stepPill.rectTransform.sizeDelta = new Vector2(226f, 0f);
+            stepPill.rectTransform.sizeDelta = new Vector2(stepW, 0f);
             _stepBadgeText = UIStyleHelper.CreateText("Txt", stepPill.transform, "第 1/1 步 · 回合 1", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             _stepBadgeText.enableWordWrapping = false;
+            if (UIStyleHelper.IsMobile) UIStyleHelper.ApplyAutoSize(_stepBadgeText, 12f, 14.5f);
             UIStyleHelper.StretchFull(_stepBadgeText.rectTransform, 10f, 0f);
 
             // 视角切换组（-1=上帝视角, 0..N-1=直切对应角色主视角，按 3~6 人自动适配胶囊宽度）
             _seatCount = record != null ? record.EffectivePlayerCount : GameState.DefaultPlayerCount;
             var perspRow = UIStyleHelper.CreateRect("PerspectiveRow", row1);
             perspRow.anchorMin = new Vector2(0f, 0f);
-            perspRow.anchorMax = new Vector2(0f, 1f);
-            perspRow.pivot = new Vector2(0f, 0.5f);
-            perspRow.anchoredPosition = new Vector2(236f, 0f);
-            perspRow.sizeDelta = new Vector2(656f, 0f);
+            perspRow.anchorMax = new Vector2(1f, 1f);
+            perspRow.offsetMin = new Vector2(stepW + 10f, 0f);
+            perspRow.offsetMax = new Vector2(-(exitW + prisonerW + 24f), 0f);
             var phlg = perspRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             phlg.spacing = _seatCount >= 6 ? 4f : 6f;
             phlg.childAlignment = TextAnchor.MiddleLeft;
-            phlg.childControlWidth = false;
+            phlg.childControlWidth = UIStyleHelper.IsMobile;
             phlg.childControlHeight = true;
+            phlg.childForceExpandWidth = UIStyleHelper.IsMobile;
             phlg.childForceExpandHeight = true;
 
             float godW = _seatCount >= 6 ? 80f : 90f;
             float seatW = _seatCount <= 3 ? 146f : (_seatCount == 4 ? 124f : (_seatCount == 5 ? 104f : 89f));
-            AddPerspectivePill(perspRow, -1, "上帝视角", godW);
+            AddPerspectivePill(perspRow, -1, "上帝视角", godW, row1H);
             for (int p = 0; p < _seatCount; p++)
             {
                 string seatName = (record != null && record.Seats != null && p < record.Seats.Length && !string.IsNullOrEmpty(record.Seats[p].DisplayName))
@@ -109,7 +124,7 @@ namespace ColdHer.UI
                     : $"座位{p + 1}";
                 if (record != null && p == record.LocalViewerSeat && seatName != "你")
                     seatName = _seatCount >= 6 ? $"{seatName}*" : $"{seatName}(你)";
-                AddPerspectivePill(perspRow, p, $"{p + 1}号·{seatName}", seatW);
+                AddPerspectivePill(perspRow, p, $"{p + 1}号·{seatName}", seatW, row1H);
             }
 
             // 犯人追踪徽章
@@ -118,23 +133,21 @@ namespace ColdHer.UI
             _prisonerBadgeBg.rectTransform.anchorMin = new Vector2(1f, 0f);
             _prisonerBadgeBg.rectTransform.anchorMax = new Vector2(1f, 1f);
             _prisonerBadgeBg.rectTransform.pivot = new Vector2(1f, 0.5f);
-            _prisonerBadgeBg.rectTransform.anchoredPosition = new Vector2(-114f, 0f);
-            _prisonerBadgeBg.rectTransform.sizeDelta = new Vector2(276f, 0f);
+            _prisonerBadgeBg.rectTransform.anchoredPosition = new Vector2(-(exitW + 12f), 0f);
+            _prisonerBadgeBg.rectTransform.sizeDelta = new Vector2(prisonerW, 0f);
             _prisonerBadgeText = UIStyleHelper.CreateText("Txt", _prisonerBadgeBg.transform, "犯人位置", 13.5f, new Color(1f, 0.88f, 0.80f, 1f), TextAlignmentOptions.Center, bold: true, useSerif: true);
             _prisonerBadgeText.enableWordWrapping = false;
-            _prisonerBadgeText.enableAutoSizing = true;
-            _prisonerBadgeText.fontSizeMin = 11.5f;
-            _prisonerBadgeText.fontSizeMax = 13.5f;
+            UIStyleHelper.ApplyAutoSize(_prisonerBadgeText, 11.5f, 13.5f);
             _prisonerBadgeText.overflowMode = TextOverflowModes.Ellipsis;
             UIStyleHelper.StretchFull(_prisonerBadgeText.rectTransform, 10f, 0f);
 
-            var exitBtn = AddTransportButton(row1, "退出复盘", 102f, UIStyleHelper.ButtonAccentWine, () => OnExitRequested?.Invoke());
+            var exitBtn = AddTransportButton(row1, "退出复盘", exitW, row1H, UIStyleHelper.ButtonAccentWine, () => OnExitRequested?.Invoke());
             var ert = exitBtn.GetComponent<RectTransform>();
             ert.anchorMin = new Vector2(1f, 0f);
             ert.anchorMax = new Vector2(1f, 1f);
             ert.pivot = new Vector2(1f, 0.5f);
             ert.anchoredPosition = Vector2.zero;
-            ert.sizeDelta = new Vector2(102f, 0f);
+            ert.sizeDelta = new Vector2(exitW, 0f);
 
             // ========== 第 2 行：嵌入深绒布关键事件解说槽 ==========
             var narrationTray = UIStyleHelper.CreateVelvetTray("NarrationTray", drt, 0.95f);
@@ -142,14 +155,12 @@ namespace ColdHer.UI
             narrationTray.rectTransform.anchorMin = new Vector2(0f, 1f);
             narrationTray.rectTransform.anchorMax = new Vector2(1f, 1f);
             narrationTray.rectTransform.pivot = new Vector2(0.5f, 1f);
-            narrationTray.rectTransform.anchoredPosition = new Vector2(0f, -48f);
-            narrationTray.rectTransform.sizeDelta = new Vector2(-36f, 34f);
+            narrationTray.rectTransform.anchoredPosition = new Vector2(0f, row2Y);
+            narrationTray.rectTransform.sizeDelta = new Vector2(-36f, row2H);
 
             _narrationText = UIStyleHelper.CreateText("NarrationTxt", narrationTray.transform, "", 15f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineLeft, bold: false, useSerif: true);
             _narrationText.enableWordWrapping = false;
-            _narrationText.enableAutoSizing = true;
-            _narrationText.fontSizeMin = 12f;
-            _narrationText.fontSizeMax = 15f;
+            UIStyleHelper.ApplyAutoSize(_narrationText, 12f, 15f);
             _narrationText.overflowMode = TextOverflowModes.Ellipsis;
             UIStyleHelper.StretchFull(_narrationText.rectTransform, 16f, 2f);
 
@@ -159,42 +170,52 @@ namespace ColdHer.UI
             row3.anchorMax = new Vector2(1f, 0f);
             row3.pivot = new Vector2(0.5f, 0f);
             row3.anchoredPosition = new Vector2(0f, 11f);
-            row3.sizeDelta = new Vector2(-36f, 34f);
+            row3.sizeDelta = new Vector2(-36f, row3H);
+
+            float btnScale = UIStyleHelper.Pick(1f, 1.48f, 1.24f);
+            float wStart = Mathf.Round(56f * btnScale);
+            float wPrev = Mathf.Round(74f * btnScale);
+            float wPlay = Mathf.Round(76f * btnScale);
+            float wNext = Mathf.Round(74f * btnScale);
+            float wEnd = Mathf.Round(56f * btnScale);
+            float wSpd = Mathf.Round(50f * btnScale);
+            float btnGap = UIStyleHelper.Pick(6f, 8f, 7f);
+            float groupW = wStart + wPrev + wPlay + wNext + wEnd + wSpd + btnGap * 5f + 8f;
 
             var btnGroup = UIStyleHelper.CreateRect("TransportBtns", row3);
             btnGroup.anchorMin = new Vector2(0f, 0f);
             btnGroup.anchorMax = new Vector2(0f, 1f);
             btnGroup.pivot = new Vector2(0f, 0.5f);
             btnGroup.anchoredPosition = Vector2.zero;
-            btnGroup.sizeDelta = new Vector2(430f, 0f);
+            btnGroup.sizeDelta = new Vector2(groupW, 0f);
             var bhlg = btnGroup.gameObject.AddComponent<HorizontalLayoutGroup>();
-            bhlg.spacing = 6f;
+            bhlg.spacing = btnGap;
             bhlg.childAlignment = TextAnchor.MiddleLeft;
             bhlg.childControlWidth = false;
             bhlg.childControlHeight = true;
             bhlg.childForceExpandHeight = true;
 
-            AddTransportButton(btnGroup, "开局", 56f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(0));
-            AddTransportButton(btnGroup, "上一步", 74f, UIStyleHelper.ButtonNormal, () => OnStepPrev?.Invoke());
-            var playBtn = AddTransportButton(btnGroup, "播放", 76f, UIStyleHelper.ButtonAccentJade, () => OnTogglePlay?.Invoke());
+            AddTransportButton(btnGroup, "开局", wStart, row3H, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(0));
+            AddTransportButton(btnGroup, "上一步", wPrev, row3H, UIStyleHelper.ButtonNormal, () => OnStepPrev?.Invoke());
+            var playBtn = AddTransportButton(btnGroup, "播放", wPlay, row3H, UIStyleHelper.ButtonAccentJade, () => OnTogglePlay?.Invoke());
             _playPauseLabel = playBtn.GetComponentInChildren<TMP_Text>();
-            AddTransportButton(btnGroup, "下一步", 74f, UIStyleHelper.ButtonNormal, () => OnStepNext?.Invoke());
-            AddTransportButton(btnGroup, "终局", 56f, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(Mathf.Max(0, _totalFrames - 1)));
-            var speedBtn = AddTransportButton(btnGroup, "1x", 50f, new Color(0.28f, 0.22f, 0.16f, 0.96f), () => OnToggleSpeed?.Invoke());
+            AddTransportButton(btnGroup, "下一步", wNext, row3H, UIStyleHelper.ButtonNormal, () => OnStepNext?.Invoke());
+            AddTransportButton(btnGroup, "终局", wEnd, row3H, UIStyleHelper.ButtonNormal, () => OnSeekFrame?.Invoke(Mathf.Max(0, _totalFrames - 1)));
+            var speedBtn = AddTransportButton(btnGroup, "1x", wSpd, row3H, new Color(0.28f, 0.22f, 0.16f, 0.96f), () => OnToggleSpeed?.Invoke());
             _speedLabel = speedBtn.GetComponentInChildren<TMP_Text>();
 
             // 右侧时间轴轨道 + 关键帧彩色标点层
             var sliderWrap = UIStyleHelper.CreateRect("TimelineWrap", row3);
             sliderWrap.anchorMin = new Vector2(0f, 0f);
             sliderWrap.anchorMax = new Vector2(1f, 1f);
-            sliderWrap.offsetMin = new Vector2(436f, 0f);
-            sliderWrap.offsetMax = new Vector2(-8f, 0f);
+            sliderWrap.offsetMin = new Vector2(groupW + 10f, 0f);
+            sliderWrap.offsetMax = new Vector2(-12f, 0f);
 
             var sliderGo = new GameObject("TimelineSlider", typeof(RectTransform), typeof(Slider));
             sliderGo.transform.SetParent(sliderWrap, false);
             var srt = sliderGo.GetComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0f, 0.34f);
-            srt.anchorMax = new Vector2(1f, 0.66f);
+            srt.anchorMin = new Vector2(0f, UIStyleHelper.IsMobile ? 0.22f : 0.34f);
+            srt.anchorMax = new Vector2(1f, UIStyleHelper.IsMobile ? 0.56f : 0.66f);
             srt.offsetMin = Vector2.zero;
             srt.offsetMax = Vector2.zero;
 
@@ -206,9 +227,17 @@ namespace ColdHer.UI
             var fill = UIStyleHelper.CreateTintedPill("Fill", fillArea, new Color(0.76f, 0.56f, 0.26f, 0.95f));
             UIStyleHelper.StretchFull(fill.rectTransform);
 
+            float handleSize = UIStyleHelper.Pick(20f, 40f, 30f);
             var handleArea = UIStyleHelper.CreateRect("HandleArea", srt);
-            UIStyleHelper.StretchFull(handleArea);
-            var handle = UIStyleHelper.CreateDot("Handle", handleArea, 20f, UIStyleHelper.AccentGold);
+            handleArea.anchorMin = new Vector2(0f, 0.5f);
+            handleArea.anchorMax = new Vector2(1f, 0.5f);
+            handleArea.pivot = new Vector2(0.5f, 0.5f);
+            handleArea.anchoredPosition = Vector2.zero;
+            handleArea.sizeDelta = new Vector2(0f, handleSize);
+            var handle = UIStyleHelper.CreateDot("Handle", handleArea, handleSize, UIStyleHelper.AccentGold);
+            handle.rectTransform.sizeDelta = new Vector2(handleSize, 0f);
+            handle.preserveAspect = true;
+            handle.raycastTarget = true;
 
             _timelineSlider = sliderGo.GetComponent<Slider>();
             _timelineSlider.fillRect = fill.rectTransform;
@@ -224,17 +253,40 @@ namespace ColdHer.UI
             });
 
             _markerLayer = UIStyleHelper.CreateRect("KeyframeMarkers", sliderWrap);
-            _markerLayer.anchorMin = new Vector2(0f, 0.68f);
+            _markerLayer.anchorMin = new Vector2(0f, UIStyleHelper.IsMobile ? 0.60f : 0.68f);
             _markerLayer.anchorMax = new Vector2(1f, 1f);
             _markerLayer.offsetMin = Vector2.zero;
             _markerLayer.offsetMax = Vector2.zero;
             BuildKeyframeMarkers(record);
+
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged += HandleLayoutMetricsChanged;
+                HandleLayoutMetricsChanged(_mobileCanvas.CurrentInsets, _mobileCanvas.CurrentCanvasSize);
+            }
         }
 
-        private void AddPerspectivePill(Transform parent, int seatIndex, string label, float width)
+        private void OnDestroy()
+        {
+            if (_mobileCanvas != null)
+            {
+                _mobileCanvas.OnLayoutMetricsChanged -= HandleLayoutMetricsChanged;
+            }
+        }
+
+        private void HandleLayoutMetricsChanged(UiSafeInsets insets, Vector2 canvasSize)
+        {
+            if (_deckRect == null) return;
+            float maxDeckW = Mathf.Max(900f, canvasSize.x - insets.Left - insets.Right - 28f);
+            float desiredW = UIStyleHelper.Pick(1340f, 1740f, 1540f);
+            _deckRect.sizeDelta = new Vector2(Mathf.Min(desiredW, maxDeckW), _deckRect.sizeDelta.y);
+            _deckRect.anchoredPosition = new Vector2((insets.Left - insets.Right) * 0.5f, -10f - insets.Top);
+        }
+
+        private void AddPerspectivePill(Transform parent, int seatIndex, string label, float width, float height)
         {
             var img = UIStyleHelper.CreateTintedPill($"Persp_{seatIndex}", parent, new Color(0.18f, 0.15f, 0.13f, 0.94f));
-            img.rectTransform.sizeDelta = new Vector2(width, 32f);
+            img.rectTransform.sizeDelta = new Vector2(width, height);
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             int captured = seatIndex;
@@ -242,9 +294,7 @@ namespace ColdHer.UI
 
             var txt = UIStyleHelper.CreateText("Txt", img.transform, label, 13.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, bold: true, useSerif: true);
             txt.enableWordWrapping = false;
-            txt.enableAutoSizing = true;
-            txt.fontSizeMin = 11f;
-            txt.fontSizeMax = 13.5f;
+            UIStyleHelper.ApplyAutoSize(txt, 11f, 13.5f);
             txt.overflowMode = TextOverflowModes.Ellipsis;
             UIStyleHelper.StretchFull(txt.rectTransform, 6f, 0f);
 
@@ -253,10 +303,10 @@ namespace ColdHer.UI
             _perspectiveLabels.Add(txt);
         }
 
-        private static Button AddTransportButton(Transform parent, string label, float width, Color bg, UnityEngine.Events.UnityAction onClick)
+        private static Button AddTransportButton(Transform parent, string label, float width, float height, Color bg, UnityEngine.Events.UnityAction onClick)
         {
             var btn = UIStyleHelper.CreatePillButton($"Btn_{label}", parent, label, 14f, bg, onClick, useBrassStyle: false);
-            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(width, 32f);
+            btn.GetComponent<RectTransform>().sizeDelta = new Vector2(width, height);
             var txt = btn.GetComponentInChildren<TMP_Text>();
             if (txt != null)
             {
@@ -273,6 +323,7 @@ namespace ColdHer.UI
             if (record == null || record.Frames == null || record.Frames.Count <= 1) return;
 
             int maxIdx = record.Frames.Count - 1;
+            float dotSize = UIStyleHelper.Pick(10f, 24f, 16f);
             for (int i = 0; i < record.Frames.Count; i++)
             {
                 int flags = record.Frames[i].HighlightFlags;
@@ -280,7 +331,7 @@ namespace ColdHer.UI
 
                 Color markerColor = GetPrimaryHighlightColor(flags);
                 float t = i / (float)maxIdx;
-                var dot = UIStyleHelper.CreateDot($"Marker_{i}", _markerLayer, 10f, markerColor);
+                var dot = UIStyleHelper.CreateDot($"Marker_{i}", _markerLayer, dotSize, markerColor);
                 dot.raycastTarget = true;
                 var drt = dot.rectTransform;
                 drt.anchorMin = new Vector2(t, 0.5f);
