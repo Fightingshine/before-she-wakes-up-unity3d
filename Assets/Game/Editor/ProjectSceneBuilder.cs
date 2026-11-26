@@ -604,7 +604,7 @@ namespace ColdHer.Editor
                 return existing;
             }
 
-            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/SimHei.ttf");
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/SourceHanSansSC-Regular.otf");
             if (sourceFont == null)
             {
                 string[] fontGuids = AssetDatabase.FindAssets("t:Font", new[] { "Assets/Game/Resources/Fonts" });
@@ -657,7 +657,7 @@ namespace ColdHer.Editor
         }
 
         /// <summary>
-        /// 构建华文中宋（STZHONGS.TTF）2048×2048 高清动态 TMP 展示字体，供主菜单档案签、印章、横幅与档案大标题使用。
+        /// 构建思源宋体 2048×2048 动态 TMP 展示字体，供标题、印章和档案使用。
         /// </summary>
         private static TMP_FontAsset BuildChineseSerifTmpFont()
         {
@@ -668,10 +668,10 @@ namespace ColdHer.Editor
                 return existing;
             }
 
-            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/STZHONGS.TTF");
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Resources/Fonts/SourceHanSerifSC-Regular.otf");
             if (sourceFont == null)
             {
-                Debug.LogWarning("[ProjectSceneBuilder] 未找到 STZHONGS.TTF，展示字体将回退使用 ChineseTMPFont。");
+                Debug.LogWarning("[ProjectSceneBuilder] 未找到思源宋体，展示字体将回退使用 ChineseTMPFont。");
                 return null;
             }
 

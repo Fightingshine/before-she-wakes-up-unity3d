@@ -61,7 +61,7 @@ namespace ColdHer.Presentation
         }
 
         /// <summary>
-        /// 加载华文中宋（STZHONGS）展示型衬线字体，用于标题、印章、横幅、学生证与档案大标；
+        /// 加载思源宋体，用于标题、印章、横幅、学生证与档案大标。
         /// 若尚未装配则安全回退至常规中文字体。
         /// </summary>
         public static TMP_FontAsset LoadChineseSerifFont()

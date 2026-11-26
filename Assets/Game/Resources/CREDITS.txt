@@ -60,6 +60,10 @@
      （AI 辅助定制生成）。
    - 拟物 UI 精灵与书法艺术字（Assets/Game/Resources/UI/ 44 张）：
      AI 辅助生成并经 Python Pillow 精抠与九宫格规范化处理。
+   - Android 应用图标（Assets/Game/Icons/Android/ 4 张 1024x1024）：
+     app_icon_1024.png / app_icon_round_1024.png / ic_launcher_foreground.png /
+     ic_launcher_background.png；由 seedream-5.5 与 gpt-image-2.6 辅助生成并经
+     Python Pillow 制作 Android Adaptive Icon 安全区前景层与背景层。
    - 程序化光效与古籍封面贴图（Assets/Game/Textures/RoomFx/）：
      window_mullion_cookie.png, moonbeam_shaft.png, moon_disc_glow.png 及 7 套精装书封面+法线，
      100% 由 Tools/download_room_assets.py 使用 Python Pillow 程序化生成。
@@ -70,12 +74,11 @@
      sfx_card_deal, sfx_card_place, sfx_card_flip, sfx_ui_click,
      sfx_heartbeat, sfx_reveal, sfx_victory, sfx_defeat。
 
-5. 字体资源（重要版权提示：非开源，不在 MIT 授权范围内）
+5. 中文字体（SIL Open Font License 1.1）
    路径：Assets/Game/Resources/Fonts/
-   - SimHei.ttf（中易黑体）与 ChineseTMPFont.asset
-   - STZHONGS.TTF（华文中宋）与 ChineseSerifTMPFont.asset
-   - 以上为商业/系统专有字体，仅用于课程演示开箱还原；如需公开发布安装包或商用，
-     请务必替换为思源黑体 (Noto Sans CJK) / 思源宋体 (Source Han Serif) 等 OFL 开源字体。
+   - Source Han Sans SC Regular 2.005R（思源黑体）与 ChineseTMPFont.asset
+   - Source Han Serif SC Regular 2.003R（思源宋体）与 ChineseSerifTMPFont.asset
+   - 原始版权和许可证随包提供，见 StreamingAssets/ThirdPartyLicenses/。
 
 6. 3D 校园角色模型与 VRM 加载插件
    - UniVRM 0.131.4 (com.vrmc.gltf / com.vrmc.univrm，MIT License，VRM Consortium)

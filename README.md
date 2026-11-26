@@ -182,4 +182,4 @@ dotnet run --project Tools\CoreTestRunner\CoreTestRunner.csproj
 
 - **原创代码协议**：本项目自研源代码、编辑器脚本、离线测试套件与文档采用 **[MIT License](LICENSE)** 开源。
 - **第三方素材归属**：项目内包含 Poly Haven（CC0 1.0）3D 模型与 PBR 贴图、UniVRM（MIT）、VRoid Studio / Alicia Solid 等 3D 角色模型、AI 辅助生成美术与程序化合成音效，各项素材均遵循各自原始许可条款，**完整清单与使用限制请务必参阅 [ASSETS_ATTRIBUTION.md](ASSETS_ATTRIBUTION.md)**（游戏内亦随包附带 [CREDITS.txt](Assets/Game/Resources/CREDITS.txt)）。
-- **字体特别说明**：`Assets/Game/Resources/Fonts/` 中的系统/商业中文字体（`SimHei.ttf`、`STZHONGS.TTF`）**不在 MIT 开源协议范围内**；若需二次公开发布或用于商业分发，请替换为思源黑体 / 思源宋体等 OFL 开源字体后重新生成字体资产。
+- **中文字体**：思源黑体和思源宋体采用 SIL Open Font License 1.1。完整许可证随安装包提供。 [字体来源与许可](ASSETS_ATTRIBUTION.md#6-中文字体)
