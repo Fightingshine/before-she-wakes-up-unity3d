@@ -26,8 +26,7 @@ namespace ColdHer.UI
         private GameObject _noticeBar;
         private TMP_Text _noticeText;
 
-        private GameObject _encyclopediaModal;
-        private UIMotionJuice _encyclopediaJuice;
+        private RulesGuideModal _rulesGuideModal;
         private GameObject _settingsModal;
         private UIMotionJuice _settingsJuice;
         private GameObject _replayArchiveModal;
@@ -157,13 +156,12 @@ namespace ColdHer.UI
             PlaceTag(replayBtn.GetComponent<RectTransform>(), 8f, -68f - stepY * 2f, 382f, 54f);
 
             var encycBtn = UIStyleHelper.CreatePaperTagButton(
-                "BtnEncyclopedia", tagRoot, "规则速览与角色图鉴", () =>
+                "BtnEncyclopedia", tagRoot, "规则速查与角色图鉴", () =>
                 {
                     AudioManager.EnsureInstance().PlayUiClick();
-                    _encyclopediaModal.SetActive(true);
-                    _encyclopediaJuice?.PlayPopIn(0.92f);
+                    _rulesGuideModal?.Open(RulesGuideModal.TabBackground);
                 },
-                out _, initialBadge: null, withWaxSeal: false, restTiltDeg: 0.45f);
+                out _, initialBadge: "含教学", withWaxSeal: false, restTiltDeg: 0.45f);
             PlaceTag(encycBtn.GetComponent<RectTransform>(), 4f, -68f - stepY * 3f, 382f, 54f);
 
             var setBtn = UIStyleHelper.CreatePaperTagButton(
@@ -236,130 +234,14 @@ namespace ColdHer.UI
         }
 
         /// <summary>
-        /// 黑曜胡桃木与复古黄铜牌桌风：角色调查图鉴。
+        /// 黑曜胡桃木与复古黄铜牌桌风：统一四页签「规则速查、背景设定、13 角色图鉴与新手教学关」。
         /// </summary>
         private void BuildEncyclopediaModal()
         {
-            var bg = UIStyleHelper.CreatePanel("EncyclopediaBackdrop", transform, new Color(0.02f, 0.015f, 0.012f, 0.84f), addOutline: false);
-            UIStyleHelper.StretchFull(bg.rectTransform);
-            _encyclopediaModal = bg.gameObject;
-
-            var win = UIStyleHelper.CreateObsidianModal("EncycWindow", bg.transform, 0.99f).rectTransform;
-            win.anchorMin = new Vector2(0.5f, 0.5f);
-            win.anchorMax = new Vector2(0.5f, 0.5f);
-            win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(1460f, 840f);
-            win.anchoredPosition = new Vector2(0f, -14f);
-            _encyclopediaJuice = win.gameObject.AddComponent<UIMotionJuice>();
-            _encyclopediaJuice.HoverScale = 1f;
-
-            // 破框书法艺术字主标「角色档案」
-            var artTitle = UIStyleHelper.CreateArtTitleBanner("CodexArtTitle", win, "ui_arttitle_codex");
-            artTitle.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            artTitle.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            artTitle.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            artTitle.rectTransform.anchoredPosition = new Vector2(0f, 8f);
-            artTitle.rectTransform.sizeDelta = new Vector2(340f, 160f);
-
-            var seal = UIStyleHelper.CreateIcon("DossierSeal", win, "ui_wax_seal");
-            seal.rectTransform.anchorMin = new Vector2(1f, 1f);
-            seal.rectTransform.anchorMax = new Vector2(1f, 1f);
-            seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-38f, -34f);
-            seal.rectTransform.sizeDelta = new Vector2(52f, 52f);
-            seal.color = new Color(1f, 1f, 1f, 0.86f);
-
-            var subTitle = UIStyleHelper.CreateText("SubTitle", win, "圣莉莉旧校舍 · 全盒 25 张 / 13 角色 · 3人(18张/调和6) · 4人(24张/调和8) · 5人(25张/调和8) · 6人(24张/调和7)", 15f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: false, useSerif: true);
-            subTitle.rectTransform.anchorMin = new Vector2(0.08f, 0.868f);
-            subTitle.rectTransform.anchorMax = new Vector2(0.92f, 0.912f);
-            subTitle.rectTransform.offsetMin = Vector2.zero;
-            subTitle.rectTransform.offsetMax = Vector2.zero;
-
-            var ruleLine = UIStyleHelper.CreateGoldDivider("HeaderRule", win, 0.52f);
-            ruleLine.rectTransform.anchorMin = new Vector2(0.14f, 0.862f);
-            ruleLine.rectTransform.anchorMax = new Vector2(0.86f, 0.865f);
-            ruleLine.rectTransform.offsetMin = Vector2.zero;
-            ruleLine.rectTransform.offsetMax = Vector2.zero;
-
-            // 下凹深绒布内盘承托全部 13 张牌鉴
-            var tray = UIStyleHelper.CreateVelvetTray("CodexTray", win, 0.96f);
-            tray.rectTransform.anchorMin = new Vector2(0.034f, 0.124f);
-            tray.rectTransform.anchorMax = new Vector2(0.966f, 0.852f);
-            tray.rectTransform.offsetMin = Vector2.zero;
-            tray.rectTransform.offsetMax = Vector2.zero;
-
-            var gridRt = UIStyleHelper.CreateRect("CardGrid", tray.transform);
-            UIStyleHelper.StretchFull(gridRt, 14f, 12f);
-
-            var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(256f, 184f);
-            grid.spacing = new Vector2(10f, 10f);
-            grid.childAlignment = TextAnchor.UpperCenter;
-
-            var specs = CardSpec.AllSpecs();
-            for (int i = 0; i < specs.Count; i++)
-            {
-                var spec = specs[i];
-                Color plateTint = GetCodexPlateTint(spec.Type);
-                var item = UIStyleHelper.CreateSuspectPlate($"Item_{spec.ArtKey}", gridRt, plateTint);
-                item.raycastTarget = false;
-
-                var thumbRt = UIStyleHelper.CreateRect("Thumb", item.transform);
-                thumbRt.anchorMin = new Vector2(0.04f, 0.06f);
-                thumbRt.anchorMax = new Vector2(0.44f, 0.94f);
-                thumbRt.offsetMin = Vector2.zero;
-                thumbRt.offsetMax = Vector2.zero;
-                var thumb = thumbRt.gameObject.AddComponent<Image>();
-                thumb.preserveAspect = true;
-                thumb.sprite = ResourceLoader.LoadCardSprite(spec.Type);
-                thumb.raycastTarget = false;
-
-                string countNote = spec.Type == CardType.Book
-                    ? "×2<size=11.5><color=#C8B89A>(5人×3)</color></size>"
-                    : (spec.Type == CardType.Accomplice
-                        ? "×1<size=11.5><color=#C8B89A>(3人移出)</color></size>"
-                        : $"×{spec.CopiesInFourPlayer}");
-                string desc = $"<b><color=#F8E8C8>{spec.DisplayName}</color></b> <color=#E87A72>{countNote}</color>\n"
-                            + $"<size=13.5><color=#8CC8E4>手掌 {spec.Value} · 优先 {spec.VictoryPriority}</color></size>\n"
-                            + $"<size=13><color=#EFE6D5>{spec.ShortAbility}</color></size>\n"
-                            + $"<size=12><color=#B8AB98>{spec.VictoryRule}</color></size>";
-                var txt = UIStyleHelper.CreateText("Info", item.transform, desc, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-                txt.rectTransform.anchorMin = new Vector2(0.46f, 0.06f);
-                txt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
-                txt.rectTransform.offsetMin = Vector2.zero;
-                txt.rectTransform.offsetMax = Vector2.zero;
-            }
-
-            var closeBtn = UIStyleHelper.CreateButton("CloseEncycBtn", win, "合上角色档案", 18.5f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
-            {
-                AudioManager.EnsureInstance().PlayUiClick();
-                _encyclopediaModal.SetActive(false);
-            });
-            var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.044f);
-            crt.anchorMax = new Vector2(0.5f, 0.044f);
-            crt.pivot = new Vector2(0.5f, 0f);
-            crt.sizeDelta = new Vector2(246f, 48f);
-
-            _encyclopediaModal.SetActive(false);
-        }
-
-        private static Color GetCodexPlateTint(CardType type)
-        {
-            switch (type)
-            {
-                case CardType.Prisoner:
-                case CardType.Accomplice:
-                    return new Color(0.34f, 0.17f, 0.17f, 0.96f);
-                case CardType.InfectedPerson:
-                    return new Color(0.17f, 0.27f, 0.22f, 0.96f);
-                case CardType.Alien:
-                    return new Color(0.24f, 0.19f, 0.31f, 0.96f);
-                case CardType.HomeGoer:
-                    return new Color(0.20f, 0.24f, 0.30f, 0.96f);
-                default:
-                    return new Color(0.24f, 0.21f, 0.18f, 0.96f);
-            }
+            _rulesGuideModal = RulesGuideModal.Create(
+                transform,
+                allowTutorialLaunch: true,
+                onLaunchTutorial: TutorialMatchContext.LaunchTutorialMatch);
         }
 
         /// <summary>
@@ -795,6 +677,7 @@ namespace ColdHer.UI
             AudioManager.EnsureInstance().PlayUiClick();
             int resolved = MatchRulePreset.ClampPlayerCount(playerCount);
             if (_playerCountModal != null) _playerCountModal.SetActive(false);
+            TutorialMatchContext.Clear();
             SaveManager.ClearMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
             SaveManager.SelectedPlayerCountForNewMatch = resolved;
@@ -880,6 +763,7 @@ namespace ColdHer.UI
         private void OnClickContinue()
         {
             AudioManager.EnsureInstance().PlayUiClick();
+            TutorialMatchContext.Clear();
             int savedSeats = SaveManager.PeekSnapshotPlayerCount();
             SaveManager.SelectedPlayerCountForNewMatch = savedSeats;
             SaveManager.LoadSavedMatchOnEnterTabletop = true;

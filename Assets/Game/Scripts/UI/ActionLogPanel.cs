@@ -45,6 +45,32 @@ namespace ColdHer.UI
         private TMP_Text[] _bubbleNameTexts = new TMP_Text[MaxBubbleSlots];
         private TMP_Text[] _bubbleTexts = new TMP_Text[MaxBubbleSlots];
         private Coroutine[] _bubbleRoutines = new Coroutine[MaxBubbleSlots];
+        private readonly int[] _bubbleWorldSeats = new int[MaxBubbleSlots];
+        private readonly int[] _bubbleOrders = new int[MaxBubbleSlots];
+        private readonly Vector2[] _bubbleSizes = new Vector2[MaxBubbleSlots];
+        private int _bubbleOrderCounter;
+        private bool _lastInspectorVisible;
+
+        private void Update()
+        {
+            bool anyActive = false;
+            for (int i = 0; i < _bubbleRoots.Length; i++)
+            {
+                if (_bubbleRoots[i] != null && _bubbleRoots[i].activeSelf)
+                {
+                    anyActive = true;
+                    break;
+                }
+            }
+            if (!anyActive) return;
+
+            bool inspVisible = IsCardInspectorVisible();
+            if (inspVisible != _lastInspectorVisible)
+            {
+                _lastInspectorVisible = inspVisible;
+                RelayoutActiveBubbles();
+            }
+        }
 
         // F2 答辩演示 AI 推理意图面板
         private GameObject _demoReasoningRoot;
@@ -260,6 +286,7 @@ namespace ColdHer.UI
                 _bubbleNameTagRects[i] = nrt;
                 _bubbleNameTexts[i] = nameTxt;
                 _bubbleTexts[i] = txt;
+                _bubbleWorldSeats[i] = -1;
                 _bubbleRoots[i].SetActive(false);
             }
 
@@ -506,42 +533,153 @@ namespace ColdHer.UI
             if (_bubbleRects[idx] != null)
             {
                 _bubbleRects[idx].sizeDelta = new Vector2(targetW, targetH);
-                PositionBubbleNearStudentHead(idx, worldSeatId, targetW, targetH);
+                _bubbleWorldSeats[idx] = worldSeatId;
+                _bubbleSizes[idx] = new Vector2(targetW, targetH);
+                _bubbleOrders[idx] = ++_bubbleOrderCounter;
+                _bubbleRects[idx].SetAsLastSibling();
+                RelayoutActiveBubbles();
             }
 
             _bubbleJuices[idx]?.PlayPopIn(0.76f);
             _bubbleRoutines[idx] = StartCoroutine(HideBubbleAfterDelay(idx));
         }
 
-        private void PositionBubbleNearStudentHead(int idx, int worldSeatId, float bubbleW, float bubbleH)
+        public void HideAllBubbles()
         {
-            if (worldSeatId < 0 || _bubbleRects[idx] == null) return;
+            for (int i = 0; i < _bubbleRoots.Length; i++)
+            {
+                if (_bubbleRoutines[i] != null)
+                {
+                    StopCoroutine(_bubbleRoutines[i]);
+                    _bubbleRoutines[i] = null;
+                }
+                if (_bubbleRoots[i] != null) _bubbleRoots[i].SetActive(false);
+                _bubbleWorldSeats[i] = -1;
+            }
+        }
+
+        /// <summary>
+        /// 统一对当前全部活跃漫画对白气泡做二维防重叠排布（兼容 3~6 人密集同屏发言）：
+        /// 同时避让顶部中央防腐针筒/引导条、右侧检视框（若开启）与邻座角色面部，彻底杜绝气泡相互遮盖。
+        /// </summary>
+        private void RelayoutActiveBubbles()
+        {
             Camera cam = Camera.main;
             var parentRect = transform as RectTransform;
             if (cam == null || parentRect == null) return;
-            if (!SeatedStudentController.TryGetStudentHeadWorldPosition(worldSeatId, out Vector3 headWorld)) return;
-
-            Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
-            if (screenPos.z <= 0.05f) return;
 
             var canvas = GetComponentInParent<Canvas>();
             Camera uiCam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) ? canvas.worldCamera : null;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt)) return;
-
-            bool placeToLeft = localPt.x > 80f;
-            ApplyBubbleTailSide(_bubbleTailRects[idx], _bubbleNameTagRects[idx], tailRight: placeToLeft);
-
-            float offsetX = placeToLeft ? -(bubbleW * 0.42f + 44f) : (bubbleW * 0.42f + 44f);
-            float offsetY = 104f;
             Vector2 halfCanvas = parentRect.rect.size * 0.5f;
-            Vector2 targetPos = localPt + new Vector2(offsetX, offsetY);
-            targetPos.x = Mathf.Clamp(targetPos.x, -halfCanvas.x + bubbleW * 0.5f + 22f, halfCanvas.x - bubbleW * 0.5f - 22f);
-            targetPos.y = Mathf.Clamp(targetPos.y, -halfCanvas.y + bubbleH * 0.5f + 48f, halfCanvas.y - bubbleH * 0.5f - 122f);
+            if (halfCanvas.x <= 1f || halfCanvas.y <= 1f) return;
 
-            var rt = _bubbleRects[idx];
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = targetPos;
+            var inputs = new List<DialogueBubbleLayoutSolver.BubbleInput>(MaxBubbleSlots);
+            for (int i = 0; i < MaxBubbleSlots; i++)
+            {
+                if (_bubbleRoots[i] == null || !_bubbleRoots[i].activeSelf || _bubbleRects[i] == null) continue;
+                Vector2 headLocal = ResolveHeadLocalPoint(i, _bubbleWorldSeats[i], cam, parentRect, uiCam, halfCanvas);
+                Vector2 size = _bubbleSizes[i].x > 1f ? _bubbleSizes[i] : _bubbleRects[i].sizeDelta;
+                inputs.Add(new DialogueBubbleLayoutSolver.BubbleInput
+                {
+                    SlotIndex = i,
+                    HeadX = headLocal.x,
+                    HeadY = headLocal.y,
+                    Width = size.x,
+                    Height = size.y,
+                    Order = _bubbleOrders[i]
+                });
+            }
+
+            if (inputs.Count == 0) return;
+
+            _lastInspectorVisible = IsCardInspectorVisible();
+            var cfg = DialogueBubbleLayoutSolver.LayoutConfig.CreateDefault(
+                halfCanvas.x,
+                halfCanvas.y,
+                _lastInspectorVisible,
+                IsTutorialMentorVisible());
+            cfg.CharacterHeadZones = CollectCharacterHeadZones(cam, parentRect, uiCam);
+
+            var solved = DialogueBubbleLayoutSolver.Solve(inputs, cfg);
+            for (int i = 0; i < solved.Length; i++)
+            {
+                var p = solved[i];
+                int slot = p.SlotIndex;
+                if (slot < 0 || slot >= MaxBubbleSlots || _bubbleRects[slot] == null) continue;
+
+                if (p.Hidden)
+                {
+                    if (_bubbleRoutines[slot] != null)
+                    {
+                        StopCoroutine(_bubbleRoutines[slot]);
+                        _bubbleRoutines[slot] = null;
+                    }
+                    if (_bubbleRoots[slot] != null) _bubbleRoots[slot].SetActive(false);
+                    continue;
+                }
+
+                ApplyBubbleTailSide(_bubbleTailRects[slot], _bubbleNameTagRects[slot], tailRight: p.TailRight);
+                var rt = _bubbleRects[slot];
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(p.CenterX, p.CenterY);
+            }
+        }
+
+        private Vector2 ResolveHeadLocalPoint(int slotIdx, int worldSeatId, Camera cam, RectTransform parentRect, Camera uiCam, Vector2 halfCanvas)
+        {
+            if (worldSeatId >= 0 && SeatedStudentController.TryGetStudentHeadWorldPosition(worldSeatId, out Vector3 headWorld))
+            {
+                Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
+                if (screenPos.z > 0.05f && RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt))
+                {
+                    return localPt;
+                }
+            }
+
+            // 兜底：若未绑定 3D 人物或人物暂在镜头外，按槽位均匀散布在画面上中区域
+            float[] fallbackNx = { -0.58f, -0.26f, 0f, 0.26f, 0.58f };
+            float nx = slotIdx >= 0 && slotIdx < fallbackNx.Length ? fallbackNx[slotIdx] : 0f;
+            return new Vector2(halfCanvas.x * nx, halfCanvas.y * 0.22f);
+        }
+
+        private static DialogueBubbleLayoutSolver.Rect2D[] CollectCharacterHeadZones(Camera cam, RectTransform parentRect, Camera uiCam)
+        {
+            var zones = new List<DialogueBubbleLayoutSolver.Rect2D>(GameState.MaxPlayerCount);
+            for (int seat = 0; seat < GameState.MaxPlayerCount; seat++)
+            {
+                if (!SeatedStudentController.TryGetStudentHeadWorldPosition(seat, out Vector3 headWorld)) continue;
+                Vector3 screenPos = cam.WorldToScreenPoint(headWorld);
+                if (screenPos.z <= 0.05f) continue;
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPos, uiCam, out Vector2 localPt)) continue;
+                zones.Add(new DialogueBubbleLayoutSolver.Rect2D(localPt.x - 56f, localPt.x + 56f, localPt.y - 52f, localPt.y + 42f));
+            }
+            return zones.ToArray();
+        }
+
+        private Transform FindCanvasOverlayObject(string relativePath)
+        {
+            var t = transform.Find(relativePath);
+            if (t != null) return t;
+            if (transform.parent != null)
+            {
+                t = transform.parent.Find(relativePath);
+                if (t != null) return t;
+            }
+            var canvas = GetComponentInParent<Canvas>();
+            return canvas != null ? canvas.transform.Find(relativePath) : null;
+        }
+
+        private bool IsCardInspectorVisible()
+        {
+            var insp = FindCanvasOverlayObject("CardInspectorPanel");
+            return insp != null && insp.gameObject.activeInHierarchy;
+        }
+
+        private bool IsTutorialMentorVisible()
+        {
+            var mentor = FindCanvasOverlayObject("TutorialOverlayRoot/TutorialMentorCard");
+            return mentor != null && mentor.gameObject.activeInHierarchy;
         }
 
         private IEnumerator HideBubbleAfterDelay(int idx)
@@ -549,6 +687,7 @@ namespace ColdHer.UI
             yield return new WaitForSeconds(bubbleDuration);
             if (_bubbleRoots[idx] != null) _bubbleRoots[idx].SetActive(false);
             _bubbleRoutines[idx] = null;
+            RelayoutActiveBubbles();
         }
 
         public void ShowDemoReasoning(string text)

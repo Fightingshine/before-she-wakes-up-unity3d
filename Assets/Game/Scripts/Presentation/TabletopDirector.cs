@@ -31,8 +31,10 @@ namespace ColdHer.Presentation
         public bool DemoXrayMode { get; private set; }
         public bool FastSpeedMode { get; private set; }
         public bool IsAnimating { get; private set; }
+        public bool IsTutorialMatch { get; private set; }
         public bool DebugPerspectiveMode => _debugModeActive;
         public int ActiveViewSeat => _debugModeActive && _debugViewSeat >= 0 && _debugViewSeat < SeatCount ? _debugViewSeat : HumanSeat;
+        private bool IsTutorialWelcomeBlocking => IsTutorialMatch && _tutorialSession != null && _tutorialSession.Stage == TutorialStage.Welcome;
 
         public int ToDisplaySeat(int logicalSeat) => logicalSeat < 0 ? -1 : (logicalSeat - HumanSeat + SeatCount) % SeatCount;
         public int ToLogicalSeat(int displaySeat) => (displaySeat + HumanSeat) % SeatCount;
@@ -53,6 +55,8 @@ namespace ColdHer.Presentation
         private bool _debugModeActive;
         private int _debugViewSeat = -1;
         private bool _raycastSubscribed;
+        private TutorialGuideSession _tutorialSession;
+        private TutorialOverlayController _tutorialOverlay;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
 
@@ -225,6 +229,7 @@ namespace ColdHer.Presentation
 
             hudController?.HideStudentDossier();
             hudController?.HideCardInspector();
+            actionLogPanel?.HideAllBubbles();
             ApplyActiveViewSeatVisuals(instantCamera: false);
             _debugOverlay?.UpdateState(GetSeatDisplayNames(), HumanSeat, ActiveViewSeat);
 
@@ -247,6 +252,7 @@ namespace ColdHer.Presentation
             {
                 hudController?.HideStudentDossier();
                 hudController?.HideCardInspector();
+                actionLogPanel?.HideAllBubbles();
                 ApplyActiveViewSeatVisuals(instantCamera: false);
                 if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
                 {
@@ -280,8 +286,29 @@ namespace ColdHer.Presentation
             yield return ResourceLoader.PreloadAllCardTexturesAsync();
 
             Engine = new GameRulesEngine();
-            Engine.EnableReplayRecording(true);
+            IsTutorialMatch = TutorialMatchContext.ConsumePending();
+            Engine.EnableReplayRecording(!IsTutorialMatch);
             Engine.OnGameEventGate += HandleEngineEventWithGate;
+
+            if (IsTutorialMatch)
+            {
+                TutorialScenarioBuilder.CreateTutorialState(out var tutState, out var tutKnowledge);
+                SeatCount = tutState.SeatCount;
+                HumanSeat = TutorialScenarioBuilder.HumanSeatId;
+                _tutorialSession = new TutorialGuideSession();
+                Transform canvas = hudController != null ? hudController.transform : FindObjectOfType<Canvas>()?.transform;
+                if (canvas != null)
+                {
+                    _tutorialOverlay = TutorialOverlayController.Create(
+                        canvas,
+                        OnTutorialBeginLessons,
+                        OnTutorialSkipGuidance,
+                        ReturnToMainMenu);
+                }
+                var tutorialAgents = BuildAgentsForSeats(HumanSeat, tutState);
+                Engine.StartCustomMatch(tutState, tutKnowledge, tutorialAgents, TutorialScenarioBuilder.TutorialSeed, autoRunFirstTurn: true);
+                yield break;
+            }
 
             bool shouldContinue = SaveManager.LoadSavedMatchOnEnterTabletop && SaveManager.HasActiveMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
@@ -441,10 +468,68 @@ namespace ColdHer.Presentation
             if (LanRoomConnection.Existing is LanRoomConnection lan && lan.InLanTable)
             { lan.ReturnToLobby(); return; }
             AudioManager.EnsureInstance().PlayUiClick();
+            if (IsTutorialMatch)
+            {
+                TutorialMatchContext.LaunchTutorialMatch();
+                return;
+            }
             SaveManager.ClearMatchSnapshot();
             SaveManager.LoadSavedMatchOnEnterTabletop = false;
             SaveManager.SelectedPlayerCountForNewMatch = SeatCount;
             SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(SeatCount));
+        }
+
+        private void OnTutorialBeginLessons()
+        {
+            if (!IsTutorialMatch || _tutorialSession == null) return;
+            _tutorialSession.BeginLessons();
+            RefreshTutorialOverlay();
+            if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+            {
+                SetHumanTurnInteractive(true);
+            }
+        }
+
+        private void OnTutorialSkipGuidance()
+        {
+            if (!IsTutorialMatch || _tutorialSession == null) return;
+            _tutorialSession.SkipToFreePlay();
+            RefreshTutorialOverlay();
+            if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+            {
+                SetHumanTurnInteractive(true);
+            }
+        }
+
+        private void RefreshTutorialOverlay()
+        {
+            if (!IsTutorialMatch || _tutorialSession == null || _tutorialOverlay == null || Engine == null) return;
+            if (_tutorialSession.Stage == TutorialStage.Welcome)
+            {
+                _tutorialOverlay.ShowWelcome();
+                return;
+            }
+            var prompt = _tutorialSession.GetCurrentPrompt(Engine.State, HumanSeat);
+            _tutorialOverlay.ShowLesson(prompt, showSkipButton: _tutorialSession.IsActionGuided);
+        }
+
+        private bool CheckTutorialActionAllowed(PlayActionType action)
+        {
+            if (!IsTutorialMatch || _tutorialSession == null || _selectedHandCard == null || Engine == null) return true;
+            if (_tutorialSession.ValidateHumanAction(Engine.State, HumanSeat, _selectedHandCard.CardType, action, out string feedback))
+            {
+                _tutorialOverlay?.ClearFeedback();
+                return true;
+            }
+            _tutorialOverlay?.ShowGuidanceFeedback(feedback);
+            return false;
+        }
+
+        private void NotifyTutorialActionCommitted(PlayActionType action)
+        {
+            if (!IsTutorialMatch || _tutorialSession == null) return;
+            _tutorialSession.NotifyHumanActionCommitted(action);
+            RefreshTutorialOverlay();
         }
 
         public void ReturnToMainMenu()
@@ -459,8 +544,10 @@ namespace ColdHer.Presentation
         public void OnHumanChooseFaceUp()
         {
             if (_selectedHandCard == null || _humanAgent == null) return;
+            if (!CheckTutorialActionAllowed(PlayActionType.FaceUpSkill)) return;
             int cardId = _selectedHandCard.InstanceId;
             ClearCardSelection();
+            NotifyTutorialActionCommitted(PlayActionType.FaceUpSkill);
             _humanAgent.SubmitTurnAction(new TurnActionChoice
             {
                 CardInstanceId = cardId,
@@ -471,8 +558,10 @@ namespace ColdHer.Presentation
         public void OnHumanChoosePreservation()
         {
             if (_selectedHandCard == null || _humanAgent == null) return;
+            if (!CheckTutorialActionAllowed(PlayActionType.Preservation)) return;
             int cardId = _selectedHandCard.InstanceId;
             ClearCardSelection();
+            NotifyTutorialActionCommitted(PlayActionType.Preservation);
             _humanAgent.SubmitTurnAction(new TurnActionChoice
             {
                 CardInstanceId = cardId,
@@ -483,6 +572,7 @@ namespace ColdHer.Presentation
         public void OnHumanChooseDoubtMode()
         {
             if (_selectedHandCard == null) return;
+            if (!CheckTutorialActionAllowed(PlayActionType.Doubt)) return;
             AudioManager.EnsureInstance().PlayUiClick();
             if (slotLayout != null) slotLayout.SetActionPreviewZone(0);
             if (raycastController != null) raycastController.SetDoubtZoneSelectionMode(true);
@@ -600,14 +690,19 @@ namespace ColdHer.Presentation
 
         public void SetHumanTurnInteractive(bool interactive)
         {
+            bool allowInput = interactive && !IsAnimating && !IsTutorialWelcomeBlocking;
             if (raycastController != null)
             {
-                raycastController.InputEnabled = interactive && !IsAnimating;
-                if (!interactive) raycastController.SetDoubtZoneSelectionMode(false);
+                raycastController.InputEnabled = allowInput;
+                if (!allowInput) raycastController.SetDoubtZoneSelectionMode(false);
             }
-            if (!interactive)
+            if (!allowInput)
             {
                 ClearCardSelection();
+            }
+            else if (IsTutorialMatch)
+            {
+                RefreshTutorialOverlay();
             }
             RefreshAllCardVisualStates();
         }
@@ -666,7 +761,7 @@ namespace ColdHer.Presentation
 
         private void HandleCardClicked(CardView card)
         {
-            if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction) return;
+            if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction || IsTutorialWelcomeBlocking) return;
             if (ActiveViewSeat != HumanSeat)
             {
                 string viewName = Engine != null && Engine.State != null ? Engine.State.Players[ActiveViewSeat].SeatName : $"{ActiveViewSeat + 1}号位";
@@ -700,6 +795,7 @@ namespace ColdHer.Presentation
             if (logicalTarget < 0 || logicalTarget >= SeatCount || logicalTarget == HumanSeat) return;
             int cardId = _selectedHandCard.InstanceId;
             ClearCardSelection();
+            NotifyTutorialActionCommitted(PlayActionType.Doubt);
             _humanAgent.SubmitTurnAction(new TurnActionChoice
             {
                 CardInstanceId = cardId,
@@ -799,6 +895,10 @@ namespace ColdHer.Presentation
                                 actionLogPanel.ShowBubble(openSlot, Engine.State.Players[speakerSeat].SeatName, openLine, speakerSeat);
                             }
                         }
+                    }
+                    if (IsTutorialMatch)
+                    {
+                        RefreshTutorialOverlay();
                     }
                     break;
 
@@ -951,21 +1051,33 @@ namespace ColdHer.Presentation
                     break;
 
                 case GameEventType.TurnCompleted:
-                    // 原子回合边界自动存档（终局前每回合写一次快照）
-                    SaveManager.SaveMatchSnapshot(Engine.CreateSnapshot());
+                    // 原子回合边界自动存档（教学关不覆盖玩家正式对局快照）
+                    if (!IsTutorialMatch)
+                    {
+                        SaveManager.SaveMatchSnapshot(Engine.CreateSnapshot());
+                    }
                     SyncAllHUD();
                     break;
 
                 case GameEventType.MatchEnded:
-                    // 终局后退出调试视角、清除断点续局存档、记录战绩并保存本局复盘档案
+                    // 终局后退出调试视角；教学关与正式存档/战绩/复盘档案隔离
                     ExitDebugPerspectiveMode(restoreVisuals: true);
-                    SaveManager.ClearMatchSnapshot();
-                    SaveManager.RecordMatchResult(evt.EndgameResult, HumanSeat, Config);
                     _lastEndgameResult = evt.EndgameResult;
-                    _lastCompletedReplay = Engine.BuildReplayRecord(isLanMatch: false, roomName: string.Empty, localViewerSeat: HumanSeat);
-                    if (_lastCompletedReplay != null)
+                    if (IsTutorialMatch)
                     {
-                        ReplayStorage.Save(_lastCompletedReplay);
+                        _tutorialSession?.MarkMatchCompleted();
+                        RefreshTutorialOverlay();
+                        _lastCompletedReplay = null;
+                    }
+                    else
+                    {
+                        SaveManager.ClearMatchSnapshot();
+                        SaveManager.RecordMatchResult(evt.EndgameResult, HumanSeat, Config);
+                        _lastCompletedReplay = Engine.BuildReplayRecord(isLanMatch: false, roomName: string.Empty, localViewerSeat: HumanSeat);
+                        if (_lastCompletedReplay != null)
+                        {
+                            ReplayStorage.Save(_lastCompletedReplay);
+                        }
                     }
                     if (atmosphereController != null) atmosphereController.SetEndgameFocus(true);
                     yield return PlayEndgameRevealRoutine(evt.EndgameResult);
@@ -973,7 +1085,7 @@ namespace ColdHer.Presentation
             }
 
             IsAnimating = false;
-            if (raycastController != null && _humanAgent != null && _humanAgent.IsAwaitingTurnAction)
+            if (raycastController != null && _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsTutorialWelcomeBlocking)
             {
                 raycastController.InputEnabled = true;
             }

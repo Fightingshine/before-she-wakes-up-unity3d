@@ -157,6 +157,57 @@ namespace ColdHer.Core
             });
         }
 
+        /// <summary>
+        /// 以固定预置开局状态启动牌局（用于可交互新手教学关），正常派发 MatchStarted 动画事件并按标准规则推进。
+        /// </summary>
+        public void StartCustomMatch(
+            GameState initialState,
+            PlayerKnowledgeTracker initialKnowledge,
+            IPlayerAgent[] agents,
+            int seed = 1,
+            bool autoRunFirstTurn = true)
+        {
+            if (initialState == null) throw new ArgumentNullException(nameof(initialState));
+            int seatCount = initialState.SeatCount;
+            if (agents == null || !MatchRulePreset.IsSupported(agents.Length) || agents.Length != seatCount)
+                throw new ArgumentException($"必须提供与牌局人数一致的 {seatCount} 名玩家代理。", nameof(agents));
+
+            _isCancelled = false;
+            _stepQueue.Clear();
+            _pendingDecision = null;
+            _pendingDecisionContinuation = null;
+            _pendingHandChoiceBatch = null;
+            LastEndgameResult = null;
+            _agents = agents;
+            _rng = new Random(seed);
+            AutoAdvanceTurns = autoRunFirstTurn;
+            State = initialState;
+            Knowledge = initialKnowledge ?? new PlayerKnowledgeTracker(seatCount);
+
+            if (IsReplayRecordingEnabled)
+            {
+                if (ReplayRecorder == null) ReplayRecorder = new MatchReplayRecorder();
+                else ReplayRecorder.Reset();
+            }
+
+            int firstPlayer = State.CurrentTurnPlayerId;
+            string startMsg = $"牌局开始！{State.Players[firstPlayer].SeatName} 持有【学生会长】，获得先手。";
+            State.AddLog(startMsg);
+
+            EmitEvent(new GameEvent
+            {
+                EventType = GameEventType.MatchStarted,
+                ActorPlayerId = firstPlayer,
+                Message = startMsg
+            }, () =>
+            {
+                if (AutoAdvanceTurns && State.Phase == GamePhase.InProgress)
+                {
+                    EnqueueStep(BeginCurrentTurn);
+                }
+            });
+        }
+
         public void LoadCustomStateForTest(
             GameState customState,
             PlayerKnowledgeTracker customKnowledge,

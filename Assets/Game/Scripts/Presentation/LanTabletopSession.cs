@@ -320,6 +320,7 @@ namespace ColdHer.Presentation
 
             _gameHud?.HideStudentDossier();
             _gameHud?.HideCardInspector();
+            _logs?.HideAllBubbles();
             ApplyActiveViewSeatVisuals(instantCamera: false);
             _debugOverlay?.UpdateState(GetSeatDisplayNames(), ActiveRoundSeat, ActiveViewSeat);
 

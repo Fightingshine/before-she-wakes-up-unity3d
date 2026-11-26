@@ -236,6 +236,7 @@ namespace CoreTestRunner
             tests.AddRange(LanMatchHostTests.Cases());
             tests.AddRange(ReplayTests.Cases());
             tests.AddRange(MultiPlayerRulesAndLanTests.Cases());
+            tests.AddRange(DialogueAndTutorialTests.Cases());
             if (args != null && args.Length > 0)
             {
                 var requested = new HashSet<string>(args, StringComparer.OrdinalIgnoreCase);
