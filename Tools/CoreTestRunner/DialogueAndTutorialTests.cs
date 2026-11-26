@@ -121,38 +121,55 @@ namespace CoreTestRunner
         {
             TutorialScenarioBuilder.CreateTutorialState(out var state, out _);
             var guide = new TutorialGuideSession();
-            if (guide.Stage != TutorialStage.Welcome)
-                throw new Exception("教学会话初始应处于 Welcome 阶段。");
+            if (guide.Stage != TutorialStage.RuleBriefing || guide.TotalBriefingSlides != 5)
+                throw new Exception("教学会话初始应处于 5 条官方规则逐条导览阶段。");
 
             if (guide.ValidateHumanAction(state, 0, CardType.TopStudent, PlayActionType.FaceUpSkill, out _))
-                throw new Exception("欢迎阶段尚未点击开始前不应放行出牌。");
+                throw new Exception("规则导览尚未读完前不应放行出牌。");
 
-            guide.BeginLessons();
+            // 校验逐条翻页（前进、后退、翻至末尾自动进入实操①）
+            if (!guide.NextBriefingSlide() || guide.BriefingSlideIndex != 1)
+                throw new Exception("NextBriefingSlide 应前进至第 2 条规则。");
+            if (!guide.PrevBriefingSlide() || guide.BriefingSlideIndex != 0)
+                throw new Exception("PrevBriefingSlide 应退回第 1 条规则。");
+
+            for (int i = 0; i < 4; i++) guide.NextBriefingSlide();
+            if (guide.BriefingSlideIndex != 4 || guide.Stage != TutorialStage.RuleBriefing)
+                throw new Exception("翻至第 5 条时仍应停留于最后一条规则。");
+            guide.NextBriefingSlide();
             if (guide.Stage != TutorialStage.PracticeFaceUpSkill)
-                throw new Exception("BeginLessons 后应进入第 1 课。");
+                throw new Exception("读完第 5 条后应进入实战①（正面技能）。");
 
             if (guide.ValidateHumanAction(state, 0, CardType.President, PlayActionType.Preservation, out string fb1) || string.IsNullOrEmpty(fb1))
-                throw new Exception("第 1 课误投调和区应被拦截并返回中文引导文案。");
+                throw new Exception("实战①误投调和区应被拦截并返回中文引导文案。");
 
             if (!guide.ValidateHumanAction(state, 0, CardType.TopStudent, PlayActionType.FaceUpSkill, out _))
-                throw new Exception("第 1 课正面打出【优等生】应通过校验。");
+                throw new Exception("实战①正面打出【优等生】应通过校验。");
             guide.NotifyHumanActionCommitted(PlayActionType.FaceUpSkill);
+            if (guide.Stage != TutorialStage.ExplainTopStudentReveal || !guide.GetMidExplanationSlide().HasValue)
+                throw new Exception("实战①完成后应进入查凶结果解读卡片。");
+
+            guide.AcknowledgeMidExplanation();
             if (guide.Stage != TutorialStage.PracticePreservation)
-                throw new Exception("第 1 课完成后应推进至第 2 课（注入调和区）。");
+                throw new Exception("阅读完查凶解读后应推进至实战②（注入调和区）。");
 
             if (guide.ValidateHumanAction(state, 0, CardType.Monitor, PlayActionType.FaceUpSkill, out _))
-                throw new Exception("第 2 课应要求注入调和区。");
+                throw new Exception("实战②应要求注入调和区。");
             if (!guide.ValidateHumanAction(state, 0, CardType.President, PlayActionType.Preservation, out _))
-                throw new Exception("第 2 课注入调和区应通过校验。");
+                throw new Exception("实战②注入调和区应通过校验。");
             guide.NotifyHumanActionCommitted(PlayActionType.Preservation);
             if (guide.Stage != TutorialStage.PracticeDoubt)
-                throw new Exception("第 2 课完成后应推进至第 3 课（盖章怀疑）。");
+                throw new Exception("实战②完成后应推进至实战③（盖章怀疑）。");
 
             if (!guide.ValidateHumanAction(state, 0, CardType.Discipline, PlayActionType.Doubt, out _))
-                throw new Exception("第 3 课盖章怀疑应通过校验。");
+                throw new Exception("实战③盖章怀疑应通过校验。");
             guide.NotifyHumanActionCommitted(PlayActionType.Doubt);
+            if (guide.Stage != TutorialStage.ExplainEndgameLock || !guide.GetMidExplanationSlide().HasValue)
+                throw new Exception("实战③完成后应弹出底牌锁定与感染者收官解读卡。");
+
+            guide.AcknowledgeMidExplanation();
             if (guide.Stage != TutorialStage.FreePlayToEndgame || !guide.FreeModeUnlocked)
-                throw new Exception("第 3 课完成后应解锁自由收官模式。");
+                throw new Exception("阅读完收官解读后应解锁自由收官模式。");
 
             // 额外校验：任意教学步骤均可一键跳过指引进入自由模式
             var guideSkip = new TutorialGuideSession();

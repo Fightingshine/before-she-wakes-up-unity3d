@@ -23,8 +23,8 @@ namespace ColdHer.UI
 
         private static readonly string[] TabTitles =
         {
-            "背景与胜负",
-            "详细规则",
+            "官方背景与胜负",
+            "官方详细规则",
             "13 角色图鉴",
             "新手教学关"
         };
@@ -217,20 +217,22 @@ namespace ColdHer.UI
             leftTray.rectTransform.offsetMax = Vector2.zero;
 
             string storyText =
-                "<size=20><b><color=#F0CF8E>◆ 故事背景 ·《冰冷的她醒来之前》</color></b></size>\n" +
-                "<size=15.5><color=#EDE3D0>　　暴雨封锁了荒废已久的<b>圣莉莉旧校舍</b>。深夜的密室牌桌中央，沉睡着被称为「冰冷的她」的神秘少女——只有不断往中央药剂槽中注入足量的<b>防腐调和药剂</b>，才能在她醒来之前稳住局势。\n" +
-                "　　围坐在木桌旁的并非全是同伴：表面上大家都是为了完成调和而留校的<b>学生</b>，暗地里却混入了蓄意脱罪的<b>犯人</b>与其<b>共犯</b>、企图令防腐调和彻底失败的<b>感染者</b>、巴不得被众人推上审判台的<b>外星人</b>，以及只想隔岸观火、全身而退的<b>归宅部</b>。</color></size>\n\n" +
-                "<size=19><b><color=#88CBE0>◆ 核心悬念 ·「底牌即真身」</color></b></size>\n" +
-                "<size=15.5><color=#EDE3D0>· 开局时每人分得 <b>4~6 张</b>角色手牌，你的真实阵营并非固定不变，而是由<b>终局时手中最后剩下的那 1 张底牌</b>决定！\n" +
-                "· 随着牌局推进，技能交换、抽牌传牌与主动出牌会不断改写每个人的手牌——上一回合还是好学生，下一回合可能被迫接过烫手的【犯人】！\n" +
-                "· 当全员手牌均只剩 <b>1 张底牌</b>时，「她」正式苏醒，全场亮牌并按右侧双指标与 <b>1 → 5 优先顺序</b>揭晓最终胜者。</color></size>\n\n" +
-                "<size=19><b><color=#E89C8E>◆ 终局双指标结算</color></b></size>\n" +
-                "<size=15.5><color=#EDE3D0>· <b>指标一 · 调和成败</b>：翻开中央调和区全部暗牌，手掌点数总和 <b>≥ 本局目标阈值</b>（3人≥6 / 4人≥8 / 5人≥8 / 6人≥7）即「调和成功」，否则「调和失败」。\n" +
-                "· <b>指标二 · 监禁归属</b>：翻开每人面前的怀疑区暗牌计算总分（负分按 0 计）。分数<b>最高者被监禁</b>；若多人并列最高，则<b>局部平票一并监禁</b>；仅当<b>全员同分</b>时无人被监禁。</color></size>";
+                "<size=19.5><b><color=#F0CF8E>◆ 官方故事背景 ·《冰冷的她醒来之前》</color></b></size>\n" +
+                "<size=15><color=#EDE3D0>　　使感染者突然狂暴化的<b>未知病毒</b>席卷全球，世界随之产生巨变。暴徒汹涌闯入<b>圣莉莉女子学院</b>，惊恐的学生们纷纷逃往荒废的<b>旧校舍</b>避难。虽然「那些家伙」暂时没有发现旧校舍的位置，但少女们只能在这里屏住呼吸、不发出一丝声响，在不安与恐怖中度过了一天。\n" +
+                "　　然而第二天天亮后，众人赫然发现：<b>同伴中的一个人离奇死亡了</b>。由于不知救援何时到来，她们无法对遗体放任不管，只能利用校内有限资源对遗体进行<b>防腐调和（Embalming）处理</b>。然而危机不止于此——在她们之中，竟隐藏着冷酷的<b>犯人</b>、企图破坏调和的<b>感染者</b>，甚至混入了渴望被监禁的<b>外星人</b>与只想脱身的<b>归宅部</b>……</color></size>\n\n" +
+                "<size=18.5><b><color=#88CBE0>◆ 官方核心机制 ·「一牌多用 & 底牌即身份」</color></b></size>\n" +
+                "<size=15><color=#EDE3D0>· <b>无淘汰制 + 一牌多用</b>：玩家扮演领队向角色下达指令（打出手牌），每张牌兼具身份、技能、调和点数与怀疑点数四种用途，全员都会参与至游戏终局。\n" +
+                "· <b>最后 1 张手牌定真身</b>：你的最终身份<b>并非开局固定</b>，而是由终局时<b>手里最后剩下的那 1 张底牌</b>决定！技能换牌与传牌随时可能改写阵营，不到翻牌谁都可能逆转。</color></size>\n\n" +
+                "<size=18.5><b><color=#E89C8E>◆ 官方终局双指标结算</color></b></size>\n" +
+                "<size=15><color=#EDE3D0>· <b>遗体调和</b>：翻开桌心调和区全部暗牌求手掌点数和，<b>≥ 本局目标阈值</b>（3人≥6 / 4人≥8 / 5人≥8 / 6人≥7）即「调和成功」，否则「调和失败」。\n" +
+                "· <b>怀疑与监禁</b>：翻开每人面前怀疑牌求和（<b>负分按 0 计</b>）；最高者被监禁，局部并列最高则<b>一并监禁</b>；<b>仅当全员怀疑点数完全相同时无人被监禁</b>。</color></size>";
 
-            var leftBody = UIStyleHelper.CreateText("StoryBody", leftTray.transform, storyText, 16f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            leftBody.lineSpacing = 4.5f;
-            UIStyleHelper.StretchFull(leftBody.rectTransform, 26f, 20f);
+            var leftBody = UIStyleHelper.CreateText("StoryBody", leftTray.transform, storyText, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            leftBody.lineSpacing = 3.8f;
+            leftBody.enableAutoSizing = true;
+            leftBody.fontSizeMin = 12.5f;
+            leftBody.fontSizeMax = 15.5f;
+            UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 18f);
 
             // 右栏：1 → 5 胜负优先判定链（5 张高辨识度阵营铭板）
             var rightTray = UIStyleHelper.CreateVelvetTray("PriorityTray", page, 0.96f);
@@ -268,11 +270,11 @@ namespace ColdHer.UI
 
             (string titleStr, string descStr, Color tint)[] tiers =
             {
-                ("优先 1 · 外星人（手掌 -1）", "终局底牌为【外星人】且自己被监禁 → 立刻独自截胡获胜！", new Color(0.32f, 0.21f, 0.43f, 0.96f)),
-                ("优先 2 · 感染者（手掌 0）", "终局底牌为【感染者】且中央调和失败（点数未达标）→ 独自获胜！", new Color(0.17f, 0.34f, 0.27f, 0.96f)),
-                ("优先 3 · 犯人 & 共犯（手掌 0）", "底牌为【犯人】者未被监禁 → 【犯人】与【共犯】共同逃脱获胜！", new Color(0.45f, 0.17f, 0.18f, 0.96f)),
-                ("优先 4 · 学生阵营（手掌 1~3）", "中央调和成功且【犯人】已被监禁（或不在场）→ 全体学生共同获胜！", new Color(0.19f, 0.29f, 0.43f, 0.96f)),
-                ("优先 5 · 归宅部（手掌 0）", "若上述优先 1~4 均无人满足获胜条件 → 全体【归宅部】渔翁得利！", new Color(0.38f, 0.30f, 0.17f, 0.96f))
+                ("优先 1 · 外星人（手掌 -1）", "最终底牌为【外星人】且自己被监禁 → 立刻优先截胡独胜！", new Color(0.32f, 0.21f, 0.43f, 0.96f)),
+                ("优先 2 · 感染者（手掌 0）", "最终底牌为【感染者】且遗体调和失败（未达阈值）→ 独自获胜！", new Color(0.17f, 0.34f, 0.27f, 0.96f)),
+                ("优先 3 · 犯人 & 共犯（手掌 0）", "底牌为【犯人】者未被监禁 → 【犯人】与【共犯】共同获胜！", new Color(0.45f, 0.17f, 0.18f, 0.96f)),
+                ("优先 4 · 学生阵营（手掌 1~3）", "调和成功（且前 3 档均未胜）→ 全体学生同胜（被错怪监禁也同胜）！", new Color(0.19f, 0.29f, 0.43f, 0.96f)),
+                ("优先 5 · 归宅部（手掌 0）", "上述优先 1~4 均无人达成胜局 → 全体【归宅部】渔翁得利！", new Color(0.38f, 0.30f, 0.17f, 0.96f))
             };
 
             for (int t = 0; t < tiers.Length; t++)
@@ -308,21 +310,24 @@ namespace ColdHer.UI
             leftTray.rectTransform.offsetMax = Vector2.zero;
 
             string flowText =
-                "<size=19.5><b><color=#F0CF8E>◆ 回合流程与三大行动</color></b></size>\n" +
-                "<size=15><color=#EDE3D0>1. <b>起始先手</b>：发牌后持有<b>【学生会长】</b>者先手，之后按顺时针轮流行动。\n" +
-                "2. <b>三选一出牌</b>：轮到你时，任选 1 张<b>非【犯人】</b>手牌，盖下以下三枚印章之一：\n" +
-                "   · <color=#7CC4D4><b>正面打出（发动技能）</b></color>：翻开置于桌面并立即结算该牌技能，可查牌、换牌、传牌或窃取桌面正面牌。\n" +
-                "   · <color=#7BE09C><b>注入调和区（暗扣）</b></color>：背面扣入桌心调和垫，隐瞒身份并计入终局调和总点。\n" +
-                "   · <color=#F0867E><b>盖章怀疑（暗扣）</b></color>：背面扣到任意一名对手面前，增加对方终局被监禁的风险。</color></size>\n\n" +
-                "<size=19.5><b><color=#F0CF8E>◆ 必读四大关键特例</color></b></size>\n" +
-                "<size=15><color=#EDE3D0>· <b>【犯人】不可主动打出</b>：无论正面技能、调和还是怀疑均禁止选择【犯人】！若想脱手，只能借【班长】互换、【大小姐】抽还、【新闻部】左传或【归宅部】盲换转移。\n" +
-                "· <b>1 张底牌锁定机制</b>：手牌仅剩 1 张时立即锁定并跳过后续回合；锁定者<b>免疫</b>【班长】【大小姐】【新闻部】的移牌，但仍可被扣怀疑牌与【风纪委员】查验。全员锁定即刻结案。\n" +
-                "· <b>【感染者】延迟回手</b>：正面打出当回合不触发效果；若下一次轮到你时仍在场且手牌 ＞ 1 张，可从调和区任拿 1 张暗牌回手。\n" +
-                "· <b>【外星人】查凶伪装</b>：他人发动【优等生】秘密查凶时，【犯人】持有者必定回应，而【外星人】持有者可自主选择<b>伪装回应</b>骗取怀疑票，或保持沉默。</color></size>";
+                "<size=19><b><color=#F0CF8E>◆ 官方游戏准备与回合流程</color></b></size>\n" +
+                "<size=14.8><color=#EDE3D0>1. <b>起始先手</b>：按人数洗混官方牌堆均分后，持有<b>【学生会长】</b>的玩家为起始先手，随后按顺时针轮流行动。\n" +
+                "2. <b>回合三选一</b>：轮到你时，从手牌任选 1 张<b>非【犯人】</b>卡牌执行以下三种行动之一：\n" +
+                "   · <color=#7CC4D4><b>正面打出（发动能力）</b></color>：正面朝上置于自己面前，立即结算角色能力（查凶、看牌、互换、抽还、左传、拾取或转移怀疑）。\n" +
+                "   · <color=#7BE09C><b>背面调和（放入中央）</b></color>：背面朝上扣于桌中央遗体调和区，终局累计手掌点数判定调和成败。\n" +
+                "   · <color=#F0867E><b>背面怀疑（指控他人）</b></color>：背面朝上扣于任意一名其他玩家面前，终局累计其怀疑点数判定监禁归属。</color></size>\n\n" +
+                "<size=19><b><color=#F0CF8E>◆ 官方四大特殊细则（新手必读）</color></b></size>\n" +
+                "<size=14.8><color=#EDE3D0>· <b>【犯人】禁止主动打出</b>：无论正面能力、背面调和还是背面怀疑，均不可主动使用【犯人】；仅能通过【班长】互换、【大小姐】抽还、【新闻部】左传或【归宅部】与调和区盲换移动。\n" +
+                "· <b>最后 1 张手牌锁定</b>：手牌减至 1 张时立刻锁定底牌并跳过后续回合；已锁定者<b>免疫</b>【班长】【大小姐】【新闻部】的换牌/抽牌/传牌，但<b>仍可被扣置怀疑牌及【风纪委员】查验</b>。全员锁定立即终局。\n" +
+                "· <b>【感染者】下回合触发</b>：正面打出当回合不触发效果；下一回合开始时若仍在你正面区（未被【保健委员】拿走）且手牌 ＞ 1 张，可从调和区拿 1 张暗牌回手。\n" +
+                "· <b>【外星人】查凶伪装</b>：他人正面打出【优等生】时，【犯人】持有者必须秘密回应，【外星人】持有者可自主选择<b>伪装为犯人回应</b>或保持沉默。</color></size>";
 
-            var leftBody = UIStyleHelper.CreateText("FlowBody", leftTray.transform, flowText, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            leftBody.lineSpacing = 4.2f;
-            UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 18f);
+            var leftBody = UIStyleHelper.CreateText("FlowBody", leftTray.transform, flowText, 15.2f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            leftBody.lineSpacing = 3.8f;
+            leftBody.enableAutoSizing = true;
+            leftBody.fontSizeMin = 12.2f;
+            leftBody.fontSizeMax = 15.2f;
+            UIStyleHelper.StretchFull(leftBody.rectTransform, 24f, 16f);
 
             // 右栏上：3 ~ 6 人官方牌库预设卡片
             var rightTopTray = UIStyleHelper.CreateVelvetTray("PresetsTray", page, 0.96f);
@@ -454,21 +459,21 @@ namespace ColdHer.UI
             UIStyleHelper.StretchFull(tray.rectTransform);
 
             var headline = UIStyleHelper.CreateText("TutHead", tray.transform,
-                "◆ 圣莉莉旧校舍 · 沉浸式 3D 新手教学关（约 2 分钟上手）", 23f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+                "◆ 圣莉莉女子学院 · 逐条官方规则精讲 & 3D 实战教学关", 22.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             headline.rectTransform.anchorMin = new Vector2(0.05f, 0.855f);
             headline.rectTransform.anchorMax = new Vector2(0.95f, 0.955f);
             headline.rectTransform.offsetMin = Vector2.zero;
             headline.rectTransform.offsetMax = Vector2.zero;
 
             var intro = UIStyleHelper.CreateText("TutIntro", tray.transform,
-                "直接进入 4 人深夜自习室实景牌桌，由手账导师分步引导你亲手打出技能、注入调和药剂、锁定嫌疑犯并体验完整终局裁决。",
-                15.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
+                "零门槛设计：先用 5 页图文卡片逐条讲清官方背景、看牌方式、三选一行动与 1→5 胜负顺序，再在真实 3D 牌桌上分步实操并实时解读结果。",
+                15.2f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
             intro.rectTransform.anchorMin = new Vector2(0.06f, 0.785f);
             intro.rectTransform.anchorMax = new Vector2(0.94f, 0.852f);
             intro.rectTransform.offsetMin = Vector2.zero;
             intro.rectTransform.offsetMax = Vector2.zero;
 
-            // 4 节实操课程卡片横排展示
+            // 4 大教学阶段卡片横排展示
             var cardsRow = UIStyleHelper.CreateRect("LessonCardsRow", tray.transform);
             cardsRow.anchorMin = new Vector2(0.035f, 0.285f);
             cardsRow.anchorMax = new Vector2(0.965f, 0.755f);
@@ -484,10 +489,10 @@ namespace ColdHer.UI
 
             (string num, string title, string cardArt, string desc, Color tint)[] lessons =
             {
-                ("第 1 课", "正面技能 · 秘密查凶", "TopStudent", "持【学生会长】先手开局，亲手打出【优等生】私密探明【犯人】藏身何处。", new Color(0.18f, 0.27f, 0.34f, 0.96f)),
-                ("第 2 课", "中央调和 · 暗扣控点", "President", "学习将高点数学生牌扣入桌心调和区，理解「总和 ≥ 8 点」的调和成功条件。", new Color(0.17f, 0.29f, 0.24f, 0.96f)),
-                ("第 3 课", "盖章怀疑 · 锁定监禁", "Discipline", "结合查凶线索对嫌疑人扣置怀疑牌，体验 3D 点选人物与终局监禁判定机制。", new Color(0.35f, 0.18f, 0.19f, 0.96f)),
-                ("第 4 课", "收官锁定 · 优先裁决", "Prisoner", "解锁自由操作打完终局，亲历 1 张底牌锁定与 1 → 5 优先顺序翻牌揭晓！", new Color(0.29f, 0.23f, 0.17f, 0.96f))
+                ("阶段 1", "5 条官方规则逐条精讲", "President", "逐页讲清官方世界观、底牌真身、手掌点数、三选一行动与 1→5 优先链，彻底不懵圈。", new Color(0.24f, 0.22f, 0.32f, 0.96f)),
+                ("阶段 2", "实操① · 正面技能与解读", "TopStudent", "亲手打出【优等生】秘密查凶，随后弹出专属解读说明【犯人】回应与【外星人】伪装。", new Color(0.18f, 0.27f, 0.34f, 0.96f)),
+                ("阶段 3", "实操②③ · 调和与怀疑", "Discipline", "分步演练暗扣高点数牌注入中央调和区（≥8点），以及 3D 点选嫌疑人扣置怀疑牌。", new Color(0.17f, 0.29f, 0.24f, 0.96f)),
+                ("阶段 4", "底牌锁定与终局结案", "Prisoner", "讲清 1 张底牌锁定与【感染者】特例后解锁自由收官，亲历全员翻底牌与 1→5 裁决！", new Color(0.35f, 0.19f, 0.19f, 0.96f))
             };
 
             for (int i = 0; i < lessons.Length; i++)

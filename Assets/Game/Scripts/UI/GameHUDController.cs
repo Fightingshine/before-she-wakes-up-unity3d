@@ -95,6 +95,11 @@ namespace ColdHer.UI
             _director = director;
         }
 
+        public void OpenRulesGuide(int defaultTab = RulesGuideModal.TabBackground)
+        {
+            _rulesGuideModal?.Open(defaultTab);
+        }
+
         public void InitializeLan(
             UnityEngine.Events.UnityAction openJournal,
             UnityEngine.Events.UnityAction returnToRoom,

@@ -34,7 +34,7 @@ namespace ColdHer.Presentation
         public bool IsTutorialMatch { get; private set; }
         public bool DebugPerspectiveMode => _debugModeActive;
         public int ActiveViewSeat => _debugModeActive && _debugViewSeat >= 0 && _debugViewSeat < SeatCount ? _debugViewSeat : HumanSeat;
-        private bool IsTutorialWelcomeBlocking => IsTutorialMatch && _tutorialSession != null && _tutorialSession.Stage == TutorialStage.Welcome;
+        private bool IsTutorialModalBlocking => IsTutorialMatch && _tutorialSession != null && _tutorialSession.IsWaitingMidExplanation;
 
         public int ToDisplaySeat(int logicalSeat) => logicalSeat < 0 ? -1 : (logicalSeat - HumanSeat + SeatCount) % SeatCount;
         public int ToLogicalSeat(int displaySeat) => (displaySeat + HumanSeat) % SeatCount;
@@ -57,6 +57,7 @@ namespace ColdHer.Presentation
         private bool _raycastSubscribed;
         private TutorialGuideSession _tutorialSession;
         private TutorialOverlayController _tutorialOverlay;
+        private Action _pendingTutorialContinue;
 
         private float SpeedDivisor => (FastSpeedMode && Config != null) ? Mathf.Max(1f, Config.DemoSpeedMultiplier) : 1f;
 
@@ -301,9 +302,12 @@ namespace ColdHer.Presentation
                 {
                     _tutorialOverlay = TutorialOverlayController.Create(
                         canvas,
-                        OnTutorialBeginLessons,
-                        OnTutorialSkipGuidance,
-                        ReturnToMainMenu);
+                        onPrevSlide: OnTutorialPrevSlide,
+                        onNextOrContinue: OnTutorialNextOrContinue,
+                        onSkipBriefing: OnTutorialSkipBriefing,
+                        onSkipGuidance: OnTutorialSkipGuidance,
+                        onReviewRules: () => hudController?.OpenRulesGuide(RulesGuideModal.TabBackground),
+                        onExitTutorial: ReturnToMainMenu);
                 }
                 var tutorialAgents = BuildAgentsForSeats(HumanSeat, tutState);
                 Engine.StartCustomMatch(tutState, tutKnowledge, tutorialAgents, TutorialScenarioBuilder.TutorialSeed, autoRunFirstTurn: true);
@@ -479,7 +483,41 @@ namespace ColdHer.Presentation
             SceneTransitionOverlay.EnsureInstance().LoadSceneAsync(MatchRulePreset.GetSceneName(SeatCount));
         }
 
-        private void OnTutorialBeginLessons()
+        private void OnTutorialPrevSlide()
+        {
+            if (!IsTutorialMatch || _tutorialSession == null) return;
+            if (_tutorialSession.PrevBriefingSlide())
+            {
+                RefreshTutorialOverlay();
+            }
+        }
+
+        private void OnTutorialNextOrContinue()
+        {
+            if (!IsTutorialMatch || _tutorialSession == null) return;
+            if (_tutorialSession.Stage == TutorialStage.RuleBriefing)
+            {
+                bool stayedInBriefing = _tutorialSession.NextBriefingSlide();
+                RefreshTutorialOverlay();
+                if (!stayedInBriefing && _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+                {
+                    SetHumanTurnInteractive(true);
+                }
+                return;
+            }
+
+            if (_tutorialSession.Stage == TutorialStage.ExplainTopStudentReveal
+                || _tutorialSession.Stage == TutorialStage.ExplainEndgameLock)
+            {
+                _tutorialSession.AcknowledgeMidExplanation();
+                RefreshTutorialOverlay();
+                var resume = _pendingTutorialContinue;
+                _pendingTutorialContinue = null;
+                resume?.Invoke();
+            }
+        }
+
+        private void OnTutorialSkipBriefing()
         {
             if (!IsTutorialMatch || _tutorialSession == null) return;
             _tutorialSession.BeginLessons();
@@ -495,7 +533,13 @@ namespace ColdHer.Presentation
             if (!IsTutorialMatch || _tutorialSession == null) return;
             _tutorialSession.SkipToFreePlay();
             RefreshTutorialOverlay();
-            if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
+            var resume = _pendingTutorialContinue;
+            _pendingTutorialContinue = null;
+            if (resume != null)
+            {
+                resume.Invoke();
+            }
+            else if (_humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsAnimating)
             {
                 SetHumanTurnInteractive(true);
             }
@@ -504,13 +548,47 @@ namespace ColdHer.Presentation
         private void RefreshTutorialOverlay()
         {
             if (!IsTutorialMatch || _tutorialSession == null || _tutorialOverlay == null || Engine == null) return;
-            if (_tutorialSession.Stage == TutorialStage.Welcome)
+
+            if (_tutorialSession.Stage == TutorialStage.RuleBriefing)
             {
-                _tutorialOverlay.ShowWelcome();
+                var slide = _tutorialSession.CurrentBriefingSlide;
+                bool isLast = _tutorialSession.BriefingSlideIndex >= _tutorialSession.TotalBriefingSlides - 1;
+                string btnLabel = isLast
+                    ? "听懂了！开始实战演练 ① →"
+                    : $"下一条规则（{_tutorialSession.BriefingSlideIndex + 2}/{_tutorialSession.TotalBriefingSlides}）→";
+                _tutorialOverlay.ShowRuleSlide(
+                    slide,
+                    canGoPrev: _tutorialSession.BriefingSlideIndex > 0,
+                    showSkipBriefing: !isLast,
+                    primaryButtonLabel: btnLabel);
+                if (slotLayout != null) slotLayout.SetActionPreviewZone(slide.TableHighlightZone);
                 return;
             }
+
+            var midSlide = _tutorialSession.GetMidExplanationSlide();
+            if (midSlide.HasValue)
+            {
+                string label = _tutorialSession.Stage == TutorialStage.ExplainTopStudentReveal
+                    ? "明白了！观察同学行动 →"
+                    : "懂了！开始自由收官 →";
+                _tutorialOverlay.ShowRuleSlide(
+                    midSlide.Value,
+                    canGoPrev: false,
+                    showSkipBriefing: false,
+                    primaryButtonLabel: label);
+                if (slotLayout != null) slotLayout.SetActionPreviewZone(midSlide.Value.TableHighlightZone);
+                return;
+            }
+
             var prompt = _tutorialSession.GetCurrentPrompt(Engine.State, HumanSeat);
             _tutorialOverlay.ShowLesson(prompt, showSkipButton: _tutorialSession.IsActionGuided);
+
+            // 仅在玩家未选牌且未进入怀疑选人时，用柔和桌面光圈指引当前课程对应的目标区域
+            if (_selectedHandCard == null && (raycastController == null || (!raycastController.IsSelectingDoubtZone && !raycastController.IsSelectingPlayerTarget)))
+            {
+                int glow = (prompt.TableHighlightZone == 1 || prompt.TableHighlightZone == 2) ? prompt.TableHighlightZone : 0;
+                if (slotLayout != null) slotLayout.SetActionPreviewZone(glow);
+            }
         }
 
         private bool CheckTutorialActionAllowed(PlayActionType action)
@@ -529,7 +607,11 @@ namespace ColdHer.Presentation
         {
             if (!IsTutorialMatch || _tutorialSession == null) return;
             _tutorialSession.NotifyHumanActionCommitted(action);
-            RefreshTutorialOverlay();
+            // 若进入实战解读/收官说明阶段，等本回合完整动画与私密查验弹窗结束后在 TurnCompleted 边界再弹出解读卡
+            if (!_tutorialSession.IsWaitingMidExplanation)
+            {
+                RefreshTutorialOverlay();
+            }
         }
 
         public void ReturnToMainMenu()
@@ -690,7 +772,7 @@ namespace ColdHer.Presentation
 
         public void SetHumanTurnInteractive(bool interactive)
         {
-            bool allowInput = interactive && !IsAnimating && !IsTutorialWelcomeBlocking;
+            bool allowInput = interactive && !IsAnimating && !IsTutorialModalBlocking;
             if (raycastController != null)
             {
                 raycastController.InputEnabled = allowInput;
@@ -761,7 +843,7 @@ namespace ColdHer.Presentation
 
         private void HandleCardClicked(CardView card)
         {
-            if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction || IsTutorialWelcomeBlocking) return;
+            if (_humanAgent == null || !_humanAgent.IsAwaitingTurnAction || IsTutorialModalBlocking) return;
             if (ActiveViewSeat != HumanSeat)
             {
                 string viewName = Engine != null && Engine.State != null ? Engine.State.Players[ActiveViewSeat].SeatName : $"{ActiveViewSeat + 1}号位";
@@ -919,6 +1001,10 @@ namespace ColdHer.Presentation
                     SyncAllHUD();
                     SeatedStudentController.BroadcastActiveSeat(evt.ActorPlayerId);
                     RefreshDemoReasoningOverlay();
+                    if (IsTutorialMatch && !IsTutorialModalBlocking)
+                    {
+                        RefreshTutorialOverlay();
+                    }
                     if (evt.ActorPlayerId != HumanSeat)
                     {
                         float thinkDelay = UnityEngine.Random.Range(Config.AIThinkDelayMin, Config.AIThinkDelayMax) / SpeedDivisor;
@@ -1057,6 +1143,14 @@ namespace ColdHer.Presentation
                         SaveManager.SaveMatchSnapshot(Engine.CreateSnapshot());
                     }
                     SyncAllHUD();
+                    // 教学关：在刚完成关键实操的回合边界暂停 AI 行动，展示「实战解读 / 收官必读」卡片
+                    if (IsTutorialMatch && _tutorialSession != null && _tutorialSession.IsWaitingMidExplanation)
+                    {
+                        IsAnimating = false;
+                        _pendingTutorialContinue = onContinue;
+                        RefreshTutorialOverlay();
+                        yield break;
+                    }
                     break;
 
                 case GameEventType.MatchEnded:
@@ -1085,7 +1179,7 @@ namespace ColdHer.Presentation
             }
 
             IsAnimating = false;
-            if (raycastController != null && _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsTutorialWelcomeBlocking)
+            if (raycastController != null && _humanAgent != null && _humanAgent.IsAwaitingTurnAction && !IsTutorialModalBlocking)
             {
                 raycastController.InputEnabled = true;
             }

@@ -8,15 +8,32 @@ using UnityEngine.UI;
 namespace ColdHer.UI
 {
     /// <summary>
-    /// 3D 牌桌「新手教学关」引导浮层控制器：
-    /// - 开局先呈现居中欢迎序章卡片（讲清世界观、手牌底牌机制与 3 步实操目标）
-    /// - 进入实操后收拢为左上角紧凑黑曜黄铜「教学导师卡」，绝不遮挡底部 3D 手牌、桌心牌垫与对手人物
-    /// - 实时显示当前课程指令与纠偏反馈，支持随时「跳过指引(自由打)」或「退出教学」
+    /// 3D 牌桌「逐条官方规则教学关」浮层控制器：
+    /// 1. 居中「逐条规则精讲 / 实战解读」图文卡片（左侧大字逐条精讲 + 右侧 2 张实体范例卡面，支持上一条/下一条/跳过精讲直接开练）
+    /// 2. 实战演练期间收拢为左上角紧凑「教学导师卡」（绝不遮挡手牌与3D桌台），支持误操作纠偏提醒、随时「重温5条规则」或「跳过指引/退出教学」
     /// </summary>
     public sealed class TutorialOverlayController : MonoBehaviour
     {
-        private GameObject _welcomeBackdrop;
-        private UIMotionJuice _welcomeJuice;
+        // 居中规则逐条讲解 / 实战解读模态卡
+        private GameObject _slideBackdrop;
+        private UIMotionJuice _slideJuice;
+        private TMP_Text _slideBadgeText;
+        private TMP_Text _slideTitleText;
+        private TMP_Text _slideSubtitleText;
+        private TMP_Text _slideBodyText;
+        private TMP_Text _slideNoteText;
+        private GameObject _sampleCardsContainer;
+        private Image _sampleCardAImg;
+        private TMP_Text _sampleCardALabel;
+        private Image _sampleCardBImg;
+        private TMP_Text _sampleCardBLabel;
+        private Button _prevSlideBtn;
+        private Button _nextSlideBtn;
+        private TMP_Text _nextSlideBtnText;
+        private Button _skipAllBriefingBtn;
+        private Button _exitSlideBtn;
+
+        // 左上角常驻非遮挡教学导师卡
         private GameObject _mentorCardRoot;
         private UIMotionJuice _mentorJuice;
         private TMP_Text _badgeText;
@@ -26,21 +43,32 @@ namespace ColdHer.UI
         private GameObject _feedbackBar;
         private TMP_Text _feedbackText;
         private Button _skipBtn;
-        private Action _onBeginLessons;
+        private Button _reviewRulesBtn;
+
+        private Action _onPrevSlide;
+        private Action _onNextOrContinue;
+        private Action _onSkipBriefing;
         private Action _onSkipGuidance;
+        private Action _onReviewRules;
         private Action _onExitTutorial;
 
         public static TutorialOverlayController Create(
             Transform canvas,
-            Action onBeginLessons,
+            Action onPrevSlide,
+            Action onNextOrContinue,
+            Action onSkipBriefing,
             Action onSkipGuidance,
+            Action onReviewRules,
             Action onExitTutorial)
         {
             var rootRt = UIStyleHelper.CreateRect("TutorialOverlayRoot", canvas);
             UIStyleHelper.StretchFull(rootRt);
             var ctrl = rootRt.gameObject.AddComponent<TutorialOverlayController>();
-            ctrl._onBeginLessons = onBeginLessons;
+            ctrl._onPrevSlide = onPrevSlide;
+            ctrl._onNextOrContinue = onNextOrContinue;
+            ctrl._onSkipBriefing = onSkipBriefing;
             ctrl._onSkipGuidance = onSkipGuidance;
+            ctrl._onReviewRules = onReviewRules;
             ctrl._onExitTutorial = onExitTutorial;
             ctrl.BuildUI(rootRt);
             return ctrl;
@@ -48,87 +76,184 @@ namespace ColdHer.UI
 
         private void BuildUI(Transform root)
         {
-            // 1. 开局欢迎序章弹窗（居中，点击「开始实战教学」后关闭）
-            var bg = UIStyleHelper.CreatePanel("TutorialWelcomeBackdrop", root, new Color(0.02f, 0.015f, 0.012f, 0.78f), addOutline: false);
-            UIStyleHelper.StretchFull(bg.rectTransform);
-            _welcomeBackdrop = bg.gameObject;
+            BuildRuleSlideModal(root);
+            BuildCompactMentorCard(root);
+            _slideBackdrop.SetActive(false);
+            _mentorCardRoot.SetActive(false);
+        }
 
-            var win = UIStyleHelper.CreateObsidianModal("TutorialWelcomeWindow", bg.transform, 0.99f).rectTransform;
+        private void BuildRuleSlideModal(Transform root)
+        {
+            var bg = UIStyleHelper.CreatePanel("TutorialSlideBackdrop", root, new Color(0.018f, 0.014f, 0.011f, 0.78f), addOutline: false);
+            UIStyleHelper.StretchFull(bg.rectTransform);
+            _slideBackdrop = bg.gameObject;
+
+            var win = UIStyleHelper.CreateObsidianModal("TutorialSlideWindow", bg.transform, 0.99f).rectTransform;
             win.anchorMin = new Vector2(0.5f, 0.5f);
             win.anchorMax = new Vector2(0.5f, 0.5f);
             win.pivot = new Vector2(0.5f, 0.5f);
-            win.sizeDelta = new Vector2(820f, 486f);
-            _welcomeJuice = win.gameObject.AddComponent<UIMotionJuice>();
-            _welcomeJuice.HoverScale = 1f;
+            win.sizeDelta = new Vector2(1060f, 600f);
+            _slideJuice = win.gameObject.AddComponent<UIMotionJuice>();
+            _slideJuice.HoverScale = 1f;
 
-            var seal = UIStyleHelper.CreateIcon("WelcomeSeal", win, "ui_wax_seal");
+            // 左上进度胶囊
+            var badgePill = UIStyleHelper.CreateBrassPill("SlideStepBadge", win, 0.95f);
+            badgePill.rectTransform.anchorMin = new Vector2(0f, 1f);
+            badgePill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            badgePill.rectTransform.pivot = new Vector2(0f, 1f);
+            badgePill.rectTransform.anchoredPosition = new Vector2(44f, -38f);
+            badgePill.rectTransform.sizeDelta = new Vector2(246f, 32f);
+            badgePill.raycastTarget = false;
+            _slideBadgeText = UIStyleHelper.CreateText("Txt", badgePill.transform, "官方规则导览 · 第 1 / 5 条", 14f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            UIStyleHelper.StretchFull(_slideBadgeText.rectTransform, 8f, 0f);
+
+            // 右上红蜡印章
+            var seal = UIStyleHelper.CreateIcon("SlideSeal", win, "ui_wax_seal");
             seal.rectTransform.anchorMin = new Vector2(1f, 1f);
             seal.rectTransform.anchorMax = new Vector2(1f, 1f);
             seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-36f, -34f);
+            seal.rectTransform.anchoredPosition = new Vector2(-38f, -34f);
             seal.rectTransform.sizeDelta = new Vector2(50f, 50f);
 
-            var title = UIStyleHelper.CreateText("WelcomeTitle", win, "新手教学关 · 圣莉莉深夜自习室", 27f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
-            title.rectTransform.anchorMin = new Vector2(0.08f, 0.835f);
-            title.rectTransform.anchorMax = new Vector2(0.92f, 0.930f);
-            title.rectTransform.offsetMin = Vector2.zero;
-            title.rectTransform.offsetMax = Vector2.zero;
+            // 主标题与副标题（完整位于顶部黄铜内框之下）
+            _slideTitleText = UIStyleHelper.CreateText("SlideTitle", win, "", 24.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Left, bold: true, useSerif: true);
+            _slideTitleText.enableWordWrapping = false;
+            _slideTitleText.enableAutoSizing = true;
+            _slideTitleText.fontSizeMin = 18f;
+            _slideTitleText.fontSizeMax = 24.5f;
+            _slideTitleText.rectTransform.anchorMin = new Vector2(0.042f, 0.805f);
+            _slideTitleText.rectTransform.anchorMax = new Vector2(0.90f, 0.875f);
+            _slideTitleText.rectTransform.offsetMin = Vector2.zero;
+            _slideTitleText.rectTransform.offsetMax = Vector2.zero;
 
-            var div = UIStyleHelper.CreateGoldDivider("WelcomeDiv", win, 0.56f);
-            div.rectTransform.anchorMin = new Vector2(0.12f, 0.822f);
-            div.rectTransform.anchorMax = new Vector2(0.88f, 0.826f);
+            _slideSubtitleText = UIStyleHelper.CreateText("SlideSub", win, "", 14.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Left, useSerif: true);
+            _slideSubtitleText.rectTransform.anchorMin = new Vector2(0.042f, 0.758f);
+            _slideSubtitleText.rectTransform.anchorMax = new Vector2(0.92f, 0.804f);
+            _slideSubtitleText.rectTransform.offsetMin = Vector2.zero;
+            _slideSubtitleText.rectTransform.offsetMax = Vector2.zero;
+
+            var div = UIStyleHelper.CreateGoldDivider("SlideDiv", win, 0.56f);
+            div.rectTransform.anchorMin = new Vector2(0.042f, 0.746f);
+            div.rectTransform.anchorMax = new Vector2(0.958f, 0.751f);
             div.rectTransform.offsetMin = Vector2.zero;
             div.rectTransform.offsetMax = Vector2.zero;
 
-            var tray = UIStyleHelper.CreateVelvetTray("WelcomeTray", win, 0.96f);
-            tray.rectTransform.anchorMin = new Vector2(0.055f, 0.205f);
-            tray.rectTransform.anchorMax = new Vector2(0.945f, 0.798f);
-            tray.rectTransform.offsetMin = Vector2.zero;
-            tray.rectTransform.offsetMax = Vector2.zero;
+            // 中央双栏天鹅绒正文区：左栏逐条规则精讲（66%），右栏双张实体范例卡面（32%）
+            var bodyTray = UIStyleHelper.CreateVelvetTray("SlideBodyTray", win, 0.96f);
+            bodyTray.raycastTarget = false;
+            bodyTray.rectTransform.anchorMin = new Vector2(0.042f, 0.252f);
+            bodyTray.rectTransform.anchorMax = new Vector2(0.678f, 0.730f);
+            bodyTray.rectTransform.offsetMin = Vector2.zero;
+            bodyTray.rectTransform.offsetMax = Vector2.zero;
 
-            string welcomeBody =
-                "<size=16.5><color=#F0CF8E><b>【案件背景】</b></color></size>\n" +
-                "<size=15><color=#ECE2CE>暴雨之夜，你与三位同学被困在旧校舍。桌心沉睡着「冰冷的她」，必须在她醒来前调和足量防腐药剂（<b>≥ 8 点</b>），同时揪出并监禁暗藏其中的<b>【犯人】</b>！</color></size>\n\n" +
-                "<size=16.5><color=#88CBE0><b>【本关 4 步实战演练】</b></color></size>\n" +
-                "<size=15><color=#ECE2CE>· <b>第 1 课</b>：正面打出【优等生】秘密查凶，锁定谁握着【犯人】；\n" +
-                "· <b>第 2 课</b>：暗扣高点数学生牌注入中央调和区，推进调和达标；\n" +
-                "· <b>第 3 课</b>：盖章怀疑指控嫌疑对手，决定终局谁将被监禁；\n" +
-                "· <b>第 4 课</b>：自由收官至全员剩 1 张底牌锁定，体验完整 1 → 5 终局结案！</color></size>";
+            _slideBodyText = UIStyleHelper.CreateText("SlideBody", bodyTray.transform, "", 15.8f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
+            _slideBodyText.lineSpacing = 4.4f;
+            _slideBodyText.enableAutoSizing = true;
+            _slideBodyText.fontSizeMin = 12.5f;
+            _slideBodyText.fontSizeMax = 15.8f;
+            UIStyleHelper.StretchFull(_slideBodyText.rectTransform, 22f, 16f);
 
-            var bodyTxt = UIStyleHelper.CreateText("WelcomeBody", tray.transform, welcomeBody, 15.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            bodyTxt.lineSpacing = 4.2f;
-            UIStyleHelper.StretchFull(bodyTxt.rectTransform, 26f, 18f);
+            var cardsTray = UIStyleHelper.CreateVelvetTray("SlideCardsTray", win, 0.96f);
+            cardsTray.raycastTarget = false;
+            cardsTray.rectTransform.anchorMin = new Vector2(0.694f, 0.252f);
+            cardsTray.rectTransform.anchorMax = new Vector2(0.958f, 0.730f);
+            cardsTray.rectTransform.offsetMin = Vector2.zero;
+            cardsTray.rectTransform.offsetMax = Vector2.zero;
+            _sampleCardsContainer = cardsTray.gameObject;
 
-            var startBtn = UIStyleHelper.CreateButton("BtnBeginTutorial", win, "开始第 1 课 · 实操教学", 19f, UIStyleHelper.ButtonAccentJade, () =>
+            var cardHeader = UIStyleHelper.CreateText("SampleHead", cardsTray.transform, "◆ 卡面示例", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            cardHeader.rectTransform.anchorMin = new Vector2(0.04f, 0.875f);
+            cardHeader.rectTransform.anchorMax = new Vector2(0.96f, 0.975f);
+            cardHeader.rectTransform.offsetMin = Vector2.zero;
+            cardHeader.rectTransform.offsetMax = Vector2.zero;
+
+            BuildSampleCardSlot(cardsTray.transform, "SampleA", 0.04f, 0.49f, out _sampleCardAImg, out _sampleCardALabel);
+            BuildSampleCardSlot(cardsTray.transform, "SampleB", 0.51f, 0.96f, out _sampleCardBImg, out _sampleCardBLabel);
+
+            // 正文下方高亮记忆要点条
+            var notePlate = UIStyleHelper.CreateSuspectPlate("SlideNotePlate", win, new Color(0.24f, 0.20f, 0.14f, 0.96f));
+            notePlate.raycastTarget = false;
+            notePlate.rectTransform.anchorMin = new Vector2(0.042f, 0.156f);
+            notePlate.rectTransform.anchorMax = new Vector2(0.958f, 0.236f);
+            notePlate.rectTransform.offsetMin = Vector2.zero;
+            notePlate.rectTransform.offsetMax = Vector2.zero;
+
+            _slideNoteText = UIStyleHelper.CreateText("SlideNote", notePlate.transform, "", 14.8f, new Color(0.98f, 0.88f, 0.64f, 1f), TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
+            _slideNoteText.enableAutoSizing = true;
+            _slideNoteText.fontSizeMin = 11.5f;
+            _slideNoteText.fontSizeMax = 14.8f;
+            UIStyleHelper.StretchFull(_slideNoteText.rectTransform, 18f, 4f);
+
+            // 底部按钮行（严格清出 25px 底框安全区）
+            var footer = UIStyleHelper.CreateRect("SlideFooter", win);
+            footer.anchorMin = new Vector2(0.042f, 0.052f);
+            footer.anchorMax = new Vector2(0.958f, 0.136f);
+            footer.offsetMin = Vector2.zero;
+            footer.offsetMax = Vector2.zero;
+
+            _prevSlideBtn = UIStyleHelper.CreateButton("BtnPrevSlide", footer, "← 上一条", 17f, new Color(0.27f, 0.22f, 0.18f, 0.98f), () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
-                _onBeginLessons?.Invoke();
+                _onPrevSlide?.Invoke();
             }, useSerif: true);
-            var srt = startBtn.GetComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0.16f, 0.062f);
-            srt.anchorMax = new Vector2(0.58f, 0.162f);
-            srt.offsetMin = Vector2.zero;
-            srt.offsetMax = Vector2.zero;
+            SetAnchorSpan(_prevSlideBtn.GetComponent<RectTransform>(), 0f, 0f, 0.165f, 1f);
 
-            var exitBtn = UIStyleHelper.CreateButton("BtnExitWelcome", win, "返回主菜单", 18f, new Color(0.30f, 0.24f, 0.19f, 0.98f), () =>
+            _skipAllBriefingBtn = UIStyleHelper.CreateButton("BtnSkipBriefing", footer, "跳过精讲直接开练", 16f, new Color(0.24f, 0.21f, 0.24f, 0.96f), () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _onSkipBriefing?.Invoke();
+            }, useSerif: true);
+            SetAnchorSpan(_skipAllBriefingBtn.GetComponent<RectTransform>(), 0.185f, 0f, 0.415f, 1f);
+
+            _nextSlideBtn = UIStyleHelper.CreateButton("BtnNextSlide", footer, "下一条规则 →", 18.5f, UIStyleHelper.ButtonAccentJade, () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _onNextOrContinue?.Invoke();
+            }, useSerif: true);
+            SetAnchorSpan(_nextSlideBtn.GetComponent<RectTransform>(), 0.440f, 0f, 0.815f, 1f);
+            _nextSlideBtnText = _nextSlideBtn.GetComponentInChildren<TMP_Text>();
+
+            _exitSlideBtn = UIStyleHelper.CreateButton("BtnExitSlide", footer, "返回主菜单", 16.5f, UIStyleHelper.ButtonAccentWine, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _onExitTutorial?.Invoke();
             }, useSerif: true);
-            var ert = exitBtn.GetComponent<RectTransform>();
-            ert.anchorMin = new Vector2(0.62f, 0.062f);
-            ert.anchorMax = new Vector2(0.86f, 0.162f);
-            ert.offsetMin = Vector2.zero;
-            ert.offsetMax = Vector2.zero;
+            SetAnchorSpan(_exitSlideBtn.GetComponent<RectTransform>(), 0.835f, 0f, 1f, 1f);
+        }
 
-            // 2. 局内常驻紧凑「教学导师卡」（左上角回合签正下方，零遮挡手牌与3D桌台）
+        private static void BuildSampleCardSlot(Transform parent, string name, float xMin, float xMax, out Image artImg, out TMP_Text captionTxt)
+        {
+            var slot = UIStyleHelper.CreateRect(name, parent);
+            slot.anchorMin = new Vector2(xMin, 0.04f);
+            slot.anchorMax = new Vector2(xMax, 0.86f);
+            slot.offsetMin = Vector2.zero;
+            slot.offsetMax = Vector2.zero;
+
+            var artRt = UIStyleHelper.CreateRect("Art", slot);
+            artRt.anchorMin = new Vector2(0.03f, 0.18f);
+            artRt.anchorMax = new Vector2(0.97f, 0.99f);
+            artRt.offsetMin = Vector2.zero;
+            artRt.offsetMax = Vector2.zero;
+            artImg = artRt.gameObject.AddComponent<Image>();
+            artImg.preserveAspect = true;
+            artImg.raycastTarget = false;
+
+            captionTxt = UIStyleHelper.CreateText("Cap", slot, "", 12.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.Center, useSerif: true);
+            captionTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
+            captionTxt.rectTransform.anchorMax = new Vector2(1f, 0.175f);
+            captionTxt.rectTransform.offsetMin = Vector2.zero;
+            captionTxt.rectTransform.offsetMax = Vector2.zero;
+        }
+
+        private void BuildCompactMentorCard(Transform root)
+        {
             var cardImg = UIStyleHelper.CreateObsidianModal("TutorialMentorCard", root, 0.96f);
             var crt = cardImg.rectTransform;
             crt.anchorMin = new Vector2(0f, 1f);
             crt.anchorMax = new Vector2(0f, 1f);
             crt.pivot = new Vector2(0f, 1f);
             crt.anchoredPosition = new Vector2(22f, -74f);
-            crt.sizeDelta = new Vector2(428f, 268f);
+            crt.sizeDelta = new Vector2(432f, 276f);
             _mentorCardRoot = cardImg.gameObject;
             _mentorJuice = crt.gameObject.AddComponent<UIMotionJuice>();
             _mentorJuice.HoverScale = 1f;
@@ -146,86 +271,113 @@ namespace ColdHer.UI
             badgePill.rectTransform.anchoredPosition = Vector2.zero;
             badgePill.rectTransform.sizeDelta = new Vector2(0f, 26f);
             badgePill.raycastTarget = false;
-            _badgeText = UIStyleHelper.CreateText("BadgeTxt", badgePill.transform, "第 1 / 4 课", 13.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
+            _badgeText = UIStyleHelper.CreateText("BadgeTxt", badgePill.transform, "实战 ① / ③", 13.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
             UIStyleHelper.StretchFull(_badgeText.rectTransform, 6f, 0f);
+
+            // 右上轻量「看规则」快捷胶囊（随时打开四页签规则速查）
+            _reviewRulesBtn = UIStyleHelper.CreatePillButton("ReviewRulesBtn", pad, "规则速查", 12.5f, Color.white, () =>
+            {
+                AudioManager.EnsureInstance().PlayUiClick();
+                _onReviewRules?.Invoke();
+            });
+            var rrt = _reviewRulesBtn.GetComponent<RectTransform>();
+            rrt.anchorMin = new Vector2(1f, 1f);
+            rrt.anchorMax = new Vector2(1f, 1f);
+            rrt.pivot = new Vector2(1f, 1f);
+            rrt.anchoredPosition = Vector2.zero;
+            rrt.sizeDelta = new Vector2(96f, 26f);
 
             _titleText = UIStyleHelper.CreateText("LessonTitle", pad, "", 18f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
             _titleText.enableWordWrapping = false;
             _titleText.enableAutoSizing = true;
             _titleText.fontSizeMin = 14f;
             _titleText.fontSizeMax = 18f;
-            _titleText.rectTransform.anchorMin = new Vector2(0f, 0.70f);
-            _titleText.rectTransform.anchorMax = new Vector2(1f, 0.835f);
+            _titleText.rectTransform.anchorMin = new Vector2(0f, 0.71f);
+            _titleText.rectTransform.anchorMax = new Vector2(1f, 0.84f);
             _titleText.rectTransform.offsetMin = Vector2.zero;
             _titleText.rectTransform.offsetMax = Vector2.zero;
 
             _instructionText = UIStyleHelper.CreateText("LessonInst", pad, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.TopLeft);
-            _instructionText.lineSpacing = 3.5f;
-            _instructionText.rectTransform.anchorMin = new Vector2(0f, 0.415f);
-            _instructionText.rectTransform.anchorMax = new Vector2(1f, 0.685f);
+            _instructionText.lineSpacing = 3.2f;
+            _instructionText.enableAutoSizing = true;
+            _instructionText.fontSizeMin = 12f;
+            _instructionText.fontSizeMax = 14.5f;
+            _instructionText.rectTransform.anchorMin = new Vector2(0f, 0.42f);
+            _instructionText.rectTransform.anchorMax = new Vector2(1f, 0.695f);
             _instructionText.rectTransform.offsetMin = Vector2.zero;
             _instructionText.rectTransform.offsetMax = Vector2.zero;
 
-            _tipText = UIStyleHelper.CreateText("LessonTip", pad, "", 12.8f, UIStyleHelper.TextMuted, TextAlignmentOptions.TopLeft);
-            _tipText.lineSpacing = 2.6f;
-            _tipText.rectTransform.anchorMin = new Vector2(0f, 0.180f);
-            _tipText.rectTransform.anchorMax = new Vector2(1f, 0.400f);
+            _tipText = UIStyleHelper.CreateText("LessonTip", pad, "", 12.6f, UIStyleHelper.TextMuted, TextAlignmentOptions.TopLeft);
+            _tipText.lineSpacing = 2.4f;
+            _tipText.enableAutoSizing = true;
+            _tipText.fontSizeMin = 10.8f;
+            _tipText.fontSizeMax = 12.6f;
+            _tipText.rectTransform.anchorMin = new Vector2(0f, 0.175f);
+            _tipText.rectTransform.anchorMax = new Vector2(1f, 0.405f);
             _tipText.rectTransform.offsetMin = Vector2.zero;
             _tipText.rectTransform.offsetMax = Vector2.zero;
 
-            // 误操作温和提醒条（盖在提示位置上，操作正确后自动消隐）
             var fbImg = UIStyleHelper.CreateTintedPill("FeedbackStrip", pad, new Color(0.48f, 0.15f, 0.15f, 0.96f));
-            fbImg.rectTransform.anchorMin = new Vector2(0f, 0.180f);
-            fbImg.rectTransform.anchorMax = new Vector2(1f, 0.400f);
+            fbImg.rectTransform.anchorMin = new Vector2(0f, 0.175f);
+            fbImg.rectTransform.anchorMax = new Vector2(1f, 0.405f);
             fbImg.rectTransform.offsetMin = Vector2.zero;
             fbImg.rectTransform.offsetMax = Vector2.zero;
             fbImg.raycastTarget = false;
-            _feedbackText = UIStyleHelper.CreateText("FbTxt", fbImg.transform, "", 13f, new Color(1f, 0.92f, 0.82f, 1f), TextAlignmentOptions.MidlineLeft, bold: true);
+            _feedbackText = UIStyleHelper.CreateText("FbTxt", fbImg.transform, "", 12.8f, new Color(1f, 0.92f, 0.82f, 1f), TextAlignmentOptions.MidlineLeft, bold: true);
+            _feedbackText.enableAutoSizing = true;
+            _feedbackText.fontSizeMin = 10.5f;
+            _feedbackText.fontSizeMax = 12.8f;
             UIStyleHelper.StretchFull(_feedbackText.rectTransform, 10f, 4f);
             _feedbackBar = fbImg.gameObject;
             _feedbackBar.SetActive(false);
 
-            // 底部轻量功能按钮：跳过指引 / 退出教学
             _skipBtn = UIStyleHelper.CreatePillButton("SkipTutGuideBtn", pad, "跳过指引(自由打)", 13f, Color.white, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _onSkipGuidance?.Invoke();
             });
-            var skrt = _skipBtn.GetComponent<RectTransform>();
-            skrt.anchorMin = new Vector2(0f, 0f);
-            skrt.anchorMax = new Vector2(0.56f, 0.155f);
-            skrt.offsetMin = Vector2.zero;
-            skrt.offsetMax = Vector2.zero;
+            SetAnchorSpan(_skipBtn.GetComponent<RectTransform>(), 0f, 0f, 0.56f, 0.15f);
 
             var quitTutBtn = UIStyleHelper.CreatePillButton("ExitTutBtn", pad, "退出教学", 13f, UIStyleHelper.ButtonAccentWine, () =>
             {
                 AudioManager.EnsureInstance().PlayUiClick();
                 _onExitTutorial?.Invoke();
             }, useBrassStyle: false);
-            var qrt = quitTutBtn.GetComponent<RectTransform>();
-            qrt.anchorMin = new Vector2(0.60f, 0f);
-            qrt.anchorMax = new Vector2(1f, 0.155f);
-            qrt.offsetMin = Vector2.zero;
-            qrt.offsetMax = Vector2.zero;
-
-            _welcomeBackdrop.SetActive(false);
-            _mentorCardRoot.SetActive(false);
+            SetAnchorSpan(quitTutBtn.GetComponent<RectTransform>(), 0.60f, 0f, 1f, 0.15f);
         }
 
-        public void ShowWelcome()
+        public void ShowRuleSlide(TutorialRuleSlide slide, bool canGoPrev, bool showSkipBriefing, string primaryButtonLabel)
         {
             if (_mentorCardRoot != null) _mentorCardRoot.SetActive(false);
-            if (_welcomeBackdrop != null)
+            if (_slideBackdrop != null)
             {
-                _welcomeBackdrop.SetActive(true);
-                _welcomeBackdrop.transform.SetAsLastSibling();
-                _welcomeJuice?.PlayPopIn(0.92f);
+                bool wasInactive = !_slideBackdrop.activeSelf;
+                _slideBackdrop.SetActive(true);
+                _slideBackdrop.transform.SetAsLastSibling();
+                if (wasInactive) _slideJuice?.PlayPopIn(0.92f);
             }
+
+            if (_slideBadgeText != null) _slideBadgeText.text = slide.StepBadge;
+            if (_slideTitleText != null) _slideTitleText.text = slide.Title;
+            if (_slideSubtitleText != null) _slideSubtitleText.text = slide.Subtitle;
+            if (_slideBodyText != null) _slideBodyText.text = slide.Body;
+            if (_slideNoteText != null) _slideNoteText.text = "★ " + slide.HighlightNote;
+
+            ApplySampleCard(_sampleCardAImg, _sampleCardALabel, slide.SampleCardA);
+            ApplySampleCard(_sampleCardBImg, _sampleCardBLabel, slide.SampleCardB);
+            if (_sampleCardsContainer != null)
+            {
+                _sampleCardsContainer.SetActive(slide.SampleCardA.HasValue || slide.SampleCardB.HasValue);
+            }
+
+            if (_prevSlideBtn != null) _prevSlideBtn.gameObject.SetActive(canGoPrev);
+            if (_skipAllBriefingBtn != null) _skipAllBriefingBtn.gameObject.SetActive(showSkipBriefing);
+            if (_nextSlideBtnText != null) _nextSlideBtnText.text = primaryButtonLabel;
         }
 
         public void ShowLesson(TutorialStepPrompt prompt, bool showSkipButton)
         {
-            if (_welcomeBackdrop != null) _welcomeBackdrop.SetActive(false);
+            if (_slideBackdrop != null) _slideBackdrop.SetActive(false);
             if (_mentorCardRoot != null)
             {
                 bool wasInactive = !_mentorCardRoot.activeSelf;
@@ -255,8 +407,32 @@ namespace ColdHer.UI
 
         public void HideAll()
         {
-            if (_welcomeBackdrop != null) _welcomeBackdrop.SetActive(false);
+            if (_slideBackdrop != null) _slideBackdrop.SetActive(false);
             if (_mentorCardRoot != null) _mentorCardRoot.SetActive(false);
+        }
+
+        private static void ApplySampleCard(Image img, TMP_Text cap, CardType? type)
+        {
+            if (img == null || cap == null) return;
+            if (!type.HasValue)
+            {
+                img.gameObject.SetActive(false);
+                cap.gameObject.SetActive(false);
+                return;
+            }
+            img.gameObject.SetActive(true);
+            cap.gameObject.SetActive(true);
+            img.sprite = ResourceLoader.LoadCardSprite(type.Value);
+            var spec = CardSpec.Get(type.Value);
+            cap.text = $"<b>{spec.DisplayName}</b>\n<color=#B8C6D0>手掌 {spec.Value} · 优先 {spec.VictoryPriority}</color>";
+        }
+
+        private static void SetAnchorSpan(RectTransform rt, float x1, float y1, float x2, float y2)
+        {
+            rt.anchorMin = new Vector2(x1, y1);
+            rt.anchorMax = new Vector2(x2, y2);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
         }
     }
 }
