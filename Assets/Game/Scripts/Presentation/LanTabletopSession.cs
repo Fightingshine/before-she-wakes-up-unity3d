@@ -191,8 +191,8 @@ namespace ColdHer.Presentation
             seal.rectTransform.anchorMin = new Vector2(1f, 1f);
             seal.rectTransform.anchorMax = new Vector2(1f, 1f);
             seal.rectTransform.pivot = new Vector2(1f, 1f);
-            seal.rectTransform.anchoredPosition = new Vector2(-28f, -24f);
-            seal.rectTransform.sizeDelta = new Vector2(52f, 52f);
+            seal.rectTransform.anchoredPosition = new Vector2(-36f, -34f);
+            seal.rectTransform.sizeDelta = new Vector2(50f, 50f);
             seal.color = new Color(1f, 1f, 1f, 0.86f);
 
             var title = UIStyleHelper.CreateText("JournalTitle", win, "私密查验手账", 26f, UIStyleHelper.AccentGold, TextAlignmentOptions.Center, bold: true, useSerif: true);
@@ -244,8 +244,8 @@ namespace ColdHer.Presentation
                 _journal.gameObject.SetActive(false);
             }, useSerif: true);
             var closeRt = closeBtn.GetComponent<RectTransform>();
-            closeRt.anchorMin = new Vector2(0.5f, 0.042f);
-            closeRt.anchorMax = new Vector2(0.5f, 0.042f);
+            closeRt.anchorMin = new Vector2(0.5f, 0.058f);
+            closeRt.anchorMax = new Vector2(0.5f, 0.058f);
             closeRt.pivot = new Vector2(0.5f, 0f);
             closeRt.sizeDelta = new Vector2(220f, 48f);
             _journal.gameObject.SetActive(false);

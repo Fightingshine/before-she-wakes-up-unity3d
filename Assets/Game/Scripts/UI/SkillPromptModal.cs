@@ -114,8 +114,8 @@ namespace ColdHer.UI
             _footerRect.anchorMin = new Vector2(0.08f, 0f);
             _footerRect.anchorMax = new Vector2(0.92f, 0f);
             _footerRect.pivot = new Vector2(0.5f, 0f);
-            _footerRect.anchoredPosition = new Vector2(0f, 22f);
-            _footerRect.sizeDelta = new Vector2(0f, 54f);
+            _footerRect.anchoredPosition = new Vector2(0f, 32f);
+            _footerRect.sizeDelta = new Vector2(0f, 52f);
             var fhlg = _footerRect.gameObject.AddComponent<HorizontalLayoutGroup>();
             fhlg.spacing = 24f;
             fhlg.childAlignment = TextAnchor.MiddleCenter;
@@ -545,15 +545,15 @@ namespace ColdHer.UI
             if (hasHint)
             {
                 _hintStripText.text = hintText;
-                _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, showFooter ? 82f : 22f);
+                _hintStripText.rectTransform.anchoredPosition = new Vector2(0f, showFooter ? 90f : 32f);
             }
 
             _footerRect.gameObject.SetActive(showFooter);
 
-            // 紧致计算天鹅绒托盘上下留边，保证零多余空白
-            float bottomMargin = showFooter ? (hasHint ? 114f : 88f) : (hasHint ? 54f : 30f);
-            _trayRect.offsetMin = new Vector2(34f, bottomMargin);
-            _trayRect.offsetMax = new Vector2(-34f, -124f);
+            // 紧致计算天鹅绒托盘上下留边，严格避开 25px 外层黑曜黄铜边框
+            float bottomMargin = showFooter ? (hasHint ? 122f : 96f) : (hasHint ? 62f : 36f);
+            _trayRect.offsetMin = new Vector2(36f, bottomMargin);
+            _trayRect.offsetMax = new Vector2(-36f, -124f);
 
             _backdrop.SetActive(true);
             _backdrop.transform.SetAsLastSibling();

@@ -503,7 +503,7 @@ namespace ColdHer.UI
             // 左栏：核心流程 + 终局双指标（两块紧致暗夜牌槽，无大段平铺留白）
             var leftTray = UIStyleHelper.CreateVelvetTray("LeftRulesTray", win, 0.96f);
             leftTray.raycastTarget = false;
-            leftTray.rectTransform.anchorMin = new Vector2(0.04f, 0.165f);
+            leftTray.rectTransform.anchorMin = new Vector2(0.04f, 0.180f);
             leftTray.rectTransform.anchorMax = new Vector2(0.535f, 0.858f);
             leftTray.rectTransform.offsetMin = Vector2.zero;
             leftTray.rectTransform.offsetMax = Vector2.zero;
@@ -525,7 +525,7 @@ namespace ColdHer.UI
             // 右栏：1 → 5 胜负优先阶梯卡片（类杀戮尖塔2 / 小丑牌清晰阵营色阶）
             var rightTray = UIStyleHelper.CreateVelvetTray("RightPriorityTray", win, 0.96f);
             rightTray.raycastTarget = false;
-            rightTray.rectTransform.anchorMin = new Vector2(0.555f, 0.165f);
+            rightTray.rectTransform.anchorMin = new Vector2(0.555f, 0.180f);
             rightTray.rectTransform.anchorMax = new Vector2(0.96f, 0.858f);
             rightTray.rectTransform.offsetMin = Vector2.zero;
             rightTray.rectTransform.offsetMax = Vector2.zero;
@@ -573,8 +573,8 @@ namespace ColdHer.UI
 
             // 底部操作小贴士 + 厚重金属确认按钮
             var tipTxt = UIStyleHelper.CreateText("Tip", win, "悬停卡牌右侧放大 · 悬停同学阅览人物档案 · 按住 Tab 俯身鸟瞰全局牌桌", 13.5f, UIStyleHelper.TextMuted, TextAlignmentOptions.Center, useSerif: true);
-            tipTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.108f);
-            tipTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.155f);
+            tipTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.130f);
+            tipTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.172f);
             tipTxt.rectTransform.offsetMin = Vector2.zero;
             tipTxt.rectTransform.offsetMax = Vector2.zero;
 
@@ -584,8 +584,8 @@ namespace ColdHer.UI
                 _quickRulesOverlay.SetActive(false);
             });
             var crt = closeBtn.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.028f);
-            crt.anchorMax = new Vector2(0.5f, 0.028f);
+            crt.anchorMin = new Vector2(0.5f, 0.052f);
+            crt.anchorMax = new Vector2(0.5f, 0.052f);
             crt.pivot = new Vector2(0.5f, 0f);
             crt.sizeDelta = new Vector2(236f, 46f);
 

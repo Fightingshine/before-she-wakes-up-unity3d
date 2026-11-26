@@ -109,8 +109,8 @@ namespace ColdHer.UI
 
             // 下方 1 → 5 优先判定链（嵌入式暗金铭槽）
             var prioCard = UIStyleHelper.CreateVelvetTray("PriorityCard", win, 0.94f);
-            prioCard.rectTransform.anchorMin = new Vector2(0.055f, 0.140f);
-            prioCard.rectTransform.anchorMax = new Vector2(0.945f, 0.284f);
+            prioCard.rectTransform.anchorMin = new Vector2(0.055f, 0.148f);
+            prioCard.rectTransform.anchorMax = new Vector2(0.945f, 0.288f);
             prioCard.rectTransform.offsetMin = Vector2.zero;
             prioCard.rectTransform.offsetMax = Vector2.zero;
             prioCard.raycastTarget = false;
@@ -119,8 +119,8 @@ namespace ColdHer.UI
             UIStyleHelper.StretchFull(_priorityBreakdownText.rectTransform, 18f, 8f);
 
             var btnRow = UIStyleHelper.CreateRect("ButtonsRow", win);
-            btnRow.anchorMin = new Vector2(0.10f, 0.032f);
-            btnRow.anchorMax = new Vector2(0.90f, 0.120f);
+            btnRow.anchorMin = new Vector2(0.10f, 0.048f);
+            btnRow.anchorMax = new Vector2(0.90f, 0.132f);
             btnRow.offsetMin = Vector2.zero;
             btnRow.offsetMax = Vector2.zero;
             var bhlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();

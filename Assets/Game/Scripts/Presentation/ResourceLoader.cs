@@ -138,24 +138,44 @@ namespace ColdHer.Presentation
 
         /// <summary>
         /// 加载 Resources/UI/ 下的现代圆角/毛玻璃/Logo 精灵，优先读取带九宫格信息的 Sprite 资产，
-        /// 若尚未重新导入为 Sprite 则运行时按默认九宫格边距构建，保证圆角绝不拉伸。
+        /// 若尚未重新导入为 Sprite 或导入资产的九宫格边距丢失（border == zero），则运行时按默认九宫格边距构建，保证边框绝不拉伸。
         /// </summary>
         public static Sprite LoadUISprite(string uiName, Vector4 fallbackBorder = default)
         {
             if (string.IsNullOrEmpty(uiName)) return null;
             string path = "UI/" + uiName;
-            if (SpriteCache.TryGetValue(path, out var cached) && cached != null) return cached;
+            bool wantsBorder = fallbackBorder != Vector4.zero;
+            string cacheKey = wantsBorder
+                ? $"{path}#{fallbackBorder.x:0.##},{fallbackBorder.y:0.##},{fallbackBorder.z:0.##},{fallbackBorder.w:0.##}"
+                : path;
+            if (SpriteCache.TryGetValue(cacheKey, out var cached) && cached != null) return cached;
 
             var imported = Resources.Load<Sprite>(path);
             if (imported != null)
             {
-                SpriteCache[path] = imported;
-                return imported;
+                if (!wantsBorder || imported.border != Vector4.zero || imported.texture == null)
+                {
+                    SpriteCache[cacheKey] = imported;
+                    return imported;
+                }
+
+                var safeBorder = ClampSpriteBorder(imported.rect.width, imported.rect.height, fallbackBorder);
+                var slicedFallback = Sprite.Create(
+                    imported.texture,
+                    imported.rect,
+                    new Vector2(0.5f, 0.5f),
+                    imported.pixelsPerUnit > 0f ? imported.pixelsPerUnit : 100f,
+                    0,
+                    SpriteMeshType.FullRect,
+                    safeBorder);
+                SpriteCache[cacheKey] = slicedFallback;
+                return slicedFallback;
             }
 
             var tex = Resources.Load<Texture2D>(path);
             if (tex == null) return null;
 
+            var runtimeBorder = wantsBorder ? ClampSpriteBorder(tex.width, tex.height, fallbackBorder) : Vector4.zero;
             var runtimeSp = Sprite.Create(
                 tex,
                 new Rect(0, 0, tex.width, tex.height),
@@ -163,9 +183,20 @@ namespace ColdHer.Presentation
                 100f,
                 0,
                 SpriteMeshType.FullRect,
-                fallbackBorder);
-            SpriteCache[path] = runtimeSp;
+                runtimeBorder);
+            SpriteCache[cacheKey] = runtimeSp;
             return runtimeSp;
+        }
+
+        private static Vector4 ClampSpriteBorder(float width, float height, Vector4 border)
+        {
+            float maxX = Mathf.Max(0f, width * 0.49f);
+            float maxY = Mathf.Max(0f, height * 0.49f);
+            return new Vector4(
+                Mathf.Clamp(border.x, 0f, maxX),
+                Mathf.Clamp(border.y, 0f, maxY),
+                Mathf.Clamp(border.z, 0f, maxX),
+                Mathf.Clamp(border.w, 0f, maxY));
         }
 
         public static AudioClip LoadAudioClip(string clipName)

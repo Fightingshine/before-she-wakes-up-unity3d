@@ -192,11 +192,15 @@ namespace ColdHer.UI
 
             // 3/4/5/6 人场景直选（2×2 复古铭牌）
             var seatLabel = UIStyleHelper.CreateText("SeatCaption", createPad, "人数与旧校舍实景", 14.5f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, useSerif: true);
-            Span(seatLabel.rectTransform, 0f, 0.502f, 0.48f, 0.556f);
+            Span(seatLabel.rectTransform, 0f, 0.502f, 0.42f, 0.556f);
 
             _rulePreview = UIStyleHelper.CreateText("RulePreview", createPad, "", 12.8f, UIStyleHelper.AccentCyan, TextAlignmentOptions.MidlineRight);
             _rulePreview.enableWordWrapping = false;
-            Span(_rulePreview.rectTransform, 0.44f, 0.502f, 1f, 0.556f);
+            _rulePreview.enableAutoSizing = true;
+            _rulePreview.fontSizeMin = 10.5f;
+            _rulePreview.fontSizeMax = 13f;
+            _rulePreview.overflowMode = TextOverflowModes.Ellipsis;
+            Span(_rulePreview.rectTransform, 0.43f, 0.502f, 1f, 0.556f);
 
             var seatGrid = UIStyleHelper.CreateRect("SeatGrid", createPad);
             Span(seatGrid, 0f, 0.285f, 1f, 0.495f);
@@ -317,12 +321,15 @@ namespace ColdHer.UI
             UIStyleHelper.StretchFull(seatPad, 22f, 18f);
 
             var seatTitle = UIStyleHelper.CreateText("SeatTitle", seatPad, "◆ 牌桌入席名单", 20f, UIStyleHelper.AccentGold, TextAlignmentOptions.MidlineLeft, bold: true, useSerif: true);
-            Span(seatTitle.rectTransform, 0f, 0.915f, 0.44f, 1f);
+            Span(seatTitle.rectTransform, 0f, 0.915f, 0.40f, 1f);
 
             _lobbySummary = UIStyleHelper.CreateText("LobbySummary", seatPad, "", 14.5f, UIStyleHelper.TextPrimary, TextAlignmentOptions.MidlineRight, useSerif: true);
             _lobbySummary.enableWordWrapping = false;
+            _lobbySummary.enableAutoSizing = true;
+            _lobbySummary.fontSizeMin = 11.5f;
+            _lobbySummary.fontSizeMax = 14.5f;
             _lobbySummary.overflowMode = TextOverflowModes.Ellipsis;
-            Span(_lobbySummary.rectTransform, 0.42f, 0.915f, 1f, 1f);
+            Span(_lobbySummary.rectTransform, 0.41f, 0.915f, 1f, 1f);
 
             var seatRule = UIStyleHelper.CreateGoldDivider("SeatRule", seatPad, 0.42f);
             Span(seatRule.rectTransform, 0f, 0.892f, 1f, 0.898f);
@@ -440,7 +447,7 @@ namespace ColdHer.UI
             var preset = MatchRulePreset.ForPlayerCount(_seatCount);
             if (_rulePreview != null)
             {
-                _rulePreview.text = $"调和 ≥ {preset.DefaultPreservationThreshold} 点 · {preset.RoomSubtitle}";
+                _rulePreview.text = $"共 {preset.DeckSize} 张（每人 {preset.InitialHandSize} 张） · 调和 ≥ {preset.DefaultPreservationThreshold} 点";
             }
             for (int i = 0; i < SupportedSeatCounts.Length; i++)
             {
