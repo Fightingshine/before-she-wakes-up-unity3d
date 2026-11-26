@@ -1,0 +1,42 @@
+MIT License
+
+Copyright (c) 2026 Fightingshine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+SCOPE NOTICE / 授权范围特别说明
+===============================================================================
+
+This MIT License applies ONLY to the original source code, editor scripts,
+test runner, procedural generation scripts, and documentation authored in this
+repository.
+
+It does NOT grant rights to third-party assets or intellectual property
+included or referenced in this repository, including but not limited to:
+- Third-party 3D models & PBR textures (Poly Haven, CC0 1.0 Public Domain)
+- Third-party VRM character models (VRoid CC0, VRoid Official Sample Terms
+  © pixiv Inc., and Alicia Solid License © DWANGO Co., Ltd.)
+- Third-party Unity packages (e.g. UniVRM under MIT License)
+- Proprietary font files (SimHei.ttf, STZHONGS.TTF)
+- The original tabletop board game rules, concept, and theme of
+  《彼女が冷たくなる前に / 冰冷的她醒来之前 (Before She Wakes Up)》
+
+Please refer to ASSETS_ATTRIBUTION.md and Assets/Game/Resources/CREDITS.txt
+for full asset provenance, individual license terms, and redistribution notes.

@@ -1,66 +1,93 @@
 《冰冷的她醒来之前》Unity 3D 现代化重制版 — 素材与开源协议声明
 ====================================================================
+完整分项表格与授权范围说明同步见仓库根目录 ASSETS_ATTRIBUTION.md 与 LICENSE。
+本项目自研代码采用 MIT License；以下第三方素材与字体均独立受原协议约束。
 
-1. 开源 3D 模型与 PBR 材质（CC0 1.0 Public Domain）
-   来源：Poly Haven (https://polyhaven.com/)
-   【核心桌面与旧校舍基础】
-   - wooden_table_02 (旧木桌 3D FBX 模型及 PBR 贴图)
-   - desk_lamp_arm_01 (复古折臂台灯 3D FBX 模型及 PBR 贴图)
-   - vintage_oil_lamp (复古油灯 3D FBX 模型及 PBR 贴图)
-   - wood_table_worn (做旧木纹 PBR 材质贴图)
-   - blue_plaster_wall (旧校舍灰蓝斑驳墙面 PBR 材质贴图)
-   【旧校舍「图书档案室 × 秘密药剂角」室内实景】
-   - WoodenChair_01 (围桌复古木椅 ×3)
-   - wooden_bookshelf_worn (做旧木书架 ×2)
-   - GothicCabinet_01 (哥特档案药剂木柜)
-   - vintage_grandfather_clock_01 (复古落地摆钟)
-   - side_table_01 (右侧药剂边桌)
-   - SchoolDesk_01 / SchoolChair_01 (旧校舍远角课桌椅)
-   - medical_box (旧保健室医疗箱)
-   - wine_bottles_01 (药剂玻璃瓶组)
-   - book_encyclopedia_set_01 / binder_notebook (精装百科全书卷组与做旧皮面档案活页夹)
-   - brass_candleholders (古铜烛台)
-   - fancy_picture_frame_01 (旧校舍墙面古画框)
-   - lantern_chandelier_01 (复古高悬吊灯)
-   - clipboard / vintage_pocket_watch / magnifying_glass_01 (三席桌角微叙事小物)
-   - old_wood_floor (旧校舍长条实木地板 PBR)
-   - dark_wooden_planks (深胡桃木护墙板与顶梁 PBR)
-   - decrepit_wallpaper (斑驳旧墙纸 PBR)
-   - quatrefoil_jacquard_fabric (桌下暗红古董提花地毯 PBR)
+0. 原作桌游致敬与非商用声明
+   - 玩法规则与题材改编自日本推理桌游《彼女が冷たくなる前に / 冰冷的她醒来之前
+     (Before She Wakes Up / Embalming Girl)》。
+   - 本项目仅供非商用学习、课程实践与技术研究使用，请勿用于商业用途。
 
-2. 专属角色卡面与桌面插画（15 张）
-   路径：Assets/Game/Resources/CardArt/
-   - 13 张角色立绘 + 1 张中央“沉睡的她”调和垫（832x1248）：
-     以原桌游经典造型与日系独立心理悬疑半写实哑光人偶画风为参考，通过 image_generator MCP
-     调用 seedream-5.5（edit_image 双图风格锁定）高清无字重绘，并合成复古实体桌游卡面：
-     president, monitor, top_student, young_lady, news, book, discipline,
-     health_care, home_goer, prisoner, accomplice, infected_person, alien, preservation_mat
-   - 1 张统一复古金纹卡背（card_back，1024x1536）：
-     由 gpt-image-2.6-sunburst 生成并经开源去噪工具 CXP-2024/gpt-anime-denoise
-     （https://github.com/CXP-2024/gpt-anime-denoise，作者 B 站 UP 主 hihihihi202，MIT 协议）去噪处理。
+1. 开源 3D 模型（共 64 项，CC0 1.0 Public Domain）
+   来源：Poly Haven Models (https://polyhaven.com/models)
+   路径：Assets/Game/Models/<slug>/
+   【4P 午夜旧校舍教室与主菜单（20 项）】
+   - wooden_table_02, desk_lamp_arm_01, vintage_oil_lamp, WoodenChair_01,
+     wooden_bookshelf_worn, GothicCabinet_01, vintage_grandfather_clock_01,
+     side_table_01, SchoolDesk_01, SchoolChair_01, medical_box,
+     wine_bottles_01, book_encyclopedia_set_01, binder_notebook,
+     brass_candleholders, fancy_picture_frame_01, lantern_chandelier_01,
+     clipboard, vintage_pocket_watch, magnifying_glass_01
+   【3P 旧校舍保健暗室（13 项）】
+   - painted_wooden_chair_01, old_bed_frame, wheelchair_01, vintage_crutches_01,
+     steel_frame_shelves_02, industrial_storage_cart, metal_office_desk,
+     metal_stool_02, vintage_microscope, bleach_bottle, caged_hanging_light,
+     mounted_fluorescent_lights, industrial_wall_sconce
+   【5P 钟楼图书阅览室（15 项）】
+   - dining_chair_02, wooden_display_shelves_01, standing_chalkboard_01,
+     GothicCommode_01, mantel_clock_01, decorative_book_set_01,
+     vintage_cabinet_01, ArmChair_01, Ottoman_01, ClassicConsole_01,
+     wooden_lantern_01, wooden_candlestick, seadogs_compass,
+     hanging_picture_frame_02, Chandelier_01
+   【6P 学生会档案礼堂（16 项）】
+   - GreenChair_01, marble_bust_01, gothic_statue, potted_plant_01, Sofa_01,
+     gothic_coffee_table, chess_set, antique_ceramic_vase_01,
+     vintage_wooden_drawer_01, brass_vase_01, brass_goblets, ornate_mirror_01,
+     drawer_cabinet, vintage_telephone_wall_clock, fancy_picture_frame_02,
+     Chandelier_02
 
-3. 音频资源（BGM 与交互 SFX）
+2. 开源 PBR 材质贴图（共 18 套，CC0 1.0 Public Domain）
+   来源：Poly Haven Textures (https://polyhaven.com/textures)
+   路径：Assets/Game/Textures/<slug>/
+   - 4P 基础：wood_table_worn, blue_plaster_wall, old_wood_floor,
+     dark_wooden_planks, decrepit_wallpaper, quatrefoil_jacquard_fabric
+   - 3P 保健暗室：terrazzo_tiles, square_tiled_wall, plaster_grey_04,
+     fabric_leather_01
+   - 5P 钟楼图书室：herringbone_parquet, floral_jacquard, castle_brick_07,
+     leather_red_02
+   - 6P 学生会礼堂：marble_tiles, marble_01, patterned_plaster_wall,
+     velour_velvet
+
+3. 2D 角色卡面、主题房间插画、拟物 UI 与程序化贴图
+   - 卡面与调和垫（Assets/Game/Resources/CardArt/ 15 张，及 Textures/CardPortraitsRaw/）：
+     13 张角色立绘 + 1 张“沉睡的她”调和垫（832x1248）通过 seedream-5.5 高清无字重绘并合帧；
+     1 张金纹卡背（card_back，1024x1536）由 gpt-image-2.6-sunburst 生成并经开源去噪工具
+     CXP-2024/gpt-anime-denoise (https://github.com/CXP-2024/gpt-anime-denoise，
+     作者 B 站 UP 主 hihihihi202，MIT License) 去噪处理。
+   - 主题房间定制挂图/花窗/纹章（Assets/Game/Textures/RoomArt/ 5 张）：
+     infirmary_anatomy_chart.png, library_clockface_window.png,
+     library_star_chart.png, council_stained_glass.png, council_crest_banner.png
+     （AI 辅助定制生成）。
+   - 拟物 UI 精灵与书法艺术字（Assets/Game/Resources/UI/ 44 张）：
+     AI 辅助生成并经 Python Pillow 精抠与九宫格规范化处理。
+   - 程序化光效与古籍封面贴图（Assets/Game/Textures/RoomFx/）：
+     window_mullion_cookie.png, moonbeam_shaft.png, moon_disc_glow.png 及 7 套精装书封面+法线，
+     100% 由 Tools/download_room_assets.py 使用 Python Pillow 程序化生成。
+
+4. 音频资源（BGM 与交互 SFX，共 9 个 WAV）
    路径：Assets/Game/Resources/Audio/
-   - 无版权程序化合成 44.1kHz WAV：bgm_suspense (小调悬疑钢琴循环，Load Type = Streaming)、
+   - 无版权程序化合成 44.1kHz WAV：bgm_suspense (Load Type = Streaming)、
      sfx_card_deal, sfx_card_place, sfx_card_flip, sfx_ui_click,
-     sfx_heartbeat, sfx_reveal, sfx_victory, sfx_defeat
-   - 均支持在 Resources/Audio/ 或 Inspector 中一键替换为任意外部 CC0 音频
+     sfx_heartbeat, sfx_reveal, sfx_victory, sfx_defeat。
 
-4. 字体资源
+5. 字体资源（重要版权提示：非开源，不在 MIT 授权范围内）
    路径：Assets/Game/Resources/Fonts/
-   - SimHei.ttf（正文动态 TMP 2048px 字体）
-   - STZHONGS.TTF（华文中宋展示动态 TMP 2048px 字体）
+   - SimHei.ttf（中易黑体）与 ChineseTMPFont.asset
+   - STZHONGS.TTF（华文中宋）与 ChineseSerifTMPFont.asset
+   - 以上为商业/系统专有字体，仅用于课程演示开箱还原；如需公开发布安装包或商用，
+     请务必替换为思源黑体 (Noto Sans CJK) / 思源宋体 (Source Han Serif) 等 OFL 开源字体。
 
-5. 3D 校园角色模型与 VRM 加载插件
+6. 3D 校园角色模型与 VRM 加载插件
    - UniVRM 0.131.4 (com.vrmc.gltf / com.vrmc.univrm，MIT License，VRM Consortium)
-   - Seat1_LinQian.vrm：源自 VRoid Studio 官方示例模型 AvatarSample_A（© pixiv Inc.，遵循 VRoid 官方示例模型使用条款，允许商用及非商用项目免费使用与改変，非 CC0）
-   - Seat2_SuYan.vrm：源自 VRoid Studio 官方示例模型 Sendagaya Shibu（CC0 1.0 Public Domain）
-   - Seat3_XiaMi.vrm：源自 VRoid Studio 官方示例模型 Vivi（CC0 1.0 Public Domain）
-   - Pool_Alicia.vrm（艾莉西亚）：Alicia Solid（© DWANGO Co., Ltd.，许可条款：https://3d.nicovideo.jp/alicia/rule.html ，非 CC0）
-   - Pool_XingYao.vrm（星遥）：AvatarSample_B（© pixiv Inc.，VRoidPreset_A–Z 使用条款，非 CC0）
-   - Pool_GuYan.vrm（顾言）：AvatarSample_C（© pixiv Inc.，VRoidPreset_A–Z 使用条款，非 CC0）
-     条款：https://vroid.pixiv.help/hc/en-us/articles/4402394424089
-   - Pool_ShenWen.vrm（沈文）：Sakurada Fumiriya（VRoid Studio 旧版示例，CC0 1.0 Public Domain）
-   - Pool_WeiQi.vrm（维琪）：Victoria Rubin（VRoid Studio 旧版示例，CC0 1.0 Public Domain）
-   - Pool_BaiQi.vrm（白栖）：Vita（VRoid Studio 旧版示例，CC0 1.0 Public Domain）
+   - Seat2_SuYan.vrm（苏砚）：Sendagaya Shibu（VRoid Beta 示例，CC0 1.0 Public Domain）
+   - Seat3_XiaMi.vrm（夏弥）：Vivi（VRoid Beta 示例，CC0 1.0 Public Domain）
+   - Pool_ShenWen.vrm（沈文）：Sakurada Fumiriya（VRoid Beta 示例，CC0 1.0 Public Domain）
+   - Pool_WeiQi.vrm（维琪）：Victoria Rubin（VRoid Beta 示例，CC0 1.0 Public Domain）
+   - Pool_BaiQi.vrm（白栖）：Vita（VRoid Beta 示例，CC0 1.0 Public Domain）
      旧版示例许可索引：https://vroid.pixiv.help/hc/en-us/articles/4402614652569
+   - Seat1_LinQian.vrm（林浅）：AvatarSample_A（© pixiv Inc.，VRoid 官方示例条款，非 CC0）
+   - Pool_XingYao.vrm（星遥）：AvatarSample_B（© pixiv Inc.，VRoid 官方示例条款，非 CC0）
+   - Pool_GuYan.vrm（顾言）：AvatarSample_C（© pixiv Inc.，VRoid 官方示例条款，非 CC0）
+     VRoid 示例条款：https://vroid.pixiv.help/hc/en-us/articles/4402394424089
+   - Pool_Alicia.vrm（艾莉西亚）：Alicia Solid（© DWANGO Co., Ltd.，非 CC0）
+     许可条款：https://3d.nicovideo.jp/alicia/rule.html
