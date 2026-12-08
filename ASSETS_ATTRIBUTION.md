@@ -74,6 +74,7 @@
 | **角色卡面与中央调和垫** | `Assets/Game/Resources/CardArt/`（15 张）<br>`Assets/Game/Textures/CardPortraitsRaw/`（14 张） | 13 张角色卡面（`president`, `monitor`, `top_student`, `young_lady`, `news`, `book`, `discipline`, `health_care`, `home_goer`, `prisoner`, `accomplice`, `infected_person`, `alien`）与中央调和垫（`preservation_mat`）：参考原桌游角色设定，通过 `seedream-5.5` AI 辅助高清无字重绘后程序化合帧。<br>统一金纹卡背（`card_back`）：由 `gpt-image-2.6-sunburst` 生成并经开源去噪工具 [CXP-2024/gpt-anime-denoise](https://github.com/CXP-2024/gpt-anime-denoise)（作者 B 站 UP 主 `hihihihi202`，MIT License）去噪处理。 |
 | **主题房间定制艺术图** | `Assets/Game/Textures/RoomArt/`（5 张） | `infirmary_anatomy_chart.png`（保健室解剖挂图）、`library_clockface_window.png`（钟楼罗马花窗）、`library_star_chart.png`（黄金星象图）、`council_stained_glass.png`（礼堂彩绘花窗）、`council_crest_banner.png`（学生会纹章挂旗）：AI 辅助定制生成。 |
 | **拟物 UI 精灵与艺术字** | `Assets/Game/Resources/UI/`（44 张） | 标题 Logo、8 张弹窗书法艺术字横幅、黄铜针筒进度条、纸签、手账、漫画气泡及印章图标等：AI 辅助生成 + Python `Pillow` 精抠与九宫格规范化处理。 |
+| **Android 应用图标（Adaptive + Round + Legacy）** | `Assets/Game/Icons/Android/`（4 张 1024×1024） | 「沉睡少女 · 圣莉莉金月防腐徽章」：`seedream-5.5` 基于游戏调和垫与卡背双图风格锁定生成主徽章，`gpt-image-2.6` 生成无缝暗夜提花背景层，经 Python `Pillow` 提取 66dp 安全区透明前景层与 2x 超采样圆图标。 |
 | **程序化光效与古籍贴图** | `Assets/Game/Textures/RoomFx/` | `window_mullion_cookie.png`（聚光灯窗格 Cookie）、`moonbeam_shaft.png`（体积月光束）、`moon_disc_glow.png`（月晕）及 7 套精装古籍封面与切线空间法线贴图：100% 由本项目 Python `Pillow` 脚本（[Tools/download_room_assets.py](Tools/download_room_assets.py)）程序化生成。 |
 
 ---

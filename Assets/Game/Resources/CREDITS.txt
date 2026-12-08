@@ -60,6 +60,10 @@
      （AI 辅助定制生成）。
    - 拟物 UI 精灵与书法艺术字（Assets/Game/Resources/UI/ 44 张）：
      AI 辅助生成并经 Python Pillow 精抠与九宫格规范化处理。
+   - Android 应用图标（Assets/Game/Icons/Android/ 4 张 1024x1024）：
+     app_icon_1024.png / app_icon_round_1024.png / ic_launcher_foreground.png /
+     ic_launcher_background.png；由 seedream-5.5 与 gpt-image-2.6 辅助生成并经
+     Python Pillow 制作 Android Adaptive Icon 安全区前景层与背景层。
    - 程序化光效与古籍封面贴图（Assets/Game/Textures/RoomFx/）：
      window_mullion_cookie.png, moonbeam_shaft.png, moon_disc_glow.png 及 7 套精装书封面+法线，
      100% 由 Tools/download_room_assets.py 使用 Python Pillow 程序化生成。
