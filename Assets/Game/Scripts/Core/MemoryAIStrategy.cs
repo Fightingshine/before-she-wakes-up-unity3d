@@ -81,6 +81,12 @@ namespace ColdHer.Core
             if (candidates.Count == 0) { onChosen(null); return; }
 
             var plan = AIBottomCardPlan.Create(observation, _bonusStudentWins);
+            var investigation = AIMultiSeatTactics.PrioritizeSixSeatInvestigation(observation, plan);
+            if (investigation != null)
+            {
+                onChosen(investigation);
+                return;
+            }
             var priorities = AICardEvaluations.ForTurn(observation, plan);
             bool transferNow = AIMultiSeatTactics.ShouldTransferNow(observation);
             bool multiSeat = AIMultiSeatTactics.Applies(observation);

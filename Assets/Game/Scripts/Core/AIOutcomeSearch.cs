@@ -628,8 +628,11 @@ namespace ColdHer.Core
                 .ToList();
             if (cards.Count == 0) return null;
 
-            var candidates = new List<CandidateScore>();
             var plan = AIBottomCardPlan.Create(observation, bonusStudentWins);
+            var investigation = AIMultiSeatTactics.PrioritizeSixSeatInvestigation(observation, plan);
+            if (investigation != null) return investigation;
+
+            var candidates = new List<CandidateScore>();
             var priorities = AICardEvaluations.ForTurn(observation, plan);
             bool transferNow = AIMultiSeatTactics.ShouldTransferNow(observation);
             bool interchangeableOnDoubt = AIMultiSeatTactics.InterchangeableStudentBottomsOnDoubt(observation, plan);

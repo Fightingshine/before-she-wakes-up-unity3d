@@ -139,6 +139,8 @@ namespace CoreTestRunner
                 ("AI356_TransferClearsExposureEvenIfCardReturns", AI356_TransferClearsExposureEvenIfCardReturns),
                 ("AI356_UsesEnoughPointsToImprisonButNotMore", AI356_UsesEnoughPointsToImprisonButNotMore),
                 ("AI356_SixSeatsDoesNotTreatFutureInvestmentAsSecured", AI356_SixSeatsDoesNotTreatFutureInvestmentAsSecured),
+                ("AI356_SixSeatsUsesEarlyTopStudentWindow", AI356_SixSeatsUsesEarlyTopStudentWindow),
+                ("AI356_SixSeatsFollowsPrivateLeadAfterHarmony", AI356_SixSeatsFollowsPrivateLeadAfterHarmony),
                 ("AI356_ThreeSeatsUsesLockedNegativeEvidence", AI356_ThreeSeatsUsesLockedNegativeEvidence),
                 ("AI356_PickupDoesNotAssumeAnAboutToLockRecipient", AI356_PickupDoesNotAssumeAnAboutToLockRecipient),
                 ("AI356_LastStudentAttackSpendsOnlyRequiredPoints", AI356_LastStudentAttackSpendsOnlyRequiredPoints),

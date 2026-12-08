@@ -196,6 +196,55 @@ namespace CoreTestRunner
                 "已经到手的调和点不该被打折");
         }
 
+        private static void AI356_SixSeatsUsesEarlyTopStudentWindow()
+        {
+            var own = new[] { CardType.News, CardType.TopStudent, CardType.News, CardType.HealthCare }
+                .Select((type, index) => new ObservedCard(index + 1, type, 0, index, CardZone.Hand)).ToArray();
+            var players = Enumerable.Range(0, 6)
+                .Select(seat => new ObservedPlayer(seat, seat < 4 ? 4 : 3, 0, null, null)).ToArray();
+            var center = Enumerable.Range(0, 2)
+                .Select(index => new ObservedCard(-1, null, -1, index, CardZone.Preservation));
+            var history = new[]
+            {
+                new ObservedPublicAction(0, 4, -1, null, PlayActionType.Preservation),
+                new ObservedPublicAction(1, 5, -1, null, PlayActionType.Preservation)
+            };
+            var view = new PlayerObservation(0, 0, 2, 7, AIDecisionStage.TurnAction,
+                own, players, center, history, null, null, false, MatchRulePreset.SixPlayer.MaxTurnLimit);
+            var plan = AIBottomCardPlan.Create(view, false);
+            Assert.IsFalse(plan.HarmonyReady, "复盘中的 AI 当时还看不到调和的实际点数");
+            Assert.IsTrue(AIStrategyRules.InvestigationPriority(view, own[1]) > 0, "查完后仍有行动和可用点数");
+
+            var searched = AIOutcomeSearch.ChooseTurnAction(view, null, 5);
+            Assert.IsTrue(searched != null);
+            Assert.AreEqual(PlayActionType.FaceUpSkill, searched.ActionType, "六人局应抓住首轮的有效查验窗口");
+            Assert.AreEqual(own[1].SelectionToken, searched.CardToken);
+            var fallback = PriorityTurn(view, false);
+            Assert.AreEqual(PlayActionType.FaceUpSkill, fallback.ActionType);
+            Assert.AreEqual(own[1].SelectionToken, fallback.CardToken);
+        }
+
+        private static void AI356_SixSeatsFollowsPrivateLeadAfterHarmony()
+        {
+            var own = new[] { CardType.News, CardType.Discipline }
+                .Select((type, index) => new ObservedCard(index + 1, type, 0, index, CardZone.Hand)).ToArray();
+            var players = Enumerable.Range(0, 6)
+                .Select(seat => new ObservedPlayer(seat, seat == 0 ? 2 : 1, 0, null, null)).ToArray();
+            var center = new[] { CardType.Monitor, CardType.Monitor, CardType.TopStudent, CardType.Book }
+                .Select((type, index) => new ObservedCard(-1, type, -1, index, CardZone.Preservation));
+            var check = new ObservedTopStudentCheck(2, 0, new[] { 1 }, new[] { 2, 3, 4, 5 });
+            var view = new PlayerObservation(0, 0, 14, 7, AIDecisionStage.TurnAction,
+                own, players, center, null, new[] { check }, null, false, MatchRulePreset.SixPlayer.MaxTurnLimit,
+                activeTopStudentResponders: new[] { 1 });
+            var plan = AIBottomCardPlan.Create(view, false);
+            Assert.IsTrue(plan.HarmonyReady);
+            Assert.AreEqual(1, AIStrategyRules.DoubtEvidence(view, players[1]), "私密回应仍可能是外星人伪装");
+            Assert.IsTrue(AIMultiSeatTactics.DoubtBonus(view, players[1], 1, plan, 0) > 0,
+                "调和达标后，有实际私密线索的怀疑应获得加权");
+            Assert.AreEqual(0d, AIMultiSeatTactics.DoubtBonus(view, players[2], 1, plan, 0),
+                "不因调和达标而加权无证据的怀疑");
+        }
+
         private static void AI356_ThreeSeatsUsesLockedNegativeEvidence()
         {
             var (state, knowledge) = BuildAi356Fixture(3, new[]

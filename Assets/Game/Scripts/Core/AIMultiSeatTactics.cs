@@ -45,6 +45,27 @@ namespace ColdHer.Core
                 && AICardEvaluations.TurnsAvailable(observation, observation.ViewerPlayerId) > 1;
         }
 
+        internal static ObservedTurnAction PrioritizeSixSeatInvestigation(PlayerObservation observation, AIBottomCardPlan plan)
+        {
+            if (observation.PlayerCount != 6 || plan.Goal != Faction.Student) return null;
+            bool firstCircuit = observation.TurnCount < observation.PlayerCount;
+            // 每席开局只有四张手牌。首轮优等生查验仍留有把线索转成怀疑的机会。
+            var investigation = observation.OwnHand
+                .Where(card => card.SelectionToken >= 0 && AIStrategyRules.IsInvestigationCard(card.Type)
+                    && (plan.HarmonyReady || (firstCircuit && card.Type == CardType.TopStudent))
+                    && CanPlanFaceUp(observation, card.Type.Value))
+                .Select(card => (Card: card, Priority: AIStrategyRules.InvestigationPriority(observation, card)))
+                .Where(candidate => candidate.Priority > 0)
+                .OrderByDescending(candidate => candidate.Priority)
+                .FirstOrDefault().Card;
+            if (investigation == null || ShouldTransferNow(observation)
+                || observation.Players.Any(player => AIStrategyRules.DoubtEvidence(observation, player) > 0))
+                return null;
+
+            return new ObservedTurnAction(investigation.SelectionToken, PlayActionType.FaceUpSkill, -1,
+                string.Empty, "趁还有后续行动，先查出可以追查的嫌疑对象。");
+        }
+
         // 犯人不能投入怀疑区；需排除自己、所有调和槽及其他手牌，才算找到了唯一去向。
         internal static bool DeducesOnlyPrisonerSeat(PlayerObservation observation, ObservedPlayer target)
         {
@@ -85,7 +106,10 @@ namespace ColdHer.Core
         {
             if (plan.Goal != Faction.Student || !plan.HarmonyReady || points <= 0) return 0;
             if (!Applies(observation)) return .12;
-            if (AIStrategyRules.DoubtEvidence(observation, target) < 2) return 0;
+            int evidence = AIStrategyRules.DoubtEvidence(observation, target);
+            if (evidence < 2 && (observation.PlayerCount != 6 || evidence == 0
+                || target.KnownCards.Any(card => card.Zone == CardZone.Hand && card.Type == CardType.Alien)))
+                return 0;
 
             double Estimate(ObservedPlayer seat)
             {
@@ -113,7 +137,8 @@ namespace ColdHer.Core
             bool alreadyJailed = Math.Max(0, current) >= high && Math.Max(0, current) > low;
             if (alreadyJailed) return 0;
             int needed = Math.Max(1, high == low ? (int)Math.Floor(high - current) + 1 : (int)Math.Ceiling(high - current));
-            return .27 - Math.Min(.15, Math.Max(0, points - needed) * .06);
+            double bonus = .27 - Math.Min(.15, Math.Max(0, points - needed) * .06);
+            return evidence == 2 ? bonus : bonus * .65;
         }
     }
 }
