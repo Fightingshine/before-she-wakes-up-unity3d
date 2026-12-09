@@ -154,7 +154,8 @@ jobs:
           python3 Tools/ci/prepare_unity_ci.py \
             --unity-version "${UNITY_VERSION}" \
             --version "${{ needs.resolve-meta.outputs.version }}" \
-            --version-code "${{ needs.resolve-meta.outputs.android_version_code }}"
+            --version-code "${{ needs.resolve-meta.outputs.android_version_code }}" \
+            --android-target-sdk 34
 
       - name: 恢复 Unity Library 缓存 (Android)
         uses: actions/cache@v4
@@ -179,6 +180,7 @@ jobs:
           versioning: Custom
           version: ${{ needs.resolve-meta.outputs.version }}
           androidVersionCode: ${{ needs.resolve-meta.outputs.android_version_code }}
+          androidTargetSdkVersion: AndroidApiLevel34
           androidExportType: androidPackage
           allowDirtyBuild: true
           androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME }}
@@ -294,7 +296,7 @@ jobs:
           retention-days: 30
 
   publish-release:
-    name: 发布至 GitHub Release (${{ needs.resolve-meta.outputs.tag_name }})
+    name: 发布至 GitHub Release
     needs: [resolve-meta, build-android, build-windows]
     if: >-
       always() &&
