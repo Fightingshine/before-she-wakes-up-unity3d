@@ -52,7 +52,7 @@ namespace ColdHer.Editor
 
         private static void AutoBuildIfNotInitialized()
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
             FixGameViewHighDpiScale();
             string mainMenuPath = ScenesDir + "/MainMenuScene.unity";
             string tabletopPath = ScenesDir + "/TabletopScene.unity";

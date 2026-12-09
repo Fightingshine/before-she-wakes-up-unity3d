@@ -1,0 +1,331 @@
+name: 自动构建与发布 (Android APK + Windows x64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "构建平台"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - android
+          - windows
+      version:
+        description: "版本号（例如 0.2.1）"
+        required: true
+        default: "0.2.1"
+        type: string
+      android_version_code:
+        description: "Android VersionCode（正整数，每次升级递增）"
+        required: true
+        default: "3"
+        type: string
+      publish_release:
+        description: "构建完成后自动发布到 GitHub Release"
+        required: false
+        default: false
+        type: boolean
+      run_core_tests:
+        description: "构建前先跑核心规则与 AI 单元测试"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: "2022.3.62f1"
+
+jobs:
+  resolve-meta:
+    name: 解析版本与构建参数
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      android_version_code: ${{ steps.meta.outputs.android_version_code }}
+      build_android: ${{ steps.meta.outputs.build_android }}
+      build_windows: ${{ steps.meta.outputs.build_windows }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+      run_tests: ${{ steps.meta.outputs.run_tests }}
+    steps:
+      - name: 计算构建元信息
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VER="${TAG#v}"
+            PLAT="both"
+            CODE="${GITHUB_RUN_NUMBER}"
+            REL="true"
+            TESTS="true"
+          else
+            VER="${{ inputs.version }}"
+            TAG="v${VER}"
+            PLAT="${{ inputs.platforms }}"
+            CODE="${{ inputs.android_version_code }}"
+            REL="${{ inputs.publish_release }}"
+            TESTS="${{ inputs.run_core_tests }}"
+          fi
+
+          if [[ "$PLAT" == "both" || "$PLAT" == "android" ]]; then
+            echo "build_android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_android=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ "$PLAT" == "both" || "$PLAT" == "windows" ]]; then
+            echo "build_windows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_windows=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "android_version_code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${REL}" >> "$GITHUB_OUTPUT"
+          echo "run_tests=${TESTS}" >> "$GITHUB_OUTPUT"
+
+  core-tests:
+    name: 核心规则与 AI 单元测试 (.NET 9)
+    needs: resolve-meta
+    if: needs.resolve-meta.outputs.run_tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: 运行核心规则与 AI 回归测试
+        run: dotnet run --project Tools/CoreTestRunner/CoreTestRunner.csproj -c Release
+
+  build-android:
+    name: 构建 Android APK (${{ needs.resolve-meta.outputs.version }})
+    needs: [resolve-meta, core-tests]
+    if: >-
+      always() &&
+      needs.resolve-meta.result == 'success' &&
+      (needs.core-tests.result == 'success' || needs.core-tests.result == 'skipped') &&
+      needs.resolve-meta.outputs.build_android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: 检查 Unity 许可证 Secret
+        shell: bash
+        env:
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
+        run: |
+          if [[ "$HAS_LICENSE" != "true" && "$HAS_SERIAL" != "true" ]]; then
+            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity 个人许可证 .ulf 全文）。可先手动运行「获取 Unity 许可证激活文件 (.alf)」工作流来申请。"
+            exit 1
+          fi
+
+      - name: 释放 Runner 磁盘空间
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 转换为官方国际版 Unity CI 兼容配置
+        run: |
+          python3 Tools/ci/prepare_unity_ci.py \
+            --unity-version "${UNITY_VERSION}" \
+            --version "${{ needs.resolve-meta.outputs.version }}" \
+            --version-code "${{ needs.resolve-meta.outputs.android_version_code }}"
+
+      - name: 恢复 Unity Library 缓存 (Android)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/**', 'Packages/manifest.json', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-${{ env.UNITY_VERSION }}-
+
+      - name: 使用 GameCI 构建 Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildName: ColdHer-Android
+          buildsPath: build
+          versioning: Custom
+          version: ${{ needs.resolve-meta.outputs.version }}
+          androidVersionCode: ${{ needs.resolve-meta.outputs.android_version_code }}
+          androidExportType: androidPackage
+          allowDirtyBuild: true
+          androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME }}
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+
+      - name: 整理 APK 产物并计算 SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APK_SRC="$(find build/Android -maxdepth 2 -type f -name '*.apk' | head -n 1)"
+          if [[ -z "$APK_SRC" ]]; then
+            echo "::error::未在 build/Android 下找到生成的 APK 文件"
+            ls -laR build/
+            exit 1
+          fi
+          APK_OUT="dist/ColdHer-Android-v${{ needs.resolve-meta.outputs.version }}.apk"
+          cp "$APK_SRC" "$APK_OUT"
+          (cd dist && sha256sum "$(basename "$APK_OUT")" > "$(basename "$APK_OUT").sha256")
+          ls -lh dist/
+
+      - name: 上传 Android APK 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ColdHer-Android-v${{ needs.resolve-meta.outputs.version }}
+          path: dist/*
+          retention-days: 30
+
+  build-windows:
+    name: 构建 Windows x64 (${{ needs.resolve-meta.outputs.version }})
+    needs: [resolve-meta, core-tests]
+    if: >-
+      always() &&
+      needs.resolve-meta.result == 'success' &&
+      (needs.core-tests.result == 'success' || needs.core-tests.result == 'skipped') &&
+      needs.resolve-meta.outputs.build_windows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: 检查 Unity 许可证 Secret
+        shell: bash
+        env:
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
+        run: |
+          if [[ "$HAS_LICENSE" != "true" && "$HAS_SERIAL" != "true" ]]; then
+            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity 个人许可证 .ulf 全文）。"
+            exit 1
+          fi
+
+      - name: 释放 Runner 磁盘空间
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 转换为官方国际版 Unity CI 兼容配置
+        run: |
+          python3 Tools/ci/prepare_unity_ci.py \
+            --unity-version "${UNITY_VERSION}" \
+            --version "${{ needs.resolve-meta.outputs.version }}"
+
+      - name: 恢复 Unity Library 缓存 (Windows)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Win64-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/**', 'Packages/manifest.json', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Win64-${{ env.UNITY_VERSION }}-
+
+      - name: 使用 GameCI 构建 Windows x64
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: StandaloneWindows64
+          buildName: EmbalmingGirl
+          buildsPath: build
+          versioning: Custom
+          version: ${{ needs.resolve-meta.outputs.version }}
+          allowDirtyBuild: true
+
+      - name: 压缩 Windows 产物并计算 SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ZIP_NAME="EmbalmingGirl-Windows-x64-v${{ needs.resolve-meta.outputs.version }}.zip"
+          (cd build/StandaloneWindows64 && zip -r "../../dist/${ZIP_NAME}" .)
+          (cd dist && sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256")
+          ls -lh dist/
+
+      - name: 上传 Windows x64 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmbalmingGirl-Windows-x64-v${{ needs.resolve-meta.outputs.version }}
+          path: dist/*
+          retention-days: 30
+
+  publish-release:
+    name: 发布至 GitHub Release (${{ needs.resolve-meta.outputs.tag_name }})
+    needs: [resolve-meta, build-android, build-windows]
+    if: >-
+      always() &&
+      needs.resolve-meta.result == 'success' &&
+      needs.resolve-meta.outputs.should_release == 'true' &&
+      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
+      (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped') &&
+      (needs.build-android.result == 'success' || needs.build-windows.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下载全部构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: 汇总 SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          cat *.sha256 > SHA256SUMS.txt
+          rm -f *.sha256
+          ls -lh
+
+      - name: 创建或更新 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.resolve-meta.outputs.tag_name }}
+          name: "冰冷的她醒来之前 ${{ needs.resolve-meta.outputs.tag_name }}"
+          generate_release_notes: true
+          files: release-assets/*
