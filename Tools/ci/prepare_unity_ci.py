@@ -3,19 +3,22 @@
 
 Runs ONLY inside ephemeral GitHub Actions runners so the local Tuanjie workspace stays untouched:
 1. Converts `%TAG !u! tag:yousandi.cn,2023:` -> `%TAG !u! tag:unity3d.com,2011:` in YAML assets.
-2. Removes Tuanjie-only / local-path / editor-MCP packages (including Tuanjie's builtin
+2. Restores Tuanjie 56-char Base64 `.meta` GUIDs back to their exact standard 32-hex Unity GUIDs
+   using `Tools/ci/guid_map.json` (exported from `AssetDatabase.AssetPathToGUID`).
+3. Removes Tuanjie-only / local-path / editor-MCP packages (including Tuanjie's builtin
    `com.unity.modules.infinity`) from `Packages/manifest.json` and deletes `Packages/packages-lock.json`
    so official Unity resolves clean UPM packages.
-3. Removes Tuanjie-only `ProjectSettings/*.asset` files (`AutoStreamingSettings`,
+4. Removes Tuanjie-only `ProjectSettings/*.asset` files (`AutoStreamingSettings`,
    `TextureManagerSettings`, `ThreadInfoSettings`, and Tuanjie `PackageManagerSettings`).
-4. Aligns `ProjectSettings/ProjectVersion.txt` to the requested Unity LTS version.
-5. Aligns `AndroidTargetSdkVersion` (default 34 for GameCI `sdkmanager` + Unity 2022.3 LTS AGP)
+5. Aligns `ProjectSettings/ProjectVersion.txt` to the requested Unity LTS version.
+6. Aligns `AndroidTargetSdkVersion` (default 34 for GameCI `sdkmanager` + Unity 2022.3 LTS AGP)
    and updates `bundleVersion` / `AndroidBundleVersionCode`.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import re
@@ -23,6 +26,8 @@ import sys
 
 TUANJIE_TAG = b"%TAG !u! tag:yousandi.cn,2023:"
 UNITY_TAG = b"%TAG !u! tag:unity3d.com,2011:"
+HEX32_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+META_GUID_LINE_RE = re.compile(r"(?m)^(guid:\s*)(\S+)(\s*)$")
 
 YAML_EXTS = {
     ".unity",
@@ -88,6 +93,70 @@ def rewrite_yaml_tags(root: pathlib.Path, dry_run: bool) -> int:
             if not dry_run:
                 path.write_bytes(updated)
     return changed
+
+
+def convert_tuanjie_meta_guids(root: pathlib.Path, dry_run: bool) -> dict[str, int]:
+    map_path = root / "Tools" / "ci" / "guid_map.json"
+    tuanjie_to_unity: dict[str, str] = {}
+    path_to_unity: dict[str, str] = {}
+    if map_path.exists():
+        data = json.loads(map_path.read_text(encoding="utf-8"))
+        tuanjie_to_unity = data.get("tuanjie_to_unity_guid", {})
+        path_to_unity = data.get("path_to_unity_guid", {})
+
+    stats = {"already_hex32": 0, "mapped": 0, "fallback_md5": 0}
+    seen_guids: dict[str, str] = {}
+    fallback_paths: list[str] = []
+
+    for sub in ("Assets", "Packages"):
+        base = root / sub
+        if not base.exists():
+            continue
+        for meta_path in sorted(base.rglob("*.meta")):
+            if not meta_path.is_file():
+                continue
+            text = meta_path.read_text(encoding="utf-8", errors="replace")
+            m = META_GUID_LINE_RE.search(text)
+            if not m:
+                continue
+            raw_guid = m.group(2)
+            rel_meta = meta_path.relative_to(root).as_posix()
+            rel_asset = rel_meta[:-5] if rel_meta.endswith(".meta") else rel_meta
+
+            if HEX32_RE.match(raw_guid):
+                final_guid = raw_guid.lower()
+                stats["already_hex32"] += 1
+            else:
+                final_guid = tuanjie_to_unity.get(raw_guid) or path_to_unity.get(rel_asset)
+                if final_guid and HEX32_RE.match(final_guid):
+                    final_guid = final_guid.lower()
+                    stats["mapped"] += 1
+                else:
+                    final_guid = hashlib.md5(raw_guid.encode("utf-8")).hexdigest()
+                    stats["fallback_md5"] += 1
+                    fallback_paths.append(rel_asset)
+
+                updated = (
+                    text[: m.start(2)]
+                    + final_guid
+                    + text[m.end(2) :]
+                )
+                if not dry_run:
+                    meta_path.write_text(updated, encoding="utf-8", newline="")
+
+            if final_guid in seen_guids and seen_guids[final_guid] != rel_meta:
+                raise RuntimeError(
+                    f"GUID collision detected: {final_guid} for {seen_guids[final_guid]} and {rel_meta}"
+                )
+            seen_guids[final_guid] = rel_meta
+
+    if fallback_paths:
+        sample = ", ".join(fallback_paths[:10])
+        print(
+            f"::warning::[prepare_unity_ci] {len(fallback_paths)} .meta files were not in Tools/ci/guid_map.json "
+            f"and used MD5 fallback ({sample}). Run '冰冷的她/9. 导出国际版 CI GUID 映射表' in Tuanjie to keep references exact."
+        )
+    return stats
 
 
 def sanitize_packages(root: pathlib.Path, dry_run: bool) -> list[str]:
@@ -221,6 +290,7 @@ def main() -> int:
     print(f"[prepare_unity_ci] mode={mode} root={root} unity={args.unity_version}")
 
     yaml_count = rewrite_yaml_tags(root, dry_run=args.dry_run)
+    guid_stats = convert_tuanjie_meta_guids(root, dry_run=args.dry_run)
     removed_pkgs = sanitize_packages(root, dry_run=args.dry_run)
     removed_ps = remove_tuanjie_project_settings(root, dry_run=args.dry_run)
     update_project_version(root, args.unity_version, dry_run=args.dry_run)
@@ -233,6 +303,7 @@ def main() -> int:
     )
 
     print(f"[prepare_unity_ci] YAML tags rewritten (yousandi -> unity3d): {yaml_count}")
+    print(f"[prepare_unity_ci] Meta GUIDs normalized: {guid_stats}")
     print(f"[prepare_unity_ci] Packages removed from manifest.json: {removed_pkgs}")
     print(f"[prepare_unity_ci] Tuanjie ProjectSettings removed: {removed_ps}")
     print(f"[prepare_unity_ci] ProjectSettings updates: {ps_notes}")
