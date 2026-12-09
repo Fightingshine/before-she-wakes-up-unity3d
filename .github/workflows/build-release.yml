@@ -131,7 +131,7 @@ jobs:
           HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
         run: |
           if [[ "$HAS_LICENSE" != "true" && "$HAS_SERIAL" != "true" ]]; then
-            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity 个人许可证 .ulf 全文）。可先手动运行「获取 Unity 许可证激活文件 (.alf)」工作流来申请。"
+            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity Hub 生成的 Unity_lic.ulf 全文），同时建议补充 UNITY_EMAIL 与 UNITY_PASSWORD。详见 https://game.ci/docs/github/activation"
             exit 1
           fi
 
@@ -228,7 +228,7 @@ jobs:
           HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
         run: |
           if [[ "$HAS_LICENSE" != "true" && "$HAS_SERIAL" != "true" ]]; then
-            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity 个人许可证 .ulf 全文）。"
+            echo "::error::未配置仓库 Secret：请在 Settings -> Secrets and variables -> Actions 中添加 UNITY_LICENSE（国际版 Unity Hub 生成的 Unity_lic.ulf 全文），同时建议补充 UNITY_EMAIL 与 UNITY_PASSWORD。详见 https://game.ci/docs/github/activation"
             exit 1
           fi
 
